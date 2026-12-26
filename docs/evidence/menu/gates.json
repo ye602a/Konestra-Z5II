@@ -1,0 +1,2542 @@
+{
+  "cases": [
+    {
+      "case": "s11",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": false,
+      "handshake_us": 50,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "925c9b1e60711a4f214ef19b9c9e3e7227015a06c8ec73a7c6682117fb208ec6",
+      "qom": [
+        [
+          18.00692,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 8,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          18.86081,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 9,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          19.2416,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 10,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          20.57603,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 11,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          20.95703,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 12,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          22.29013,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 13,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          22.67139,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 2,
+            "pos": 0,
+            "queue": 15,
+            "rx": 1,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 0,
+      "rearm": false,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 37635
+        },
+        {
+          "IRQ": 3089
+        },
+        {
+          "IRQ": 5575
+        }
+      ],
+      "samples": [
+        {
+          "app": "0x0",
+          "depth": 0,
+          "key": "base",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 18.86
+        },
+        {
+          "app": "0x0",
+          "depth": 0,
+          "key": "menu",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 20.575
+        },
+        {
+          "app": "0x0",
+          "depth": 0,
+          "key": "down",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 22.289
+        },
+        {
+          "app": "0x0",
+          "depth": 0,
+          "key": "menu",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 24.004
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": []
+    },
+    {
+      "case": "s22",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "925c9b1e60711a4f214ef19b9c9e3e7227015a06c8ec73a7c6682117fb208ec6",
+      "qom": [
+        [
+          23.10087,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 234,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          23.74739,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 243,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          24.15164,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 249,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          26.55156,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 267,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          26.93361,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 273,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          29.25567,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 298,
+            "pos": 0,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          29.6367,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 305,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          31.91906,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 336,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          32.32157,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 341,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          34.60679,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 374,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          35.01443,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 378,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          37.32295,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 412,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          37.76226,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 417,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          40.04269,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 450,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          40.42563,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 455,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          42.76866,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 487,
+            "pos": 0,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          43.14954,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 491,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          45.4845,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 527,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          45.89935,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 531,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          48.19171,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 565,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          48.57246,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 572,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 31,
+      "rearm": false,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 58252
+        },
+        {
+          "IRQ": 7120
+        },
+        {
+          "IRQ": 8729
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s22_00_base.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.744
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 43,
+          "depth": 2,
+          "first": 2,
+          "id": 26,
+          "key": "menu",
+          "lit": 593127,
+          "png_sha256": "741b619c01234795941e2f56a070fa5bbae8da628d2a00f5c098c63da94130d2",
+          "private_png": "s22_01_menu.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 26.55
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "left",
+          "lit": 591520,
+          "png_sha256": "a9f5b0709cc1815732b39a8f70f68a723fe152a3d08514803f2132a436541f71",
+          "private_png": "s22_02_left.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 29.254
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "down",
+          "lit": 591689,
+          "png_sha256": "98e2d758345cf7d8019c3f066b30b37b05f9f3f1d71e67c5779481e4df064992",
+          "private_png": "s22_03_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 1,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 31.918
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "down",
+          "lit": 596837,
+          "png_sha256": "ecd2e0a7da635279d12072d212d717eb02c43223b99effa58062acbd2537dc1f",
+          "private_png": "s22_04_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 2,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 34.605
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "down",
+          "lit": 596659,
+          "png_sha256": "ef50a074e9702b2718d52db890a0c79cdd8bf1b98601b8d7e1f1997643b896ef",
+          "private_png": "s22_05_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 3,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 37.321
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "down",
+          "lit": 592758,
+          "png_sha256": "9b9305aa1123b5da057dc2d091c6984f040123d0fa3f4845d1ba051942d5d85b",
+          "private_png": "s22_06_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 4,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 40.041
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 40,
+          "depth": 2,
+          "first": 0,
+          "id": 663,
+          "key": "right",
+          "lit": 593554,
+          "png_sha256": "a24af1028c41920e8f049c71db1db9a715eff0b5cc3e29a9e01d9e76d9722646",
+          "private_png": "s22_07_right.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 42.757
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 40,
+          "depth": 2,
+          "first": 0,
+          "id": 663,
+          "key": "down",
+          "lit": 593628,
+          "png_sha256": "d73d3c5ac053f5ca1aadbe11eef29ad7aae51e2ff8ad115b6d115e8818daa1ac",
+          "private_png": "s22_08_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 1,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 45.483
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "menu",
+          "lit": 592954,
+          "png_sha256": "79e28633dfd74602a398111d323e7117fa0c2fe458c5938470b605404310bfa0",
+          "private_png": "s22_09_menu.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 4,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 48.19
+        },
+        {
+          "app": "0xa02834198",
+          "depth": 0,
+          "key": "menu",
+          "lit": 592954,
+          "png_sha256": "79e28633dfd74602a398111d323e7117fa0c2fe458c5938470b605404310bfa0",
+          "private_png": "s22_10_menu.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 50.834
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          8.67242,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          23.79087,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          23.7978,
+          0,
+          "4038e544",
+          "40432c14",
+          "a028342c8",
+          "20000"
+        ],
+        [
+          26.58686,
+          0,
+          "40513560",
+          "40513560",
+          "3"
+        ],
+        [
+          26.58902,
+          0,
+          "403b7fa8",
+          "403b9eb8",
+          "2",
+          "1"
+        ],
+        [
+          29.27071,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          31.93576,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          34.61313,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          37.33361,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          40.05474,
+          0,
+          "40513560",
+          "40513560",
+          "2"
+        ],
+        [
+          40.05539,
+          0,
+          "403b7fa8",
+          "403b9eb8",
+          "2",
+          "297"
+        ],
+        [
+          42.77711,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          45.49106,
+          0,
+          "40513560",
+          "40513560",
+          "1d"
+        ],
+        [
+          45.49134,
+          0,
+          "403b7fa8",
+          "403b9eb8",
+          "2",
+          "1"
+        ],
+        [
+          48.19909,
+          0,
+          "40513560",
+          "40513560",
+          "1d"
+        ],
+        [
+          48.20001,
+          0,
+          "4038e544",
+          "40514368",
+          "a028496e0",
+          "10000"
+        ]
+      ]
+    },
+    {
+      "case": "s35",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          19.08945,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 232,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          19.79535,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 246,
+            "pos": 0,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          20.17634,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 255,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          23.52648,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 320,
+            "pos": 0,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          23.90751,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 329,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.24264,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 357,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.6236,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 365,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 3,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 44267
+        },
+        {
+          "IRQ": 4158
+        },
+        {
+          "IRQ": 6246
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 19.794
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "menu",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 21.511
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "wait2",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 23.525
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "down",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 25.241
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "left",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "time": 26.957
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.05708,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          19.81798,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          19.82832,
+          0,
+          "404139d0",
+          "404139cc",
+          "1d"
+        ],
+        [
+          19.82841,
+          0,
+          "40432b34",
+          "404139d4",
+          "1d"
+        ],
+        [
+          19.82987,
+          0,
+          "404ae49c",
+          "404ae49c",
+          "0"
+        ],
+        [
+          19.83112,
+          0,
+          "40432b8c",
+          "40432b8c",
+          "0"
+        ],
+        [
+          19.83113,
+          0,
+          "40432be0",
+          "40432b8c",
+          "0"
+        ],
+        [
+          23.54479,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "5"
+        ],
+        [
+          25.25127,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "3"
+        ]
+      ]
+    },
+    {
+      "case": "s41",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          20.81434,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 196,
+            "pos": 208,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          21.65148,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 207,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          22.0328,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 213,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.52575,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 260,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.91932,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 266,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.31007,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 285,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.69106,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 291,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 0,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 39148
+        },
+        {
+          "IRQ": 3752
+        },
+        {
+          "IRQ": 5167
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s41_00_base.png",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 21.65
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "menu",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s41_01_menu.png",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.431
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "wait2",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s41_02_wait2.png",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 25.524
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "down",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s41_03_down.png",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 27.309
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "left",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s41_04_left.png",
+          "ready": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 29.072
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.14366,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          21.66193,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          21.66525,
+          0,
+          "40412f80",
+          "40412f80",
+          "0"
+        ]
+      ]
+    },
+    {
+      "case": "s42",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          20.56196,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 196,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.38213,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 205,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          21.76389,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 212,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.23189,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 259,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.61309,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 264,
+            "pos": 128,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          27.00584,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 283,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.38706,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 289,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 17,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 38984
+        },
+        {
+          "IRQ": 3714
+        },
+        {
+          "IRQ": 5130
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 21.381
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "menu",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.158
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "wait2",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 25.23
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "down",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 27.005
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "left",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 28.769
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.09922,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          21.39791,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          21.4161,
+          0,
+          "40412f80",
+          "40412f80",
+          "0"
+        ]
+      ]
+    },
+    {
+      "case": "s43",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          20.56495,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 197,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.4127,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 207,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.79977,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 213,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.30848,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 260,
+            "pos": 182,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          25.70347,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 267,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.09968,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 285,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          27.48083,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 292,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 18,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 39186
+        },
+        {
+          "IRQ": 3708
+        },
+        {
+          "IRQ": 5139
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 21.411
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "menu",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.218
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "wait2",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 25.307
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "down",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 27.098
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "left",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "ready": [
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 28.874
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.01705,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          21.42148,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          21.42497,
+          0,
+          "40412f80",
+          "40412f80",
+          "1"
+        ],
+        [
+          21.42499,
+          0,
+          "40412f88",
+          "40412f88",
+          "0"
+        ],
+        [
+          21.42536,
+          0,
+          "4041304c",
+          "40412f90",
+          "0"
+        ]
+      ]
+    },
+    {
+      "case": "s44",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          20.50311,
+          {
+            "ack": 0,
+            "busy": 0,
+            "in": 256,
+            "n": 194,
+            "pos": 256,
+            "queue": 2,
+            "rx": 0,
+            "tx": 0
+          }
+        ],
+        [
+          21.348,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 204,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.72908,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 210,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.48053,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 239,
+            "pos": 80,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          25.99119,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 242,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.49467,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 261,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          27.87605,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 267,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 19,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 37783
+        },
+        {
+          "IRQ": 4069
+        },
+        {
+          "IRQ": 4802
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s44_00_base.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            1
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 21.347
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 43,
+          "depth": 2,
+          "first": 2,
+          "id": 26,
+          "key": "menu",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s44_01_menu.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.246
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 43,
+          "depth": 2,
+          "first": 2,
+          "id": 26,
+          "key": "wait2",
+          "lit": 593127,
+          "png_sha256": "741b619c01234795941e2f56a070fa5bbae8da628d2a00f5c098c63da94130d2",
+          "private_png": "s44_02_wait2.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 25.479
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 43,
+          "depth": 2,
+          "first": 2,
+          "id": 26,
+          "key": "down",
+          "lit": 594629,
+          "png_sha256": "150af18e5df24470fd7f52a6c47a2bee96799ef7392f7a279145ed6e16dbc67b",
+          "private_png": "s44_03_down.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 1,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 27.493
+        },
+        {
+          "app": "0xa028496e0",
+          "count": 7,
+          "depth": 1,
+          "first": 0,
+          "id": 1,
+          "key": "left",
+          "lit": 593748,
+          "png_sha256": "8105cde1a845ce5dabff4e964e3ee5e65b54bec2125e3b95c5287bbf836f169e",
+          "private_png": "s44_04_left.png",
+          "ready": [
+            4,
+            0,
+            0,
+            0,
+            1
+          ],
+          "selected": 0,
+          "size": [
+            1280,
+            960
+          ],
+          "time": 29.3
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.2375,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          21.37881,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          21.38423,
+          0,
+          "40412f80",
+          "40412f80",
+          "1"
+        ],
+        [
+          21.38425,
+          0,
+          "40412f88",
+          "40412f88",
+          "4"
+        ],
+        [
+          21.38427,
+          0,
+          "4041304c",
+          "40412f90",
+          "0"
+        ],
+        [
+          21.38606,
+          0,
+          "404139d0",
+          "404139cc",
+          "1d"
+        ],
+        [
+          21.38614,
+          0,
+          "40432b34",
+          "404139d4",
+          "1d"
+        ],
+        [
+          21.38702,
+          0,
+          "404ae49c",
+          "404ae49c",
+          "1"
+        ],
+        [
+          21.38813,
+          0,
+          "40432b8c",
+          "40432b8c",
+          "1"
+        ],
+        [
+          21.38876,
+          0,
+          "40432c10",
+          "40432c0c",
+          "a028342c8"
+        ],
+        [
+          21.38877,
+          0,
+          "4038e544",
+          "40432c14",
+          "a028342c8",
+          "20000"
+        ],
+        [
+          25.49555,
+          0,
+          "40513560",
+          "40513560",
+          "5"
+        ],
+        [
+          27.50663,
+          0,
+          "40513560",
+          "40513560",
+          "3"
+        ],
+        [
+          27.50781,
+          0,
+          "403b7fa8",
+          "403b9eb8",
+          "2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "case": "s48",
+      "completed": true,
+      "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+      "first_rtos_fault": [],
+      "gui_shim": true,
+      "handshake_us": 5000,
+      "mode": "stock",
+      "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+      "qemu": "514ccc1b0d9d807536163ec8367de2f0af47cfce1cd85daf21b6cdd46e82f40d",
+      "qom": [
+        [
+          20.20751,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 200,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.27787,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 211,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          21.65995,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 218,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.11003,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 267,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          25.49094,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 274,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ],
+        [
+          26.87623,
+          {
+            "ack": 1,
+            "busy": 1,
+            "in": 0,
+            "n": 294,
+            "pos": 0,
+            "queue": 1,
+            "rx": 1,
+            "tx": 1
+          }
+        ],
+        [
+          27.25721,
+          {
+            "ack": 1,
+            "busy": 0,
+            "in": 0,
+            "n": 301,
+            "pos": 256,
+            "queue": 1,
+            "rx": 0,
+            "tx": 1
+          }
+        ]
+      ],
+      "ready_mask": 3,
+      "rearm": true,
+      "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+      "rtos": [
+        {
+          "IRQ": 40461
+        },
+        {
+          "IRQ": 3960
+        },
+        {
+          "IRQ": 5518
+        }
+      ],
+      "samples": [
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "base",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s48_00_base.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 21.276
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "menu",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s48_01_menu.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 23.045
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "wait2",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s48_02_wait2.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 25.109
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "down",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s48_03_down.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 26.875
+        },
+        {
+          "app": "0xa028342c8",
+          "depth": 0,
+          "key": "left",
+          "lit": 0,
+          "png_sha256": "0e4d39d421d16a91bef666f67af6bcff51cc55a7a48ff99544389198fd7aff72",
+          "private_png": "s48_04_left.png",
+          "ready": [
+            4,
+            1,
+            0,
+            0,
+            0
+          ],
+          "size": [
+            1280,
+            960
+          ],
+          "time": 28.635
+        }
+      ],
+      "sectors": 2064,
+      "shell_banner": true,
+      "trace": [
+        [
+          9.41275,
+          0,
+          "4038e544",
+          "4040f320",
+          "a02834198",
+          "100002"
+        ],
+        [
+          21.29713,
+          0,
+          "40411bc0",
+          "40411cbc",
+          "1d"
+        ],
+        [
+          21.3202,
+          0,
+          "40412f80",
+          "40412f80",
+          "1"
+        ],
+        [
+          21.32021,
+          0,
+          "40412f88",
+          "40412f88",
+          "4"
+        ],
+        [
+          21.32023,
+          0,
+          "4041304c",
+          "40412f90",
+          "0"
+        ],
+        [
+          21.32036,
+          0,
+          "404139d0",
+          "404139cc",
+          "1d"
+        ],
+        [
+          21.32037,
+          0,
+          "40432b34",
+          "404139d4",
+          "1d"
+        ],
+        [
+          21.32177,
+          0,
+          "404ae49c",
+          "404ae49c",
+          "0"
+        ],
+        [
+          21.32279,
+          0,
+          "40432b8c",
+          "40432b8c",
+          "0"
+        ],
+        [
+          21.32297,
+          0,
+          "40432be0",
+          "40432b8c",
+          "0"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "elapsed_s",
+    "cpu",
+    "pc_hex",
+    "lr_hex",
+    "x0_hex",
+    "optional_x1_hex"
+  ],
+  "ready_order": [
+    "0xa0338c948",
+    "0xa0338c94c",
+    "0xa0345d2b0",
+    "0xa03d20560",
+    "0xa034363e2"
+  ],
+  "schema": "fenestra-z5ii.applv-diagnostics/v1"
+}

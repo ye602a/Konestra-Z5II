@@ -1,0 +1,19 @@
+{
+  "arm64_equal_windows_linux": true,
+  "compiler": "LLVM 21.1.8",
+  "files": {
+    "FENESTRA/BOOT.BIN": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e",
+    "FENESTRA/PORTS/P_D6280B.BIN": "d10f760eb0b1e2f61d6afb4a9b1e19021ad060c85fcc99116c35771f05ebad98",
+    "FENESTRA/hello.wlm": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a",
+    "examples/demo.wlm": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4",
+    "manifest.json": "037a140c5fba444c97dcff9470d4dad979be4f0f5ffb1bddfc0dea9c744d9167",
+    "qemu/loader.fragment": "d42d5b33be09a716c3dbc445e47ef4a75901cd53cdf520ddae6dd96207354e6f",
+    "qemu/recipe.json": "68c071613db6994f777fc0a4cfd663892f0e4402601d85d610e9c8c38f60e9f6"
+  },
+  "host": "Ubuntu 24.04, GCC 13.3.0, Python 3.12.3",
+  "mode": "fresh worktree, pinned Git objects from local read-only mirrors, empty build",
+  "python_windows": "3.12.13",
+  "schema": "fenestra-z5ii.reproducibility/v1",
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "test_match": true
+}

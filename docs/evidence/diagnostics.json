@@ -1,0 +1,1154 @@
+{
+  "runs": {
+    "early_deadline": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 0,
+        "flags": 127,
+        "gate": 260,
+        "progress": 1,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 1,
+        "state": 2
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 33708
+        },
+        {
+          "IRQ": 276
+        },
+        {
+          "IRQ": 6783
+        },
+        {}
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          0.42,
+          1,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          1.75,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          11.61,
+          2,
+          1,
+          0,
+          260,
+          null,
+          null,
+          null
+        ]
+      ],
+      "last_pcs": [
+        "0000000040174210",
+        "0000000008201354",
+        "0000000040189a94",
+        "0000000040160000"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "observations": [
+        [
+          0.407,
+          "2",
+          "40d63c94",
+          "40d63e14",
+          "1",
+          "1",
+          "1",
+          "0"
+        ],
+        [
+          1.764,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          1.813,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          1.862,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          1.911,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          2.206,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          2.256,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          2.305,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          2.354,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          2.37,
+          "1",
+          "40d6d5a4",
+          "40d6c73c",
+          "1",
+          "0",
+          "1",
+          "0"
+        ]
+      ],
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 2,
+      "stops": 0,
+      "sysc_counts": {
+        "0": 1,
+        "1": 1,
+        "17": 1,
+        "2": 1,
+        "22": 1,
+        "3": 1,
+        "4": 1,
+        "45": 1,
+        "5": 1,
+        "70": 13
+      },
+      "wall_seconds": 19.67
+    },
+    "early_transient": {
+      "cpu_exceptions": [
+        {
+          "IRQ": 19571
+        },
+        {
+          "IRQ": 581
+        },
+        {
+          "IRQ": 1758
+        },
+        {
+          "Data Abort": 10064,
+          "IRQ": 1919,
+          "Prefetch Abort": 2853,
+          "SVC": 23169,
+          "Undefined Instruction": 127
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          0.52,
+          1,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          2.05,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          5.86,
+          4,
+          8,
+          0,
+          42,
+          4,
+          3,
+          3
+        ],
+        [
+          5.96,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "last_pcs": [
+        "00000000082012f8",
+        "0000000008201354",
+        "00000000082013b0",
+        "ffff0000080184cc"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 0,
+      "stops": 0,
+      "wall_seconds": 16.0
+    },
+    "first_el0": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 1180189761,
+        "flags": 126,
+        "gate": 42,
+        "progress": 19,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 8,
+        "state": 4
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 21292,
+          "SVC": 12
+        },
+        {
+          "IRQ": 1234
+        },
+        {
+          "IRQ": 1578
+        },
+        {
+          "Data Abort": 3943,
+          "IRQ": 2245,
+          "Prefetch Abort": 1023,
+          "SVC": 13300,
+          "Undefined Instruction": 48
+        }
+      ],
+      "events": [
+        [
+          0.0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          10.03,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          10.57,
+          3,
+          3,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          10.72,
+          3,
+          7,
+          0,
+          34,
+          null,
+          null,
+          null
+        ],
+        [
+          10.84,
+          4,
+          8,
+          0,
+          42,
+          5,
+          3,
+          3
+        ]
+      ],
+      "first_poc_open": [
+        22,
+        3,
+        1,
+        8
+      ],
+      "last_pcs": [
+        "00000000401839d0",
+        "0000000040189a94",
+        "00000000401846d0",
+        "0000ffff83375868"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "native_code": null,
+      "poc_returns": 9,
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 4,
+      "stops": 0,
+      "wall_seconds": 18.12
+    },
+    "long_name_no_flag": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 1180189761,
+        "flags": 126,
+        "gate": 42,
+        "progress": 19,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 8,
+        "state": 4
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 28812,
+          "SVC": 12
+        },
+        {
+          "IRQ": 2489
+        },
+        {
+          "IRQ": 3510
+        },
+        {
+          "Data Abort": 8259,
+          "IRQ": 2558,
+          "Prefetch Abort": 2398,
+          "SVC": 21149,
+          "Undefined Instruction": 108
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          8.42,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          8.86,
+          3,
+          3,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          8.98,
+          3,
+          7,
+          0,
+          34,
+          4,
+          3,
+          3
+        ],
+        [
+          9.09,
+          4,
+          8,
+          0,
+          42,
+          5,
+          3,
+          3
+        ]
+      ],
+      "first_poc_open": [
+        22,
+        3,
+        1,
+        8
+      ],
+      "last_pcs": [
+        "0000000040189a94",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff000008001c80"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "native_code": 2147487745,
+      "poc_returns": 9,
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 4,
+      "stops": 0,
+      "wall_seconds": 15.31
+    },
+    "long_name_with_flag": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 1180189761,
+        "flags": 126,
+        "gate": 42,
+        "progress": 19,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 8,
+        "state": 4
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 28796,
+          "SVC": 12
+        },
+        {
+          "IRQ": 2507
+        },
+        {
+          "IRQ": 3510
+        },
+        {
+          "Data Abort": 7813,
+          "IRQ": 2532,
+          "Prefetch Abort": 2263,
+          "SVC": 20807,
+          "Undefined Instruction": 103
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          8.23,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          8.66,
+          3,
+          7,
+          0,
+          34,
+          4,
+          3,
+          3
+        ],
+        [
+          8.77,
+          4,
+          8,
+          0,
+          42,
+          5,
+          3,
+          3
+        ]
+      ],
+      "first_poc_open": [
+        22,
+        3,
+        1,
+        8
+      ],
+      "last_pcs": [
+        "0000000040176d08",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000080e5aec"
+      ],
+      "li_units": 13369,
+      "mode": "safe",
+      "native_code": 2147487745,
+      "poc_returns": 9,
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 4,
+      "stops": 0,
+      "wall_seconds": 15.02
+    },
+    "menu_navigation": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 1180189761,
+        "flags": 126,
+        "gate": 42,
+        "progress": 19,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 8,
+        "state": 4
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 47448,
+          "SVC": 17
+        },
+        {
+          "IRQ": 3546
+        },
+        {
+          "IRQ": 7947
+        },
+        {
+          "Data Abort": 17363,
+          "IRQ": 3736,
+          "Prefetch Abort": 4780,
+          "SVC": 42344,
+          "Undefined Instruction": 207
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          6.85,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          7.28,
+          3,
+          7,
+          0,
+          34,
+          4,
+          3,
+          3
+        ],
+        [
+          7.39,
+          4,
+          8,
+          0,
+          42,
+          5,
+          3,
+          3
+        ]
+      ],
+      "gui_shim": true,
+      "last_pcs": [
+        "0000000040189a94",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000080184cc"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 4,
+      "stops": 0,
+      "view": [
+        {
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "menu",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "down",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "menu",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "left",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "down",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "right",
+          "depth": 0,
+          "stride": 8
+        }
+      ],
+      "wall_seconds": 31.93
+    },
+    "menu_short": {
+      "control": {
+        "abi": 3,
+        "alias_hi": 0,
+        "alias_lo": 1879048192,
+        "drive": 1180189761,
+        "flags": 126,
+        "gate": 42,
+        "progress": 19,
+        "reserve0": 0,
+        "reserve1": 0,
+        "result": 0,
+        "stage": 8,
+        "state": 4
+      },
+      "cpu_exceptions": [
+        {
+          "IRQ": 46630,
+          "SVC": 17
+        },
+        {
+          "IRQ": 3531
+        },
+        {
+          "IRQ": 7766
+        },
+        {
+          "Data Abort": 17368,
+          "IRQ": 3843,
+          "Prefetch Abort": 4772,
+          "SVC": 42322,
+          "Undefined Instruction": 207
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          7.1,
+          1,
+          1,
+          0,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          7.52,
+          -1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          7.62,
+          4,
+          8,
+          0,
+          42,
+          5,
+          3,
+          3
+        ]
+      ],
+      "last_pcs": [
+        "0000000040189a94",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000080184cc"
+      ],
+      "li_units": 13369,
+      "mode": "full",
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 4,
+      "stops": 0,
+      "view": [
+        {
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "depth": 0,
+          "stride": 8
+        }
+      ],
+      "wall_seconds": 31.24
+    },
+    "stock_mount": {
+      "cpu_exceptions": [
+        {
+          "IRQ": 31585
+        },
+        {
+          "IRQ": 2507
+        },
+        {
+          "IRQ": 4221
+        },
+        {
+          "Data Abort": 17391,
+          "IRQ": 3527,
+          "Prefetch Abort": 4786,
+          "SVC": 42069,
+          "Undefined Instruction": 207
+        }
+      ],
+      "events": [
+        [
+          0.0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "last_pcs": [
+        "0000000040189a94",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000080184cc"
+      ],
+      "li_units": 13369,
+      "mode": "stock",
+      "observations": [
+        [
+          0.414,
+          "2",
+          "40d63c94",
+          "40d63e14",
+          "1",
+          "1",
+          "1",
+          "0"
+        ],
+        [
+          3.4,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          3.411,
+          "0",
+          "40d63c94",
+          "40d63c88",
+          "18",
+          "1",
+          "1",
+          "0"
+        ],
+        [
+          3.452,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "70",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          3.489,
+          "0",
+          "40d63c94",
+          "40d63c88",
+          "19",
+          "1",
+          "1",
+          "0"
+        ],
+        [
+          3.489,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "20",
+          "0",
+          "1",
+          "0"
+        ],
+        [
+          7.156,
+          "0",
+          "40d63c94",
+          "40c00ba0",
+          "25",
+          "0",
+          "1",
+          "1"
+        ]
+      ],
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 0,
+      "stops": 0,
+      "sysc_counts": {
+        "0": 1,
+        "1": 1,
+        "17": 1,
+        "18": 1,
+        "19": 1,
+        "2": 1,
+        "20": 1,
+        "21": 1,
+        "22": 1,
+        "25": 1,
+        "26": 1,
+        "3": 1,
+        "33": 2,
+        "35": 1,
+        "4": 1,
+        "45": 1,
+        "5": 1,
+        "51": 1,
+        "6": 1,
+        "60": 1,
+        "62": 1,
+        "7": 1,
+        "70": 2,
+        "71": 2,
+        "75": 1,
+        "76": 1,
+        "77": 1
+      },
+      "wall_seconds": 17.2
+    },
+    "stock_navigation": {
+      "cpu_exceptions": [
+        {
+          "IRQ": 52606
+        },
+        {
+          "IRQ": 3822
+        },
+        {
+          "IRQ": 9160
+        },
+        {
+          "Data Abort": 17404,
+          "IRQ": 3850,
+          "Prefetch Abort": 4775,
+          "SVC": 42442,
+          "Undefined Instruction": 207
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "gui_shim": false,
+      "last_pcs": [
+        "000000004017b948",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000083154fc"
+      ],
+      "li_units": 13369,
+      "mode": "stock",
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 0,
+      "stops": 0,
+      "view": [
+        {
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "menu",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "down",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "menu",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "left",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "down",
+          "depth": 0,
+          "stride": 8
+        },
+        {
+          "button": "right",
+          "depth": 0,
+          "stride": 8
+        }
+      ],
+      "wall_seconds": 36.68
+    },
+    "stock_ui_fixture": {
+      "cpu_exceptions": [
+        {
+          "IRQ": 52462
+        },
+        {
+          "IRQ": 3896
+        },
+        {
+          "IRQ": 9149
+        },
+        {
+          "Data Abort": 17368,
+          "IRQ": 3973,
+          "Prefetch Abort": 4721,
+          "SVC": 42429,
+          "Undefined Instruction": 207
+        }
+      ],
+      "events": [
+        [
+          0.01,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "gui_shim": false,
+      "last_pcs": [
+        "0000000040189a94",
+        "0000000040189a94",
+        "0000000040189a94",
+        "ffff0000080184cc"
+      ],
+      "li_units": 13369,
+      "mode": "stock",
+      "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+      "state": 0,
+      "stops": 0,
+      "ui_fixture": true,
+      "view": [
+        {
+          "app": "0x0",
+          "button": "initial",
+          "depth": 0,
+          "pools": [
+            {
+              "bytes": 376,
+              "in_use": 0,
+              "slots": 1200
+            },
+            {
+              "bytes": 456,
+              "in_use": 0,
+              "slots": 145
+            }
+          ],
+          "stride": 8
+        },
+        {
+          "app": "0xa028496e0",
+          "button": "transition",
+          "depth": 0,
+          "pools": [
+            {
+              "bytes": 376,
+              "in_use": 0,
+              "slots": 1200
+            },
+            {
+              "bytes": 456,
+              "in_use": 0,
+              "slots": 145
+            }
+          ],
+          "stride": 8
+        },
+        {
+          "app": "0xa028496e0",
+          "button": "retry",
+          "depth": 0,
+          "pools": [
+            {
+              "bytes": 376,
+              "in_use": 0,
+              "slots": 1200
+            },
+            {
+              "bytes": 456,
+              "in_use": 0,
+              "slots": 145
+            }
+          ],
+          "stride": 8
+        }
+      ],
+      "wall_seconds": 37.0
+    }
+  },
+  "schema": "fenestra-z5ii.diagnostics/v1",
+  "scope": "historical experiments only, excluded from acceptance"
+}

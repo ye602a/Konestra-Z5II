@@ -1,0 +1,1454 @@
+[
+  {
+    "average": [],
+    "case": "pw01",
+    "compare": [],
+    "observed_s": 15.22,
+    "sample": [],
+    "sha256": "7291a7b74ec636f76fda516f0b8bfe5ba4cc82baa4ec67bc30ca81eff3989fc5",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw02",
+    "compare": [],
+    "observed_s": 15.26,
+    "sample": [],
+    "sha256": "c36c2d41e0f052fcc6dbbc2fbc23c86db8291fdc04263936546d47780f61d902",
+    "shutdown": true
+  },
+  {
+    "average": [],
+    "case": "pw03",
+    "compare": [],
+    "observed_s": 15.15,
+    "sample": [],
+    "sha256": "28c93770810d307fcf8571880f5e8815b31444a1f7c516d86afbc1aef9b7c396",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw04",
+    "compare": [],
+    "observed_s": 15.23,
+    "sample": [],
+    "sha256": "e9070b9846d478c9dbfa00fb29c386af8351c0984f90e2f56933e1f6f5efa67e",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw05",
+    "compare": [],
+    "observed_s": 15.37,
+    "sample": [],
+    "sha256": "e6bae051ae607b4daba29887cea5070e46a60514e8eb80db5edfb32d5c56ee92",
+    "shutdown": true
+  },
+  {
+    "average": [],
+    "case": "pw06",
+    "compare": [],
+    "observed_s": 15.18,
+    "sample": [],
+    "sha256": "19255f4cf8e7cfd398ac4bf3d631ee45fbc8bd0166b08ea7399ee5c9346efc8d",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw07",
+    "compare": [],
+    "observed_s": 15.28,
+    "sample": [],
+    "sha256": "75c69a981a1f9ca8d6b9042979ac2a2e2cfb96021374078a0d4339fef690c24f",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw08",
+    "compare": [],
+    "observed_s": 15.21,
+    "sample": [],
+    "sha256": "76be78b04e789e6421264b0a7c0ce40e3843eaeb50783e5806cd49c45f464d13",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw09",
+    "compare": [],
+    "observed_s": 15.18,
+    "sample": [],
+    "sha256": "067da2764b83909a941dcbf323ab54532d73fc86348024df456875678edfcd6b",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw10",
+    "compare": [],
+    "observed_s": 15.14,
+    "sample": [],
+    "sha256": "03278d8184229a02ad72340928dae0ccc3a88d2c60440593aa14318ebe37567a",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw11",
+    "compare": [],
+    "observed_s": 15.19,
+    "sample": [],
+    "sha256": "0ef2a19267f9f03884b24944b118068de9a6612c541dc91edde92c49c447df96",
+    "shutdown": false
+  },
+  {
+    "average": [],
+    "case": "pw12",
+    "compare": [],
+    "observed_s": 15.15,
+    "sample": [],
+    "sha256": "114c168b71de434b0af75a6c30e1cddffbf2c2fc1b55afadbcdba7646279d302",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem01",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.16,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "a3ca7e4e0cb953a81058bbe6a60365c85c1a05d378bcd15b4097039e01d71e52",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem02",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.09,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "41dce7c0e156471cccf8fb2029a584d124978b77a83cb4598d810651c4be3d3d",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem03",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.23,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "14322161c641ad1472ba2389139308e4ab1ea9e90758efca67128ebeafb0eba8",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem04",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.1,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "396a080e294efaa704c0a70203ef358c83ea2bfed097c08072134886e28dc272",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem05",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.22,
+    "sample": [
+      6,
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "03e1d9525b6c4fcb743e856745b3513a0e77da453be3e0cd3e1ab75f171fd896",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem06",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.23,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ebd3be5dc66316fae3350128f95a6bd836e9a7eb33f40a799d388ec3725c964f",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem07",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.2,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "6ea25ad68663756d5f733f75d98e026570fe0d81b1b962fabb4c07d13fa5d2fc",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem08",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.17,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ebe37a3cc36ca64b5769c4e02fc6a1a9d66d7f99a66a1c8a415cd9d18d216d43",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem09",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.29,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "a8619663fc3d62b0a61511542361a7ba87a497c37739b50575d79740bbc1e5b1",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem10",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.27,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "01ecb322e02351933a11a313e67015883eea8f670c24b18782841765bb64a05a",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem11",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.29,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "14c7d6620ecf62237ca470bd5b4a0ea4593a8d05e5b9b77cd28d7fa5db4949bd",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem12",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.19,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "f8d59e1aeb15b427edb858c66aed1f82509efbd125f535dc4689b1c848cce82e",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      68,
+      131,
+      193,
+      256,
+      256,
+      256,
+      256,
+      256
+    ],
+    "case": "tem13",
+    "compare": [
+      [
+        17,
+        256,
+        1068
+      ]
+    ],
+    "observed_s": 14.28,
+    "sample": [
+      6,
+      6,
+      6,
+      256,
+      256,
+      256,
+      256,
+      256,
+      256,
+      256,
+      256
+    ],
+    "sha256": "d6be8f3b4a484a36870e366cf4fed4ab0eaefb8de7c3d7de5235396bd9e83231",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tem14",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.96,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "8e83a8cf59d127c23bb2fa5e7690349d5079d87633beff40e552fa549003ca7f",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "case": "ta01",
+    "compare": [
+      [
+        17,
+        5,
+        1068
+      ]
+    ],
+    "observed_s": 14.07,
+    "sample": [
+      6,
+      6,
+      6,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "sha256": "c623e2b3207fe7e7b0a1c2ba2a255e2f8f259cb49a45d88a190a7be2c08ce564",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb01",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.15,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "6dc9b933586b0856c535759572d9a5c2e3b4ba58d46f8b22c6ff62d27fda75c6",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      8,
+      7,
+      7,
+      4,
+      4,
+      4,
+      4
+    ],
+    "case": "tc01",
+    "compare": [
+      [
+        17,
+        4,
+        1068
+      ]
+    ],
+    "observed_s": 14.08,
+    "sample": [
+      6,
+      6,
+      16,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "sha256": "54cf653218e30e34d53fa5bebd977ea107fa4556982318ad930780bc11534dfa",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "ta02",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.19,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ebff3decd4a4a5e31ab1638e5ac9835654a3c4bf8d990cf086bf46de73eed9c6",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb02",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.26,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "6b81ba56083fc23640b1e905e2251cddd6d7e7078e9dc8dca304080a09ca81fe",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tc02",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.16,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "be563201347c96298b22f01224f90ece5ee57c10410272d0f64d985d4efe47f4",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "ta03",
+    "compare": [
+      [
+        17,
+        1,
+        1068
+      ]
+    ],
+    "observed_s": 14.3,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "37300604991f7f856bcd27a89f5a3254954a3925b26de66f55f6228733901f1c",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb03",
+    "compare": [
+      [
+        17,
+        1,
+        1068
+      ]
+    ],
+    "observed_s": 14.09,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ef75c26961d774474b68154682997e6397a56878b53564452ed378fd674fae5c",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      7,
+      5,
+      4,
+      0,
+      0,
+      0
+    ],
+    "case": "tc03",
+    "compare": [
+      [
+        17,
+        5,
+        1068
+      ]
+    ],
+    "observed_s": 14.24,
+    "sample": [
+      6,
+      6,
+      16,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "79224153c53cd6bd32e0342b8355e58233fd2ae4fea11b7f2b88693176b5bbfc",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "ta04",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.27,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ef38560371d6049d41b8f6412c0af303e62b7a3b318142507af3f610f23b2a9f",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb04",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.32,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "56e87bd4b305b9ce2acea8a8ee0f30667b4620ad4856c4892fcfa04c6fb57153",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      275,
+      545,
+      815,
+      1085,
+      1085,
+      1085,
+      1081,
+      1078
+    ],
+    "case": "tc04",
+    "compare": [
+      [
+        17,
+        1085,
+        1068
+      ]
+    ],
+    "observed_s": 14.24,
+    "sample": [
+      6,
+      6,
+      6,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1072,
+      1072
+    ],
+    "sha256": "2b06f03bb68ae70504342347dbc65488c89107d0ffbd20fa8b1ae6949ebd13b7",
+    "shutdown": true
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "ta05",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.25,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "88b975e246fafb8e384d7b6b9cef7f10317ecdaccab485c57025ca9da50cf496",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb05",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.11,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "f002cfba2dffcdcf704bdb6f317ca04b270515bb5f2e2e60882706820d5de9df",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tc05",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.97,
+    "sample": [
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "dee1c47fee520b46f736112a1e72095fe71a1d4c5c83c3c4191d04a6cbf6cd5f",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      272,
+      539,
+      805,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072
+    ],
+    "case": "ta06",
+    "compare": [
+      [
+        17,
+        1072,
+        1068
+      ]
+    ],
+    "observed_s": 14.26,
+    "sample": [
+      6,
+      6,
+      6,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072,
+      1072
+    ],
+    "sha256": "f80783935a23dfe73748e3f8296ca6f4380019953722225b838cf78f44d26fbf",
+    "shutdown": true
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tb06",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.28,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "12555d7667be16a148822106491542ca5de0ce5eab8a37258697ed58111d7391",
+    "shutdown": false
+  },
+  {
+    "average": [
+      6,
+      6,
+      6,
+      4,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "case": "tc06",
+    "compare": [
+      [
+        17,
+        0,
+        1068
+      ]
+    ],
+    "observed_s": 14.24,
+    "sample": [
+      6,
+      6,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "4700bed1bf39db0d1a43ba1ce88cc1de1e6ccfeeab88916d4cc6b5deda162695",
+    "shutdown": false
+  },
+  {
+    "average": [
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400
+    ],
+    "case": "split_cold",
+    "compare": [
+      [
+        17,
+        400,
+        1068
+      ]
+    ],
+    "observed_s": 14.47,
+    "sample": [
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400
+    ],
+    "sha256": "547c8e94fcf031488f6d97bf03036a52f1c9266069356f270a67d6f7d9f87b9e",
+    "shutdown": false
+  },
+  {
+    "average": [
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085
+    ],
+    "case": "split_hot",
+    "compare": [
+      [
+        17,
+        1085,
+        1068
+      ]
+    ],
+    "observed_s": 14.16,
+    "sample": [
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085,
+      1085
+    ],
+    "sha256": "d8738950a5eaf3c6713a0754b78905e2534140da84f15428d377da4199fba1ac",
+    "shutdown": true
+  }
+]

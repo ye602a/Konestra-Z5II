@@ -1,0 +1,32 @@
+[
+  {
+    "camera_rgb": "cf4d630c1f1010ce2f1eb96f95fccb9d8d423bf88f6b4e3c222c90d498b568e3",
+    "divisor": 1,
+    "file": "idle_00.png",
+    "height": 960,
+    "image": "paused_00.png",
+    "index": 0,
+    "left": 0,
+    "screen_sha256": "f7d6699fde4713051b0cb41188a60abd9469af44341735b37a7cf3eda5ba4de6",
+    "seconds": 90.0,
+    "sha256": "65c44a07517e8e2a72ba9b985f20f4f1b9b2e02b792fb6ae286c47609fadafee",
+    "top": 0,
+    "updates": 0,
+    "width": 1650
+  },
+  {
+    "camera_rgb": "45dc85bbe1ec355d755608169a44da6f891a724ed47d4dde744a362df0803ee8",
+    "divisor": 1,
+    "file": "idle_10.png",
+    "height": 960,
+    "image": "paused_10.png",
+    "index": 10,
+    "left": 0,
+    "screen_sha256": "2366d86d3a3471d8525f034a08b74fa92f11e39748d135947d3ef73561050677",
+    "seconds": 90.0,
+    "sha256": "c51055a87ec4cf637bfe2bf40d40ab2f064207079b7e357d7be41051f40f97b9",
+    "top": 0,
+    "updates": 0,
+    "width": 1650
+  }
+]

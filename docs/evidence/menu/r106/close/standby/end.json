@@ -1,0 +1,14 @@
+{
+  "camera_rgb": "954d4ff72a4f986835e8403e1f5652ce8f84fc185d1ef2129ea7537a5b98a865",
+  "divisor": 2,
+  "elapsed": 77.07,
+  "enabled": false,
+  "height": 539,
+  "label": "Camera off   /   close and relaunch",
+  "left": 0,
+  "raw_sha256": "c51055a87ec4cf637bfe2bf40d40ab2f064207079b7e357d7be41051f40f97b9",
+  "sha256": "191c714db6c824bb6beb44b3cf1e32c7b62ab590b3dac090370dbe2384c0d724",
+  "state": "standby",
+  "top": 29,
+  "width": 1010
+}

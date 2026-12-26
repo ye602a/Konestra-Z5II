@@ -1,0 +1,4386 @@
+{
+  "code": 0,
+  "completed": true,
+  "control": {
+    "abi": 3,
+    "alias_hi": 0,
+    "alias_lo": 1879048192,
+    "drive": 1180189761,
+    "flags": 126,
+    "gate": 42,
+    "progress": 19,
+    "reserve0": 0,
+    "reserve1": 0,
+    "result": 0,
+    "stage": 8,
+    "state": 4
+  },
+  "coverage": {
+    "FENESTRA/BOOT.BIN": [
+      678,
+      678
+    ],
+    "FENESTRA/PORTS/P_D6280B.BIN": [
+      73,
+      73
+    ],
+    "FENESTRA/furrykon_fenestra_poc.wlm": [
+      15,
+      15
+    ],
+    "FENESTRA/hello.wlm": [
+      5,
+      5
+    ]
+  },
+  "cpu": [
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c11ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "000000004017b5dc",
+      "SP": "0000000a06e4ed10",
+      "X30": "0000000040d30f40"
+    },
+    {
+      "PC": "0000000040fc95ac",
+      "SP": "0000000a06d65340",
+      "X30": "0000000040fc8c58"
+    },
+    {
+      "PC": "ffff0000080184cc",
+      "SP": "ffff000008573f20",
+      "X30": "ffff000008006900"
+    }
+  ],
+  "cpu_exceptions": [
+    {
+      "IRQ": 75944,
+      "SVC": 23
+    },
+    {
+      "IRQ": 12836
+    },
+    {
+      "IRQ": 12029
+    },
+    {
+      "Data Abort": 17413,
+      "IRQ": 5897,
+      "Prefetch Abort": 4798,
+      "SVC": 42896,
+      "Undefined Instruction": 207
+    }
+  ],
+  "data_readback": true,
+  "dma_log_samples": {
+    "17 READ ADMA2": 1,
+    "18 READ ADMA2": 1,
+    "24 WRITE ADMA2": 2
+  },
+  "drained": true,
+  "events": [
+    [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      6.31,
+      1,
+      1,
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      6.53,
+      3,
+      3,
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      6.63,
+      3,
+      7,
+      0,
+      34,
+      4,
+      3,
+      1
+    ],
+    [
+      6.74,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  ],
+  "file_bytes": {
+    "FENESTRA/BOOT.BIN": 347004,
+    "FENESTRA/PORTS/P_D6280B.BIN": 37016,
+    "FENESTRA/furrykon_fenestra_poc.wlm": 7540,
+    "FENESTRA/hello.wlm": 2244
+  },
+  "files": {
+    "FENESTRA/BOOT.BIN": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e",
+    "FENESTRA/PORTS/P_D6280B.BIN": "b8cd406ede2d6bdaf3d6ba6c6caa7800fa2758910ce66e0a22e885a60620ea85",
+    "FENESTRA/furrykon_fenestra_poc.wlm": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47",
+    "FENESTRA/hello.wlm": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "first_rtos_fault": [],
+  "flag": null,
+  "gui_shim": false,
+  "hits": {},
+  "inputs": {
+    "li": "59be11e23d53025c3fb1e5c6471b09911894effa061313aaa06627ed89f350ae",
+    "loader": "13e95e6123337e8041ac5c2ac39bc2b3c8bbf25a15084793bd4eadcf1befe821",
+    "poc": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
+  },
+  "li_units": 13369,
+  "linux_banner": true,
+  "linux_handoff": true,
+  "manifest": "6fb652301d73592bd8f96ea06cdb7b44cc32c23cc654411b15c26e340872182b",
+  "menu": [
+    {
+      "app": "0xa028342c8",
+      "at": 27.02969,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1075099,
+        "height": 960,
+        "lit": 1085106,
+        "rgb": "8ffe62c7ad200becd25b26aae354db554780a1c9f7a63c8e0640d667cf874bc3",
+        "rows": 0,
+        "seq": 14,
+        "sha256": "4afc3c14241a59e50b0e580b8479d704e5583c7265953716a15ad828b0a3fef0",
+        "ticks": 313,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "",
+      "kind": 5,
+      "module": [
+        2,
+        0
+      ],
+      "name": "preview",
+      "png": "00_preview.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": null,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": null,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 37.69456,
+      "content": "0xa0338cf18",
+      "count": 43,
+      "depth": 2,
+      "descriptor": "0xa028d0780",
+      "first": 2,
+      "frame": {
+        "end": 311,
+        "gray": 11914,
+        "height": 960,
+        "lit": 593127,
+        "rgb": "16749df6447c83977636a3ecf9ad8160f678668283abaa2a2bc3c9d3198382a9",
+        "rows": 75,
+        "seq": 16,
+        "sha256": "bba323b5eb33b8c6c6316ada6e2a3205b5f2d2adaa34179d82cae5e9d0cf744a",
+        "ticks": 480,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 26,
+      "key": "menu",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "photo",
+      "png": "01_photo.png",
+      "pointer": "0xa028fa980",
+      "pools": [
+        103,
+        55
+      ],
+      "pressed": 28.53732,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 28.82979,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        11255,
+        11283,
+        11112,
+        10315,
+        10343,
+        11429,
+        11195,
+        11254,
+        11395,
+        10346,
+        11377,
+        10355,
+        10456,
+        10359,
+        10644
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 39.16492,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 13294,
+        "height": 960,
+        "lit": 591520,
+        "rgb": "819c974e54dc5d040d3238d58f2161351a771e8d5af80ca80fe0e0b4d0a9ef68",
+        "rows": 0,
+        "seq": 18,
+        "sha256": "722e12a78e916bde2c07a599a1369eaa5f0a04bba0e01c4e1aa5d74364db037b",
+        "ticks": 504,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "left",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "tabs",
+      "png": "02_tabs.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        103,
+        55
+      ],
+      "pressed": 37.69929,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 37.99754,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 40.69779,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 13166,
+        "height": 960,
+        "lit": 591689,
+        "rgb": "cca40fc41de7b6495aac7b873f2a5f6e9a633fd423d3933fa286cbce96579b92",
+        "rows": 0,
+        "seq": 20,
+        "sha256": "9e5fef2e3227dfef5addedebe9174e6703eab271145142889de9125a2b7b6eac",
+        "ticks": 531,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "tab_1",
+      "png": "03_tab_1.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        99,
+        53
+      ],
+      "pressed": 39.16987,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 39.46911,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 42.14282,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 11785,
+        "height": 960,
+        "lit": 596837,
+        "rgb": "6fb524a16f7c6177df855d96fef8f100601309d67e36aa5c678fff6aa1a48aa5",
+        "rows": 0,
+        "seq": 22,
+        "sha256": "ecd2e0a7da635279d12072d212d717eb02c43223b99effa58062acbd2537dc1f",
+        "ticks": 557,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "tab_2",
+      "png": "04_tab_2.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        24,
+        16
+      ],
+      "pressed": 40.7026,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 41.00138,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 2,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 43.61518,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 73960,
+        "height": 960,
+        "lit": 596659,
+        "rgb": "66500a3ba54eb7a8eee8e2722b6c88fa22648691f7d82f979820e5b935c16a17",
+        "rows": 0,
+        "seq": 24,
+        "sha256": "bf231165acb23a214a8b5276e94dedc599e0898f785a93150cc91d36f7e1ec42",
+        "ticks": 582,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "tab_3",
+      "png": "05_tab_3.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        32,
+        20
+      ],
+      "pressed": 42.14865,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 42.43579,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 3,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 45.09383,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 10808,
+        "height": 960,
+        "lit": 593659,
+        "rgb": "c8fd51ac9ac021a61dbf234a9867396423d1294486d937ab51494c4dfb9c8328",
+        "rows": 0,
+        "seq": 26,
+        "sha256": "8bcc0bc815e6409d052e360d23468ce6c914c8378cf1469f0fcedaefcbe25d5e",
+        "ticks": 609,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "tab_4",
+      "png": "06_tab_4.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 43.61945,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 43.91212,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 46.68688,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 10354,
+        "height": 960,
+        "lit": 594123,
+        "rgb": "f995807a13c3f6f90ef261f68ea951f857a5a47178721195db399d5bceef8d8f",
+        "rows": 75,
+        "seq": 28,
+        "sha256": "688709b3cee7bf6d959b5ac674152b280d803aafba712f06600768900c1f4b91",
+        "ticks": 633,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "setup",
+      "png": "07_setup.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 45.09925,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 45.39192,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 48.20734,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 9927,
+        "height": 960,
+        "lit": 593480,
+        "rgb": "bc340606d9a90309c2c36a3bd0d3aa36deb62c5aae4c984fd38929aeba1ec480",
+        "rows": 74,
+        "seq": 30,
+        "sha256": "1ddc319e38208a8d3efb3bf0e32d603c9b81facd8655926fc93f729a7f403aba",
+        "ticks": 658,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "setup_next",
+      "png": "08_setup_next.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 46.69154,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 46.98783,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 49.75694,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 10354,
+        "height": 960,
+        "lit": 594123,
+        "rgb": "f995807a13c3f6f90ef261f68ea951f857a5a47178721195db399d5bceef8d8f",
+        "rows": 75,
+        "seq": 32,
+        "sha256": "688709b3cee7bf6d959b5ac674152b280d803aafba712f06600768900c1f4b91",
+        "ticks": 683,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "up",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "setup_first",
+      "png": "09_setup_first.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 48.21246,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 48.50634,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 51.16409,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 3,
+      "descriptor": "0xa1730af20",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2570,
+        "height": 960,
+        "lit": 253787,
+        "rgb": "39a7543c755c97b47dba78b686b5f1ba15c6296f9d6f120d1773cf37253d082e",
+        "rows": 74,
+        "seq": 36,
+        "sha256": "1da34b18ef57c9f0d247d93184d03947ae4f0acbd8d1607e5bb529d1fdaa792c",
+        "ticks": 704,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1458,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "fenestra",
+      "png": "10_fenestra.png",
+      "pointer": "0xa0291c280",
+      "pools": [
+        11,
+        9
+      ],
+      "pressed": 49.76329,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 50.05924,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32757,
+        32755
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 52.57211,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2897,
+        "height": 960,
+        "lit": 254127,
+        "rgb": "17093c699a74852543986956fe47c32b3d907777b621c2732699bbba77b34de5",
+        "rows": 74,
+        "seq": 40,
+        "sha256": "3a835816bed82b8c0c0b3ae732126b5bfd6d83e600319ebb2d41cfeb4bf5e718",
+        "ticks": 725,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        0
+      ],
+      "name": "hello",
+      "png": "11_hello.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 51.16922,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 51.45621,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 1,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 53.9563,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2891,
+        "height": 960,
+        "lit": 254163,
+        "rgb": "45dc85bbe1ec355d755608169a44da6f891a724ed47d4dde744a362df0803ee8",
+        "rows": 74,
+        "seq": 44,
+        "sha256": "c51055a87ec4cf637bfe2bf40d40ab2f064207079b7e357d7be41051f40f97b9",
+        "ticks": 748,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "ok",
+      "kind": 2,
+      "module": [
+        2,
+        1
+      ],
+      "name": "ok",
+      "png": "12_ok.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 52.57761,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 52.86463,
+      "returns": 5,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 1,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 1,
+        "consumed": 1,
+        "control": 2,
+        "counter": 1,
+        "delivered": 1,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 5,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 1,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 1,
+        "revision": 2,
+        "serial": 1,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 55.33502,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2890,
+        "height": 960,
+        "lit": 254122,
+        "rgb": "bf2c5a02114730637d0e62e83ce0abf444492ec7102f2eb282b4ff194319d516",
+        "rows": 74,
+        "seq": 48,
+        "sha256": "d94a2c3c2898ead5164c6cc031d19ef400cca22db7cc00527b59fb043d8f8184",
+        "ticks": 771,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "center",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "center",
+      "png": "13_center.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 53.96124,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 54.25359,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 1,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 56.7424,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 465,
+        "gray": 2946,
+        "height": 960,
+        "lit": 254258,
+        "rgb": "18930db42aebd3a63fe0ba3c7923b8a5d7ce4842439fff5c8cba1646483eb236",
+        "rows": 74,
+        "seq": 50,
+        "sha256": "ff54c3f7ab6f9165d6fef7b4b64faea02a18ed33f49e5fdd5f694dfb2e341bae",
+        "ticks": 796,
+        "top": 392,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "back_row",
+      "png": "14_back_row.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 55.33992,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 55.64222,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 1,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 58.13297,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2890,
+        "height": 960,
+        "lit": 254122,
+        "rgb": "bf2c5a02114730637d0e62e83ce0abf444492ec7102f2eb282b4ff194319d516",
+        "rows": 74,
+        "seq": 52,
+        "sha256": "d94a2c3c2898ead5164c6cc031d19ef400cca22db7cc00527b59fb043d8f8184",
+        "ticks": 820,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "up",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "action_row",
+      "png": "15_action_row.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 56.74802,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 57.03501,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 1,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 1,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 59.5921,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 3,
+      "descriptor": "0xa1730af20",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2570,
+        "height": 960,
+        "lit": 253787,
+        "rgb": "39a7543c755c97b47dba78b686b5f1ba15c6296f9d6f120d1773cf37253d082e",
+        "rows": 74,
+        "seq": 54,
+        "sha256": "1da34b18ef57c9f0d247d93184d03947ae4f0acbd8d1607e5bb529d1fdaa792c",
+        "ticks": 845,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1458,
+      "key": "left",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "left_parent",
+      "png": "16_left_parent.png",
+      "pointer": "0xa0291c280",
+      "pools": [
+        11,
+        9
+      ],
+      "pressed": 58.14124,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 58.43664,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32757,
+        32755
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 1,
+        "close": 2,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 61.14953,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 10354,
+        "height": 960,
+        "lit": 594123,
+        "rgb": "f995807a13c3f6f90ef261f68ea951f857a5a47178721195db399d5bceef8d8f",
+        "rows": 75,
+        "seq": 56,
+        "sha256": "688709b3cee7bf6d959b5ac674152b280d803aafba712f06600768900c1f4b91",
+        "ticks": 869,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "left",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "left_setup",
+      "png": "17_left_setup.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 59.59634,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 59.89067,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 62.60756,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 10808,
+        "height": 960,
+        "lit": 593659,
+        "rgb": "c8fd51ac9ac021a61dbf234a9867396423d1294486d937ab51494c4dfb9c8328",
+        "rows": 0,
+        "seq": 58,
+        "sha256": "8bcc0bc815e6409d052e360d23468ce6c914c8378cf1469f0fcedaefcbe25d5e",
+        "ticks": 893,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "menu",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "wrench",
+      "png": "18_wrench.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 61.15449,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 61.45416,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028342c8",
+      "at": 65.3631,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1075099,
+        "height": 960,
+        "lit": 1085106,
+        "rgb": "8ffe62c7ad200becd25b26aae354db554780a1c9f7a63c8e0640d667cf874bc3",
+        "rows": 0,
+        "seq": 62,
+        "sha256": "4afc3c14241a59e50b0e580b8479d704e5583c7265953716a15ad828b0a3fef0",
+        "ticks": 931,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "menu",
+      "kind": 5,
+      "module": [
+        2,
+        2
+      ],
+      "name": "exit",
+      "png": "19_exit.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": 62.61294,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 62.90876,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 75.05,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 10808,
+        "height": 960,
+        "lit": 593659,
+        "rgb": "56a8989b1aca5b921e6cbcf1672518a5d70e7948b8e9c8f9000898a9ba55b7f3",
+        "rows": 0,
+        "seq": 64,
+        "sha256": "e2d57304bf2f6a0a9ac65940d16837db92653cca2d7f758db6cfde735839deb2",
+        "ticks": 1087,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "menu",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "reopen",
+      "png": "20_reopen.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 66.86829,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 67.17525,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 76.57713,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 10354,
+        "height": 960,
+        "lit": 594123,
+        "rgb": "f995807a13c3f6f90ef261f68ea951f857a5a47178721195db399d5bceef8d8f",
+        "rows": 75,
+        "seq": 66,
+        "sha256": "688709b3cee7bf6d959b5ac674152b280d803aafba712f06600768900c1f4b91",
+        "ticks": 1109,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "setup_again",
+      "png": "21_setup_again.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 75.05489,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 75.34167,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 2,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 1,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 77.97674,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 3,
+      "descriptor": "0xa1730af20",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2570,
+        "height": 960,
+        "lit": 253787,
+        "rgb": "39a7543c755c97b47dba78b686b5f1ba15c6296f9d6f120d1773cf37253d082e",
+        "rows": 74,
+        "seq": 70,
+        "sha256": "1da34b18ef57c9f0d247d93184d03947ae4f0acbd8d1607e5bb529d1fdaa792c",
+        "ticks": 1130,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1458,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "fenestra_again",
+      "png": "22_fenestra_again.png",
+      "pointer": "0xa0291c280",
+      "pools": [
+        11,
+        9
+      ],
+      "pressed": 76.58156,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 76.87408,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32757,
+        32755
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 3,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 1,
+        "hello_open": 1,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 3,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 79.35625,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2890,
+        "height": 960,
+        "lit": 254122,
+        "rgb": "bf2c5a02114730637d0e62e83ce0abf444492ec7102f2eb282b4ff194319d516",
+        "rows": 74,
+        "seq": 74,
+        "sha256": "d94a2c3c2898ead5164c6cc031d19ef400cca22db7cc00527b59fb043d8f8184",
+        "ticks": 1151,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        2
+      ],
+      "name": "retained",
+      "png": "23_retained.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 77.98185,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 78.26892,
+      "returns": 7,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 2,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 4,
+        "consumed": 2,
+        "control": 2,
+        "counter": 2,
+        "delivered": 2,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 7,
+        "magic": 894781766,
+        "main_open": 3,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 2,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 2,
+        "revision": 2,
+        "serial": 2,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 80.73843,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2892,
+        "height": 960,
+        "lit": 254119,
+        "rgb": "99bc2c82b61181cf3220e31f1790e94580f5b13d6dc5794d8ca1be6182b69d64",
+        "rows": 74,
+        "seq": 78,
+        "sha256": "45590e9b94e6d82e2cd268389d1e6f3fd7acd53ac412055e2c0022ef9619d426",
+        "ticks": 1174,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "right",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "right",
+      "png": "24_right.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 79.36149,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 79.65868,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 4,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 3,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 82.11628,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 4,
+      "descriptor": "0xa173105d0",
+      "first": 0,
+      "frame": {
+        "end": 465,
+        "gray": 2963,
+        "height": 960,
+        "lit": 254258,
+        "rgb": "16ebbf3680ffda76a265a49f86abd098650e1720244ed06b54a3a874e2308eaa",
+        "rows": 74,
+        "seq": 80,
+        "sha256": "a44c87747adf864e756e2f9324b2dd767d99b4616dcb83f590ecb2a52ebc7f1d",
+        "ticks": 1199,
+        "top": 392,
+        "width": 1280
+      },
+      "id": 1588,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "hello_back",
+      "png": "25_hello_back.png",
+      "pointer": "0xa0291f340",
+      "pools": [
+        10,
+        9
+      ],
+      "pressed": 80.7436,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 81.03064,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32672,
+        32673
+      ],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 2,
+        "close": 4,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1588,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 3,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 83.50785,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 3,
+      "descriptor": "0xa1730af20",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 2570,
+        "height": 960,
+        "lit": 253787,
+        "rgb": "39a7543c755c97b47dba78b686b5f1ba15c6296f9d6f120d1773cf37253d082e",
+        "rows": 74,
+        "seq": 84,
+        "sha256": "1da34b18ef57c9f0d247d93184d03947ae4f0acbd8d1607e5bb529d1fdaa792c",
+        "ticks": 1221,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 1458,
+      "key": "center",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "back_parent",
+      "png": "26_back_parent.png",
+      "pointer": "0xa0291c280",
+      "pools": [
+        11,
+        9
+      ],
+      "pressed": 82.12133,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 82.40818,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32757,
+        32755
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 3,
+        "close": 5,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 4,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 84.89078,
+      "content": "0xa0338cf18",
+      "count": 2,
+      "depth": 3,
+      "descriptor": "0xa1730af20",
+      "first": 0,
+      "frame": {
+        "end": 465,
+        "gray": 3086,
+        "height": 960,
+        "lit": 254258,
+        "rgb": "9b12a35b723901d331ca8487de37a45434d6cbe3554588c58b4df6d59965d69f",
+        "rows": 74,
+        "seq": 86,
+        "sha256": "848e95e20371e296a3ebb58eea99dbecb9e29c61365985ea0d96954b194d81f5",
+        "ticks": 1246,
+        "top": 392,
+        "width": 1280
+      },
+      "id": 1458,
+      "key": "down",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "parent_back",
+      "png": "27_parent_back.png",
+      "pointer": "0xa0291c280",
+      "pools": [
+        11,
+        9
+      ],
+      "pressed": 83.51362,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 83.80664,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32757,
+        32755
+      ],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 3,
+        "close": 5,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 4,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 86.44328,
+      "content": "0xa0338cf18",
+      "count": 41,
+      "depth": 2,
+      "descriptor": "0xa17309f70",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 10354,
+        "height": 960,
+        "lit": 594123,
+        "rgb": "f995807a13c3f6f90ef261f68ea951f857a5a47178721195db399d5bceef8d8f",
+        "rows": 75,
+        "seq": 90,
+        "sha256": "688709b3cee7bf6d959b5ac674152b280d803aafba712f06600768900c1f4b91",
+        "ticks": 1267,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "ok",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "back_setup",
+      "png": "28_back_setup.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 84.89662,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 85.18625,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [
+        32766,
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 4,
+        "close": 6,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 4,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 87.86386,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 10808,
+        "height": 960,
+        "lit": 593659,
+        "rgb": "c8fd51ac9ac021a61dbf234a9867396423d1294486d937ab51494c4dfb9c8328",
+        "rows": 0,
+        "seq": 92,
+        "sha256": "8bcc0bc815e6409d052e360d23468ce6c914c8378cf1469f0fcedaefcbe25d5e",
+        "ticks": 1290,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "menu",
+      "kind": 2,
+      "module": [
+        2,
+        3
+      ],
+      "name": "root",
+      "png": "29_root.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        112,
+        59
+      ],
+      "pressed": 86.44893,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 86.73574,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 4,
+        "close": 6,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 4,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028342c8",
+      "at": 90.70743,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1075099,
+        "height": 960,
+        "lit": 1085106,
+        "rgb": "8ffe62c7ad200becd25b26aae354db554780a1c9f7a63c8e0640d667cf874bc3",
+        "rows": 0,
+        "seq": 96,
+        "sha256": "4afc3c14241a59e50b0e580b8479d704e5583c7265953716a15ad828b0a3fef0",
+        "ticks": 1327,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "menu",
+      "kind": 5,
+      "module": [
+        2,
+        3
+      ],
+      "name": "finish",
+      "png": "30_finish.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": 87.86911,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 88.16278,
+      "returns": 9,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 3,
+        "arena_bytes": 7313402,
+        "back": 4,
+        "close": 6,
+        "consumed": 3,
+        "control": 2,
+        "counter": 3,
+        "delivered": 3,
+        "event": 1,
+        "hello_enter": 2,
+        "hello_open": 2,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 1458,
+        "last_route": 0,
+        "last_seq": 9,
+        "magic": 894781766,
+        "main_open": 4,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 3,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 3,
+        "revision": 2,
+        "serial": 3,
+        "setup_enter": 2,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    }
+  ],
+  "mode": "full",
+  "monitor_errors": [],
+  "native": {
+    "clocked": [
+      [
+        20.15877,
+        120,
+        20152221814
+      ],
+      [
+        28.54949,
+        167,
+        28228925610
+      ],
+      [
+        28.83862,
+        171,
+        28518129906
+      ],
+      [
+        37.71736,
+        259,
+        35389729836
+      ],
+      [
+        38.06496,
+        263,
+        35737307233
+      ],
+      [
+        39.18888,
+        275,
+        36648132424
+      ],
+      [
+        39.60531,
+        278,
+        37064562801
+      ],
+      [
+        40.72106,
+        292,
+        37971182407
+      ],
+      [
+        41.04654,
+        295,
+        38296652055
+      ],
+      [
+        42.15553,
+        310,
+        39196015325
+      ],
+      [
+        42.48585,
+        313,
+        39526348796
+      ],
+      [
+        43.63194,
+        328,
+        40426833245
+      ],
+      [
+        44.00568,
+        331,
+        40800563462
+      ],
+      [
+        45.11174,
+        345,
+        41702192113
+      ],
+      [
+        45.44857,
+        349,
+        42039035504
+      ],
+      [
+        46.70764,
+        360,
+        42945182593
+      ],
+      [
+        46.99502,
+        362,
+        43232509171
+      ],
+      [
+        48.22617,
+        378,
+        44145336283
+      ],
+      [
+        48.51294,
+        380,
+        44432092948
+      ],
+      [
+        49.77886,
+        395,
+        45348263897
+      ],
+      [
+        50.06607,
+        397,
+        45635487206
+      ],
+      [
+        51.17602,
+        406,
+        46538754224
+      ],
+      [
+        51.47737,
+        409,
+        46840093787
+      ],
+      [
+        52.58442,
+        419,
+        47740546271
+      ],
+      [
+        52.8724,
+        422,
+        48028522482
+      ],
+      [
+        53.97328,
+        434,
+        48932942236
+      ],
+      [
+        54.26003,
+        437,
+        49219696682
+      ],
+      [
+        55.36192,
+        450,
+        50130729967
+      ],
+      [
+        55.64887,
+        452,
+        50417676481
+      ],
+      [
+        56.75479,
+        466,
+        51320317146
+      ],
+      [
+        57.05413,
+        469,
+        51619685074
+      ],
+      [
+        58.15649,
+        484,
+        52527099180
+      ],
+      [
+        58.50987,
+        487,
+        52880471642
+      ],
+      [
+        59.61042,
+        499,
+        53787892844
+      ],
+      [
+        59.93799,
+        502,
+        54115503698
+      ],
+      [
+        61.1739,
+        515,
+        55023632066
+      ],
+      [
+        61.50715,
+        518,
+        55356893990
+      ],
+      [
+        62.62857,
+        529,
+        56263171847
+      ],
+      [
+        62.91547,
+        536,
+        56550077196
+      ],
+      [
+        66.89507,
+        559,
+        59871159736
+      ],
+      [
+        67.18713,
+        565,
+        60163195198
+      ],
+      [
+        75.06146,
+        650,
+        66541904024
+      ],
+      [
+        75.35816,
+        653,
+        66838599113
+      ],
+      [
+        76.5938,
+        665,
+        67746927138
+      ],
+      [
+        76.88123,
+        667,
+        68034477465
+      ],
+      [
+        77.98874,
+        676,
+        68930202614
+      ],
+      [
+        78.27694,
+        679,
+        69218354072
+      ],
+      [
+        79.37849,
+        690,
+        70132888500
+      ],
+      [
+        79.66517,
+        693,
+        70419574549
+      ],
+      [
+        80.75021,
+        705,
+        71314912128
+      ],
+      [
+        81.03726,
+        708,
+        71602117829
+      ],
+      [
+        82.128,
+        723,
+        72497222559
+      ],
+      [
+        82.41949,
+        725,
+        72788714037
+      ],
+      [
+        83.52636,
+        736,
+        73701462428
+      ],
+      [
+        83.81525,
+        738,
+        73990350637
+      ],
+      [
+        84.90318,
+        754,
+        74886522047
+      ],
+      [
+        85.19303,
+        756,
+        75176363750
+      ],
+      [
+        86.45556,
+        766,
+        76077019083
+      ],
+      [
+        86.7654,
+        769,
+        76386860883
+      ],
+      [
+        87.88258,
+        780,
+        77296919979
+      ],
+      [
+        88.16934,
+        786,
+        77583678888
+      ]
+    ],
+    "extra": 0,
+    "hold_ms": 280,
+    "keys": [
+      [
+        20.15115,
+        ""
+      ],
+      [
+        28.53805,
+        "menu"
+      ],
+      [
+        28.83047,
+        ""
+      ],
+      [
+        37.69989,
+        "left"
+      ],
+      [
+        38.05493,
+        ""
+      ],
+      [
+        39.17054,
+        "down"
+      ],
+      [
+        39.51056,
+        ""
+      ],
+      [
+        40.71172,
+        "down"
+      ],
+      [
+        41.0382,
+        ""
+      ],
+      [
+        42.14925,
+        "down"
+      ],
+      [
+        42.47745,
+        ""
+      ],
+      [
+        43.62003,
+        "down"
+      ],
+      [
+        43.9149,
+        ""
+      ],
+      [
+        45.09991,
+        "right"
+      ],
+      [
+        45.43767,
+        ""
+      ],
+      [
+        46.69218,
+        "down"
+      ],
+      [
+        46.98845,
+        ""
+      ],
+      [
+        48.21321,
+        "up"
+      ],
+      [
+        48.50695,
+        ""
+      ],
+      [
+        49.76397,
+        "right"
+      ],
+      [
+        50.05996,
+        ""
+      ],
+      [
+        51.17003,
+        "right"
+      ],
+      [
+        51.46984,
+        ""
+      ],
+      [
+        52.5784,
+        "ok"
+      ],
+      [
+        52.86671,
+        ""
+      ],
+      [
+        53.96191,
+        "center"
+      ],
+      [
+        54.25415,
+        ""
+      ],
+      [
+        55.34049,
+        "down"
+      ],
+      [
+        55.64281,
+        ""
+      ],
+      [
+        56.74864,
+        "up"
+      ],
+      [
+        57.03567,
+        ""
+      ],
+      [
+        58.14984,
+        "left"
+      ],
+      [
+        58.49505,
+        ""
+      ],
+      [
+        59.59701,
+        "left"
+      ],
+      [
+        59.92641,
+        ""
+      ],
+      [
+        61.15521,
+        "menu"
+      ],
+      [
+        61.49692,
+        ""
+      ],
+      [
+        62.61371,
+        "menu"
+      ],
+      [
+        62.9094,
+        ""
+      ],
+      [
+        66.86891,
+        "menu"
+      ],
+      [
+        67.17966,
+        ""
+      ],
+      [
+        75.05559,
+        "right"
+      ],
+      [
+        75.3484,
+        ""
+      ],
+      [
+        76.58224,
+        "right"
+      ],
+      [
+        76.87472,
+        ""
+      ],
+      [
+        77.98249,
+        "right"
+      ],
+      [
+        78.27094,
+        ""
+      ],
+      [
+        79.36218,
+        "right"
+      ],
+      [
+        79.65939,
+        ""
+      ],
+      [
+        80.74438,
+        "down"
+      ],
+      [
+        81.03136,
+        ""
+      ],
+      [
+        82.12196,
+        "center"
+      ],
+      [
+        82.4089,
+        ""
+      ],
+      [
+        83.51425,
+        "down"
+      ],
+      [
+        83.80732,
+        ""
+      ],
+      [
+        84.89722,
+        "ok"
+      ],
+      [
+        85.18682,
+        ""
+      ],
+      [
+        86.44958,
+        "menu"
+      ],
+      [
+        86.74485,
+        ""
+      ],
+      [
+        87.86973,
+        "menu"
+      ],
+      [
+        88.16346,
+        ""
+      ]
+    ],
+    "lut_ignored": true,
+    "nv12": true,
+    "peer": [
+      [
+        20.15103,
+        119,
+        0,
+        256,
+        1
+      ],
+      [
+        28.53801,
+        166,
+        0,
+        256,
+        1
+      ],
+      [
+        28.83043,
+        170,
+        0,
+        256,
+        1
+      ],
+      [
+        37.69987,
+        258,
+        0,
+        256,
+        1
+      ],
+      [
+        38.05489,
+        262,
+        0,
+        256,
+        1
+      ],
+      [
+        39.17052,
+        273,
+        1,
+        56,
+        1
+      ],
+      [
+        39.51052,
+        277,
+        0,
+        256,
+        1
+      ],
+      [
+        40.71167,
+        291,
+        0,
+        256,
+        1
+      ],
+      [
+        41.03817,
+        294,
+        0,
+        256,
+        1
+      ],
+      [
+        42.14923,
+        309,
+        0,
+        256,
+        1
+      ],
+      [
+        42.4774,
+        312,
+        0,
+        256,
+        1
+      ],
+      [
+        43.62002,
+        326,
+        0,
+        256,
+        2
+      ],
+      [
+        43.91486,
+        330,
+        0,
+        256,
+        1
+      ],
+      [
+        45.09989,
+        344,
+        0,
+        256,
+        1
+      ],
+      [
+        45.43763,
+        348,
+        0,
+        256,
+        1
+      ],
+      [
+        46.69216,
+        359,
+        0,
+        256,
+        1
+      ],
+      [
+        46.98842,
+        361,
+        0,
+        256,
+        1
+      ],
+      [
+        48.21318,
+        377,
+        0,
+        256,
+        1
+      ],
+      [
+        48.50693,
+        379,
+        0,
+        256,
+        1
+      ],
+      [
+        49.76395,
+        394,
+        0,
+        256,
+        1
+      ],
+      [
+        50.05993,
+        396,
+        0,
+        256,
+        1
+      ],
+      [
+        51.17001,
+        405,
+        0,
+        256,
+        1
+      ],
+      [
+        51.4698,
+        407,
+        1,
+        0,
+        1
+      ],
+      [
+        52.57836,
+        418,
+        0,
+        256,
+        1
+      ],
+      [
+        52.86665,
+        421,
+        0,
+        256,
+        1
+      ],
+      [
+        53.96188,
+        433,
+        0,
+        256,
+        1
+      ],
+      [
+        54.25413,
+        436,
+        0,
+        256,
+        1
+      ],
+      [
+        55.34046,
+        448,
+        0,
+        256,
+        2
+      ],
+      [
+        55.64279,
+        451,
+        0,
+        256,
+        1
+      ],
+      [
+        56.74862,
+        465,
+        0,
+        256,
+        1
+      ],
+      [
+        57.03565,
+        468,
+        0,
+        256,
+        1
+      ],
+      [
+        58.14981,
+        483,
+        0,
+        256,
+        1
+      ],
+      [
+        58.49501,
+        486,
+        0,
+        256,
+        1
+      ],
+      [
+        59.59698,
+        498,
+        0,
+        256,
+        1
+      ],
+      [
+        59.92638,
+        501,
+        0,
+        256,
+        1
+      ],
+      [
+        61.15518,
+        513,
+        0,
+        256,
+        2
+      ],
+      [
+        61.49685,
+        517,
+        0,
+        256,
+        1
+      ],
+      [
+        62.61368,
+        528,
+        0,
+        256,
+        1
+      ],
+      [
+        62.90937,
+        535,
+        0,
+        256,
+        1
+      ],
+      [
+        66.86889,
+        558,
+        0,
+        256,
+        1
+      ],
+      [
+        67.17961,
+        563,
+        1,
+        0,
+        1
+      ],
+      [
+        75.05557,
+        649,
+        0,
+        256,
+        1
+      ],
+      [
+        75.34836,
+        652,
+        0,
+        256,
+        1
+      ],
+      [
+        76.58222,
+        663,
+        0,
+        256,
+        2
+      ],
+      [
+        76.87469,
+        666,
+        0,
+        256,
+        1
+      ],
+      [
+        77.98247,
+        675,
+        0,
+        256,
+        1
+      ],
+      [
+        78.27089,
+        678,
+        0,
+        256,
+        1
+      ],
+      [
+        79.36213,
+        689,
+        0,
+        256,
+        1
+      ],
+      [
+        79.65936,
+        692,
+        0,
+        256,
+        1
+      ],
+      [
+        80.74435,
+        704,
+        0,
+        256,
+        1
+      ],
+      [
+        81.03133,
+        707,
+        0,
+        256,
+        1
+      ],
+      [
+        82.12194,
+        722,
+        0,
+        256,
+        1
+      ],
+      [
+        82.40888,
+        724,
+        0,
+        256,
+        1
+      ],
+      [
+        83.51422,
+        734,
+        0,
+        256,
+        2
+      ],
+      [
+        83.80729,
+        737,
+        0,
+        256,
+        1
+      ],
+      [
+        84.8972,
+        753,
+        0,
+        256,
+        1
+      ],
+      [
+        85.1868,
+        755,
+        0,
+        256,
+        1
+      ],
+      [
+        86.44956,
+        765,
+        0,
+        256,
+        1
+      ],
+      [
+        86.74479,
+        768,
+        0,
+        256,
+        1
+      ],
+      [
+        87.86971,
+        779,
+        0,
+        256,
+        1
+      ],
+      [
+        88.16343,
+        785,
+        0,
+        256,
+        1
+      ]
+    ],
+    "ready_masks": [],
+    "retries": [],
+    "rotation": [
+      [
+        960,
+        1280,
+        1280,
+        960,
+        2048,
+        -2048,
+        2619392
+      ],
+      [
+        960,
+        1280,
+        1280,
+        960,
+        2048,
+        -2048,
+        2619392
+      ]
+    ],
+    "scanout": "06314bdb551567641aa0cedec8ca578b8165cbf91783c3d5c24a969c818c5344",
+    "schema": "fenestra-z5ii.native-menu/v1",
+    "sensor": {
+      "helper": "2877dee4f8065b4dfe61b0cfcabb049b73fe7ecde7e5020ea638c52ef9b475d1",
+      "props": "80fd7f6b3a8a1471968c1c5a807d23a61dc67db727af196004593a7a09b61417",
+      "raw": "19afb25cd1bb8883515638c84f97fa70dc5447943f101e60a9335bc2a7f97720"
+    },
+    "serial_counts": {
+      "->1/1/128": 1,
+      "->1/1/28": 1,
+      "->1/2/5": 1,
+      "->1/3/1": 1,
+      "->10/2/8": 369,
+      "->13/2/16": 2,
+      "->2/1/124": 1,
+      "->2/2/124": 21,
+      "->4/1/112": 1,
+      "->9/1/16": 1,
+      "->9/1/8": 1,
+      "<-1/1/28": 1,
+      "<-1/2/5": 1,
+      "<-1/3/8": 2,
+      "<-10/2/151": 382,
+      "<-13/2/16": 2,
+      "<-17/2/8": 1,
+      "<-2/2/124": 4,
+      "<-2/2/8": 4,
+      "<-4/2/8": 1,
+      "<-7/2/10": 1,
+      "<-9/1/240": 1
+    },
+    "stopped_at": "",
+    "trace": [],
+    "vr_unchanged": true
+  },
+  "observations": [],
+  "observer": false,
+  "plugin": null,
+  "polls": 181,
+  "port": {
+    "core": "0xa17199000",
+    "current": 1,
+    "drive": 65,
+    "entries": 6,
+    "fault": 0,
+    "furrykon": {
+      "base": "0xa172ff000",
+      "caps": 2424832,
+      "entry": 8624,
+      "image": 26632,
+      "kind": 1,
+      "prepared": 1,
+      "size": 7540
+    },
+    "hello": {
+      "base": "0xa17298000",
+      "caps": 1048576,
+      "entry": 4696,
+      "image": 14328,
+      "kind": 1,
+      "prepared": 1,
+      "size": 2244
+    },
+    "inspected": 3,
+    "loader_flags": 126,
+    "magic": 1362449242,
+    "native_error": 0,
+    "phase": 5,
+    "port": "0xa171ef000",
+    "prepared": 3,
+    "result": 0,
+    "seen": 3,
+    "short_alias": 2,
+    "version": 2
+  },
+  "problems": [],
+  "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+  "qemu": "224277b67e205c1f21449fba5e609284fc8c5cf0c843be7d22d327436e2fe892",
+  "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+  "schema": "fenestra-z5ii.trial/v2",
+  "sd_other": {
+    "sd_other": 3
+  },
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "sectors": 2851,
+  "sessions": [
+    {
+      "absent": 0,
+      "app_phase": 1,
+      "base": "0xa17298000",
+      "checks": 14,
+      "closes": 0,
+      "context_errors": 0,
+      "elr": "0x0",
+      "entries": 9,
+      "esr": "0x0",
+      "exits": 9,
+      "far": "0x0",
+      "faults": 0,
+      "file_opens": 0,
+      "interrupted": 4,
+      "log_class": 0,
+      "op": 23,
+      "open_status": 0,
+      "path_mask": 0,
+      "reply": 12,
+      "requests": [
+        [
+          23,
+          0,
+          0,
+          0
+        ],
+        [
+          23,
+          0,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ],
+        [
+          23,
+          4,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ],
+        [
+          23,
+          4,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ],
+        [
+          23,
+          4,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ]
+      ],
+      "result": 0,
+      "returns": 9,
+      "sequence": 9,
+      "spsr": 1610613568,
+      "stage": 6,
+      "status": 0,
+      "sub": 4,
+      "task_id": 311,
+      "ui_count": 2
+    },
+    {
+      "absent": 6,
+      "app_phase": 2,
+      "base": "0xa172ff000",
+      "checks": 20,
+      "closes": 0,
+      "context_errors": 0,
+      "elr": "0x0",
+      "entries": 14,
+      "esr": "0x0",
+      "exits": 14,
+      "far": "0x0",
+      "faults": 0,
+      "file_opens": 6,
+      "interrupted": 5,
+      "log_class": 1,
+      "op": 24,
+      "open_status": 2147483664,
+      "path_mask": 63,
+      "reply": 0,
+      "requests": [
+        [
+          24,
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          1,
+          0,
+          0
+        ],
+        [
+          22,
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          3,
+          6,
+          0
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          24,
+          2,
+          0,
+          0
+        ]
+      ],
+      "result": 0,
+      "returns": 14,
+      "sequence": 14,
+      "spsr": 1610613568,
+      "stage": 6,
+      "status": 0,
+      "sub": 2,
+      "task_id": 312,
+      "ui_count": 0
+    }
+  ],
+  "shell_banner": true,
+  "single": true,
+  "site_count": 0,
+  "slot1": true,
+  "state": 4,
+  "stops": 0,
+  "ticks": [
+    [
+      0.01,
+      0,
+      0,
+      0
+    ],
+    [
+      5.03,
+      17424,
+      728,
+      904
+    ],
+    [
+      10.12,
+      22011,
+      1624,
+      1776
+    ],
+    [
+      15.12,
+      24562,
+      2452,
+      2577
+    ],
+    [
+      26.34386,
+      30046,
+      4145,
+      4334
+    ],
+    [
+      30.55926,
+      32715,
+      4638,
+      4942
+    ],
+    [
+      34.60593,
+      35828,
+      4889,
+      5496
+    ],
+    [
+      38.8565,
+      38563,
+      5615,
+      5902
+    ],
+    [
+      43.3056,
+      42295,
+      6454,
+      6489
+    ],
+    [
+      47.84378,
+      45713,
+      7186,
+      7035
+    ],
+    [
+      52.26315,
+      48367,
+      7623,
+      7481
+    ],
+    [
+      56.43264,
+      51197,
+      7923,
+      7993
+    ],
+    [
+      60.78063,
+      54352,
+      8477,
+      8516
+    ],
+    [
+      65.051,
+      57132,
+      9309,
+      8893
+    ],
+    [
+      69.15138,
+      60217,
+      9702,
+      9466
+    ],
+    [
+      73.35007,
+      63556,
+      9970,
+      10072
+    ],
+    [
+      77.67692,
+      66355,
+      10844,
+      10455
+    ],
+    [
+      81.8169,
+      69211,
+      11212,
+      10957
+    ],
+    [
+      86.06955,
+      72046,
+      11763,
+      11416
+    ],
+    [
+      90.38796,
+      74796,
+      12593,
+      11780
+    ],
+    [
+      92.38,
+      75944,
+      12836,
+      12029
+    ]
+  ],
+  "ui_fixture": false,
+  "wall_seconds": 92.38
+}

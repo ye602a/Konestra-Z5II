@@ -1,0 +1,584 @@
+{
+  "distinct_passed": 373,
+  "historical_linux_low_mapping": {
+    "failed_files": 0,
+    "files": 81,
+    "linux_x64_low_map": true,
+    "pattern": "test_*.py",
+    "ran": 376,
+    "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+    "separate_mount_namespace": true,
+    "skipped": 6,
+    "skipped_tests": [
+      "test_pinned_local_firmwares_if_present",
+      "test_buffer_roundtrip_and_free",
+      "test_non_fenestra_operation_rejected_before_transport",
+      "test_typed_parameters_without_opening_camera",
+      "test_h03_and_m09a_nor_cpu_ram_range_and_multihop_closure",
+      "test_inspectors_pass_and_reject_corrupted_z63_firmware"
+    ]
+  },
+  "historical_raw_linux": {
+    "failed_files": 1,
+    "files": 81,
+    "issue": "R17 anonymous mmap outside 39-bit guest range",
+    "skips": 7,
+    "tests": 376
+  },
+  "modules": {
+    "test_architecture_boundaries.py": {
+      "exit": 0,
+      "seconds": 36.5,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_batch_a_mmu_nor_nvm.py": {
+      "exit": 0,
+      "seconds": 5.9,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_batch_b_runtime_video_ui.py": {
+      "exit": 0,
+      "seconds": 6.3,
+      "skipped": 0,
+      "tests": 8
+    },
+    "test_batch_c_debug_usb_linux_tools.py": {
+      "exit": 0,
+      "seconds": 7.5,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_branch_and_mutant_closure.py": {
+      "exit": 0,
+      "seconds": 28.8,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_card_fenestra.py": {
+      "exit": 0,
+      "seconds": 0.4,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_card_payload.py": {
+      "exit": 0,
+      "seconds": 1.2,
+      "skipped": 0,
+      "tests": 4
+    },
+    "test_e2e_v3_full_binary_lifecycle.py": {
+      "exit": 0,
+      "seconds": 140.6,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_e2e_v3_preemptive_chaos.py": {
+      "exit": 0,
+      "seconds": 61.4,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_file_substitution.py": {
+      "exit": 0,
+      "seconds": 0.8,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_frame_broker_v2.py": {
+      "exit": 0,
+      "seconds": 4.1,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_layer2_pure_units.py": {
+      "exit": 0,
+      "seconds": 6.1,
+      "skipped": 0,
+      "tests": 4
+    },
+    "test_linux_file_overlay.py": {
+      "exit": 0,
+      "seconds": 1.2,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_linux_overlay_exhaustive.py": {
+      "exit": 0,
+      "seconds": 10.5,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_loader_lifecycle.py": {
+      "exit": 0,
+      "seconds": 4.6,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_locate_profile.py": {
+      "exit": 0,
+      "seconds": 0.3,
+      "skipped": 1,
+      "tests": 3
+    },
+    "test_model_debug_bridges.py": {
+      "exit": 0,
+      "seconds": 36.3,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_model_resident_wake.py": {
+      "exit": 0,
+      "seconds": 102.8,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_model_segments_and_text_lock.py": {
+      "exit": 0,
+      "seconds": 5.8,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_multi_camera_card.py": {
+      "exit": 0,
+      "seconds": 1.4,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_native_extensions.py": {
+      "exit": 0,
+      "seconds": 11.9,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_native_package.py": {
+      "exit": 0,
+      "seconds": 2.2,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_native_runner_portable.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_nor.py": {
+      "exit": 0,
+      "seconds": 1.1,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_nor_cpu.py": {
+      "exit": 0,
+      "seconds": 0.5,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_nor_redirect.py": {
+      "exit": 0,
+      "seconds": 2.9,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_nvm_guard.py": {
+      "exit": 0,
+      "seconds": 3.9,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_overlay_ranges.py": {
+      "exit": 0,
+      "seconds": 0.4,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_port_common_shell.py": {
+      "exit": 0,
+      "seconds": 18.9,
+      "skipped": 0,
+      "tests": 7
+    },
+    "test_pre_v10_freeze_audit.py": {
+      "exit": 0,
+      "seconds": 5.3,
+      "skipped": 0,
+      "tests": 10
+    },
+    "test_profile_registry.py": {
+      "exit": 0,
+      "seconds": 8.1,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_ptp.py": {
+      "exit": 0,
+      "seconds": 0.4,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_ptp_client.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 3,
+      "tests": 8
+    },
+    "test_ptp_control.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_ptp_diagnostics.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_ptp_regions.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 0,
+      "tests": 7
+    },
+    "test_ptp_usb.py": {
+      "exit": 0,
+      "seconds": 0.1,
+      "skipped": 0,
+      "tests": 11
+    },
+    "test_qemu_el1_mmu_smp.py": {
+      "exit": 0,
+      "seconds": 1.8,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_r14_fixes.py": {
+      "exit": 0,
+      "seconds": 38.0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "test_r17_perf_and_about.py": {
+      "exit": 0,
+      "seconds": 19.1,
+      "skipped": 0,
+      "tests": 10
+    },
+    "test_r544_critical_fixes.py": {
+      "exit": 0,
+      "seconds": 3.5,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_r544_independent_batch.py": {
+      "exit": 0,
+      "seconds": 135.9,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_r544_stage1_persist_io.py": {
+      "exit": 0,
+      "seconds": 9.1,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_r544_stage1_ui_concurrency.py": {
+      "exit": 0,
+      "seconds": 143.0,
+      "skipped": 0,
+      "tests": 7
+    },
+    "test_r544_stage2_core.py": {
+      "exit": 0,
+      "seconds": 9.1,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_r544_stage2_defensive.py": {
+      "exit": 0,
+      "seconds": 8.7,
+      "skipped": 0,
+      "tests": 4
+    },
+    "test_r544_stage2_port_symmetry.py": {
+      "exit": 0,
+      "seconds": 30.0,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_r8_ecosystem.py": {
+      "exit": 0,
+      "seconds": 16.7,
+      "skipped": 0,
+      "tests": 13
+    },
+    "test_r9_fixes.py": {
+      "exit": 0,
+      "seconds": 80.9,
+      "skipped": 0,
+      "tests": 10
+    },
+    "test_review_fixes_1f4ef6a.py": {
+      "exit": 0,
+      "seconds": 4.7,
+      "skipped": 0,
+      "tests": 7
+    },
+    "test_review_fixes_5eb2977.py": {
+      "exit": 0,
+      "seconds": 3.1,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_review_fixes_5f5e81b.py": {
+      "exit": 0,
+      "seconds": 4.2,
+      "skipped": 1,
+      "tests": 5
+    },
+    "test_review_fixes_7f7f183.py": {
+      "exit": 0,
+      "seconds": 5.4,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_review_fixes_b4870e7.py": {
+      "exit": 0,
+      "seconds": 82.1,
+      "skipped": 0,
+      "tests": 11
+    },
+    "test_review_fixes_e033e54.py": {
+      "exit": 0,
+      "seconds": 7.7,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_sdk_cpp17_and_abi.py": {
+      "exit": 0,
+      "seconds": 5.4,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_stage4_bucket6_closure.py": {
+      "exit": 0,
+      "seconds": 18.1,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_stage4_core_closure_ext_hooks_misc.py": {
+      "exit": 0,
+      "seconds": 18.4,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_stage4_core_closure_loader_exec.py": {
+      "exit": 0,
+      "seconds": 4.8,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_stage4_core_closure_nor_debug_services.py": {
+      "exit": 0,
+      "seconds": 5.1,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_stage4_core_closure_nor_redirect_res.py": {
+      "exit": 0,
+      "seconds": 23.7,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_stage4_core_closure_resident_platform_nvm.py": {
+      "exit": 0,
+      "seconds": 16.9,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_stage4_core_closure_rtos_linux_port.py": {
+      "exit": 0,
+      "seconds": 18.0,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_stage4_port_common_el1_unicorn.py": {
+      "exit": 0,
+      "seconds": 4.6,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_stage4_port_common_host_ui.py": {
+      "exit": 0,
+      "seconds": 4.8,
+      "skipped": 0,
+      "tests": 3
+    },
+    "test_startup_journal.py": {
+      "exit": 0,
+      "seconds": 0.5,
+      "skipped": 0,
+      "tests": 1
+    },
+    "test_stateful_fuzz_torture.py": {
+      "exit": 0,
+      "seconds": 37.4,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_systematic_fault_injection.py": {
+      "exit": 0,
+      "seconds": 100.8,
+      "skipped": 0,
+      "tests": 8
+    },
+    "test_torn_write_crash_consistency.py": {
+      "exit": 0,
+      "seconds": 8.3,
+      "skipped": 0,
+      "tests": 5
+    },
+    "test_v10_r3_hardening.py": {
+      "exit": 0,
+      "seconds": 6.6,
+      "skipped": 0,
+      "tests": 13
+    },
+    "test_v3_core_coverage_closure.py": {
+      "exit": 0,
+      "seconds": 29.0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "test_v3_core_coverage_closure_part2.py": {
+      "exit": 0,
+      "seconds": 165.3,
+      "skipped": 0,
+      "tests": 7
+    },
+    "test_v3_hardening_fixes.py": {
+      "exit": 0,
+      "seconds": 30.4,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_verify_all.py": {
+      "exit": 0,
+      "seconds": 2.3,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_verify_test_quality.py": {
+      "exit": 0,
+      "seconds": 0.9,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_wave1_soft_limits.py": {
+      "exit": 0,
+      "seconds": 3.6,
+      "skipped": 0,
+      "tests": 8
+    },
+    "test_wsl_sanitizers.py": {
+      "exit": 0,
+      "seconds": 63.6,
+      "skipped": 0,
+      "tests": 6
+    },
+    "test_xip_mmu_bbm_fault_exhaustion.py": {
+      "exit": 0,
+      "seconds": 3.1,
+      "skipped": 0,
+      "tests": 2
+    },
+    "test_z63_port.py": {
+      "exit": 0,
+      "seconds": 0.7,
+      "skipped": 1,
+      "tests": 3
+    },
+    "test_zplugin.py": {
+      "exit": 0,
+      "seconds": 0.7,
+      "skipped": 0,
+      "tests": 8
+    },
+    "test_zr_obs_unicorn.py": {
+      "exit": 0,
+      "seconds": 7.3,
+      "skipped": 0,
+      "tests": 1
+    }
+  },
+  "remaining": [
+    "test_pinned_local_firmwares_if_present",
+    "test_h03_and_m09a_nor_cpu_ram_range_and_multihop_closure",
+    "test_inspectors_pass_and_reject_corrupted_z63_firmware"
+  ],
+  "repeat_windows_address_space": {
+    "failed_files": 0,
+    "files": 1,
+    "linux_x64_low_map": false,
+    "pattern": "test_r17_perf_and_about.py",
+    "ran": 10,
+    "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+    "separate_mount_namespace": true,
+    "skipped": 0,
+    "skipped_tests": [],
+    "windows_harnesses": [
+      "addr_single_z63_c201.c",
+      "addr_single_z9_c532.c"
+    ]
+  },
+  "schema": "fenestra-z5ii.sdk-tests/v1",
+  "scope": "local host unit tests with private mount namespace, no camera",
+  "unmodified_sdk": {
+    "failed_files": 0,
+    "files": 81,
+    "linux_x64_low_map": false,
+    "pattern": "test_*.py",
+    "ran": 376,
+    "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+    "separate_mount_namespace": true,
+    "skipped": 6,
+    "skipped_tests": [
+      "test_pinned_local_firmwares_if_present",
+      "test_buffer_roundtrip_and_free",
+      "test_non_fenestra_operation_rejected_before_transport",
+      "test_typed_parameters_without_opening_camera",
+      "test_h03_and_m09a_nor_cpu_ram_range_and_multihop_closure",
+      "test_inspectors_pass_and_reject_corrupted_z63_firmware"
+    ],
+    "windows_harnesses": [
+      "addr_single_z63_c201.c",
+      "addr_single_z9_c532.c"
+    ]
+  },
+  "wpd": {
+    "comtypes": "1.4.13",
+    "failed": 0,
+    "passed": 8,
+    "python": "3.12.13",
+    "scope": "Windows host-only WPD, no camera",
+    "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+    "skipped": 0,
+    "tests": [
+      "test_argument_and_identity_bounds",
+      "test_backend_error_is_terminal_and_recoverable",
+      "test_binary_and_busy",
+      "test_corrupt_reply_does_not_lose_pending_job",
+      "test_lost_ack_reuses_exact_request",
+      "test_buffer_roundtrip_and_free",
+      "test_non_fenestra_operation_rejected_before_transport",
+      "test_typed_parameters_without_opening_camera"
+    ],
+    "windows_specific": [
+      "test_buffer_roundtrip_and_free",
+      "test_non_fenestra_operation_rejected_before_transport",
+      "test_typed_parameters_without_opening_camera"
+    ]
+  }
+}

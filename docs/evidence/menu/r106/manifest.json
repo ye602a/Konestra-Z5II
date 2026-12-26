@@ -1,0 +1,109 @@
+{
+  "abi": {
+    "core_port": 3,
+    "el0_service": 1,
+    "loader": 3,
+    "wlm": 2
+  },
+  "compiler": "clang-21.1.8",
+  "core_abi": "e0ba55d2a0210cccdba54c0a550e85a922d002175381522c68cdbe2e1fdc5cff",
+  "core_exports": 645,
+  "emulation_only": true,
+  "external_module_sha256": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47",
+  "files": {
+    "FENESTRA/BOOT.BIN": {
+      "bytes": 347004,
+      "sha256": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e"
+    },
+    "FENESTRA/PORTS/P_D6280B.BIN": {
+      "bytes": 37016,
+      "sha256": "b8cd406ede2d6bdaf3d6ba6c6caa7800fa2758910ce66e0a22e885a60620ea85"
+    },
+    "FENESTRA/hello.wlm": {
+      "bytes": 2244,
+      "sha256": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+    },
+    "examples/demo.wlm": {
+      "bytes": 10687,
+      "sha256": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4"
+    },
+    "qemu/loader.fragment": {
+      "bytes": 8056,
+      "sha256": "d42d5b33be09a716c3dbc445e47ef4a75901cd53cdf520ddae6dd96207354e6f"
+    },
+    "qemu/recipe.json": {
+      "bytes": 355,
+      "sha256": "68c071613db6994f777fc0a4cfd663892f0e4402601d85d610e9c8c38f60e9f6"
+    }
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "native_menu": {
+    "algorithm": "native-ram-pages-v1",
+    "hello_cells": {
+      "presses": 14324,
+      "stage": 14320
+    },
+    "pages": [
+      1458,
+      1588
+    ],
+    "setup": 663,
+    "stock_text_bytes": 6812136
+  },
+  "port": {
+    "entries": [
+      4096,
+      4788,
+      6500,
+      35600
+    ],
+    "imports": [
+      "fx_acquire",
+      "fx_card_boot_read",
+      "fx_core_image_bounds",
+      "fx_exec_bind",
+      "fx_exec_layout_stacks",
+      "fx_exec_live",
+      "fx_execution_idle",
+      "fx_execution_resume",
+      "fx_file_card_io",
+      "fx_file_card_load_observed",
+      "fx_heartbeat",
+      "fx_loader_activate_mapped",
+      "fx_loader_init",
+      "fx_loader_prepare",
+      "fx_loader_prepare_self_verified",
+      "fx_loader_source_released",
+      "fx_memcpy",
+      "fx_memset",
+      "fx_module_inspect_digest",
+      "fx_module_load_buffer_account",
+      "fx_module_load_buffer_finish",
+      "fx_module_load_buffer_open",
+      "fx_native_menu_build",
+      "fx_native_menu_link",
+      "fx_native_resource",
+      "fx_native_text_bank_create",
+      "fx_native_text_bank_destroy",
+      "fx_panic",
+      "fx_platform_bind_module",
+      "fx_platform_dispatch",
+      "fx_platform_init",
+      "fx_platform_stop",
+      "fx_release",
+      "fx_service_dispatch",
+      "fx_service_event",
+      "fx_service_init",
+      "fx_ui_route_observed",
+      "fx_ui_snapshot",
+      "memcpy",
+      "memset"
+    ],
+    "relocations": 38,
+    "rw": 18672,
+    "rx": 36864
+  },
+  "schema": "fenestra-z5ii.qemu-build/v1",
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "target": "z5ii-c120"
+}

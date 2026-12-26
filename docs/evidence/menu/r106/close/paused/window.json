@@ -1,0 +1,1020 @@
+{
+  "code": 0,
+  "completed": true,
+  "control": {
+    "abi": 3,
+    "alias_hi": 0,
+    "alias_lo": 1879048192,
+    "drive": 1180189761,
+    "flags": 126,
+    "gate": 42,
+    "progress": 19,
+    "reserve0": 0,
+    "reserve1": 0,
+    "result": 0,
+    "stage": 8,
+    "state": 4
+  },
+  "coverage": {
+    "FENESTRA/BOOT.BIN": [
+      678,
+      678
+    ],
+    "FENESTRA/PORTS/P_D6280B.BIN": [
+      73,
+      73
+    ],
+    "FENESTRA/furrykon_fenestra_poc.wlm": [
+      15,
+      15
+    ],
+    "FENESTRA/hello.wlm": [
+      5,
+      5
+    ]
+  },
+  "cpu": [
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c11ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c13ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c15ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "0000ffff9dc203d4",
+      "SP": "0000ffffef8e58e0",
+      "X30": "0000ffff9daf9170"
+    }
+  ],
+  "cpu_exceptions": [
+    {
+      "IRQ": 50439,
+      "SVC": 19
+    },
+    {
+      "IRQ": 7557
+    },
+    {
+      "IRQ": 7748
+    },
+    {
+      "Data Abort": 17406,
+      "IRQ": 5020,
+      "Prefetch Abort": 4822,
+      "SVC": 42356,
+      "Undefined Instruction": 207
+    }
+  ],
+  "data_readback": true,
+  "dma_log_samples": {
+    "17 READ ADMA2": 1,
+    "18 READ ADMA2": 2,
+    "24 WRITE ADMA2": 1
+  },
+  "drained": true,
+  "events": [
+    [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      6.64,
+      1,
+      1,
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      6.86,
+      3,
+      6,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      6.96,
+      3,
+      7,
+      0,
+      34,
+      5,
+      3,
+      3
+    ],
+    [
+      7.07,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  ],
+  "file_bytes": {
+    "FENESTRA/BOOT.BIN": 347004,
+    "FENESTRA/PORTS/P_D6280B.BIN": 37016,
+    "FENESTRA/furrykon_fenestra_poc.wlm": 7540,
+    "FENESTRA/hello.wlm": 2244
+  },
+  "files": {
+    "FENESTRA/BOOT.BIN": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e",
+    "FENESTRA/PORTS/P_D6280B.BIN": "b8cd406ede2d6bdaf3d6ba6c6caa7800fa2758910ce66e0a22e885a60620ea85",
+    "FENESTRA/furrykon_fenestra_poc.wlm": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47",
+    "FENESTRA/hello.wlm": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "first_rtos_fault": [],
+  "flag": null,
+  "gui_shim": false,
+  "hits": {},
+  "inputs": {
+    "li": "59be11e23d53025c3fb1e5c6471b09911894effa061313aaa06627ed89f350ae",
+    "loader": "13e95e6123337e8041ac5c2ac39bc2b3c8bbf25a15084793bd4eadcf1befe821",
+    "poc": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
+  },
+  "li_units": 13369,
+  "linux_banner": true,
+  "linux_handoff": true,
+  "manifest": "6fb652301d73592bd8f96ea06cdb7b44cc32c23cc654411b15c26e340872182b",
+  "menu": [
+    {
+      "app": "0xa028342c8",
+      "at": 29.4009,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1077152,
+        "height": 960,
+        "lit": 1089003,
+        "rgb": "cf4d630c1f1010ce2f1eb96f95fccb9d8d423bf88f6b4e3c222c90d498b568e3",
+        "rows": 0,
+        "seq": 16,
+        "sha256": "65c44a07517e8e2a72ba9b985f20f4f1b9b2e02b792fb6ae286c47609fadafee",
+        "ticks": 299,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "",
+      "kind": 5,
+      "module": [
+        2,
+        0
+      ],
+      "name": "preview",
+      "png": "00_preview.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": null,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": null,
+      "returns": 3,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 7313402,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 4,
+        "languages": 29,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 3,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 2,
+        "paint_error": 0,
+        "publication": 5,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 2,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 51,
+        "task_error": 0,
+        "version": 1
+      }
+    }
+  ],
+  "mode": "full",
+  "monitor_errors": [],
+  "native": {
+    "clocked": [
+      [
+        20.09392,
+        109,
+        20085323253
+      ],
+      [
+        31.22983,
+        169,
+        31006084622
+      ],
+      [
+        31.50271,
+        171,
+        31278970443
+      ],
+      [
+        38.89716,
+        267,
+        38673412401
+      ],
+      [
+        39.15919,
+        270,
+        38935451704
+      ],
+      [
+        40.02776,
+        279,
+        39804006277
+      ],
+      [
+        40.44751,
+        282,
+        40223776982
+      ],
+      [
+        41.05495,
+        292,
+        40831230904
+      ],
+      [
+        41.42315,
+        295,
+        41199417892
+      ],
+      [
+        41.95693,
+        304,
+        41733183155
+      ],
+      [
+        42.36966,
+        307,
+        42145926810
+      ],
+      [
+        42.99701,
+        317,
+        42773272664
+      ],
+      [
+        43.25663,
+        320,
+        43032844743
+      ],
+      [
+        43.85094,
+        327,
+        43627208109
+      ],
+      [
+        44.12333,
+        330,
+        43899604729
+      ],
+      [
+        44.90921,
+        339,
+        44685461342
+      ],
+      [
+        45.1766,
+        340,
+        44952869452
+      ],
+      [
+        46.11295,
+        350,
+        45889221722
+      ],
+      [
+        46.36706,
+        351,
+        46143308417
+      ],
+      [
+        47.28363,
+        361,
+        47059878320
+      ],
+      [
+        47.5369,
+        362,
+        47313168728
+      ]
+    ],
+    "extra": 0,
+    "hold_ms": 245,
+    "imu_mg": [
+      1000,
+      0,
+      0
+    ],
+    "keys": [
+      [
+        20.08747,
+        ""
+      ],
+      [
+        31.18825,
+        "menu"
+      ],
+      [
+        31.4859,
+        ""
+      ],
+      [
+        38.89104,
+        "left"
+      ],
+      [
+        39.15312,
+        ""
+      ],
+      [
+        40.02177,
+        "down"
+      ],
+      [
+        40.34669,
+        ""
+      ],
+      [
+        41.04891,
+        "down"
+      ],
+      [
+        41.32235,
+        ""
+      ],
+      [
+        41.95082,
+        "down"
+      ],
+      [
+        42.25737,
+        ""
+      ],
+      [
+        42.97751,
+        "down"
+      ],
+      [
+        43.2458,
+        ""
+      ],
+      [
+        43.84495,
+        "right"
+      ],
+      [
+        44.11327,
+        ""
+      ],
+      [
+        44.90355,
+        "right"
+      ],
+      [
+        45.16874,
+        ""
+      ],
+      [
+        46.107,
+        "right"
+      ],
+      [
+        46.3605,
+        ""
+      ],
+      [
+        47.27746,
+        "ok"
+      ],
+      [
+        47.52974,
+        ""
+      ]
+    ],
+    "lut_ignored": true,
+    "nv12": true,
+    "peer": [
+      [
+        20.08743,
+        108,
+        0,
+        256,
+        1
+      ],
+      [
+        31.18822,
+        168,
+        0,
+        256,
+        1
+      ],
+      [
+        31.48584,
+        170,
+        0,
+        256,
+        1
+      ],
+      [
+        38.89102,
+        266,
+        0,
+        256,
+        1
+      ],
+      [
+        39.15307,
+        269,
+        0,
+        256,
+        1
+      ],
+      [
+        40.02174,
+        278,
+        0,
+        256,
+        1
+      ],
+      [
+        40.34664,
+        281,
+        0,
+        256,
+        1
+      ],
+      [
+        41.04889,
+        291,
+        0,
+        256,
+        1
+      ],
+      [
+        41.32232,
+        294,
+        0,
+        256,
+        1
+      ],
+      [
+        41.95079,
+        303,
+        0,
+        256,
+        1
+      ],
+      [
+        42.25734,
+        306,
+        0,
+        256,
+        1
+      ],
+      [
+        42.97749,
+        315,
+        0,
+        256,
+        2
+      ],
+      [
+        43.24575,
+        319,
+        0,
+        256,
+        1
+      ],
+      [
+        43.84492,
+        326,
+        0,
+        256,
+        1
+      ],
+      [
+        44.11322,
+        329,
+        0,
+        256,
+        1
+      ],
+      [
+        44.90352,
+        338,
+        0,
+        256,
+        1
+      ],
+      [
+        45.1687,
+        339,
+        0,
+        256,
+        1
+      ],
+      [
+        46.10697,
+        349,
+        0,
+        256,
+        1
+      ],
+      [
+        46.36046,
+        350,
+        0,
+        256,
+        1
+      ],
+      [
+        47.27741,
+        360,
+        0,
+        256,
+        1
+      ],
+      [
+        47.52971,
+        361,
+        0,
+        256,
+        1
+      ]
+    ],
+    "ready_masks": [],
+    "retries": [],
+    "rotation": [],
+    "scanout": "06314bdb551567641aa0cedec8ca578b8165cbf91783c3d5c24a969c818c5344",
+    "schema": "fenestra-z5ii.native-menu/v1",
+    "sensor": {
+      "helper": "2877dee4f8065b4dfe61b0cfcabb049b73fe7ecde7e5020ea638c52ef9b475d1",
+      "props": "80fd7f6b3a8a1471968c1c5a807d23a61dc67db727af196004593a7a09b61417",
+      "raw": "19afb25cd1bb8883515638c84f97fa70dc5447943f101e60a9335bc2a7f97720"
+    },
+    "serial_counts": {
+      "->1/1/128": 1,
+      "->1/1/28": 1,
+      "->1/2/5": 1,
+      "->1/3/1": 1,
+      "->10/2/8": 369,
+      "->13/2/16": 2,
+      "->2/1/124": 1,
+      "->2/2/124": 21,
+      "->4/1/112": 1,
+      "->9/1/16": 1,
+      "->9/1/8": 1,
+      "<-1/1/28": 1,
+      "<-1/2/5": 1,
+      "<-1/3/8": 2,
+      "<-10/2/151": 382,
+      "<-13/2/16": 2,
+      "<-17/2/8": 1,
+      "<-2/2/124": 4,
+      "<-2/2/8": 4,
+      "<-4/2/8": 1,
+      "<-7/2/10": 1,
+      "<-9/1/240": 1
+    },
+    "stopped_at": "",
+    "temperature": [
+      [
+        3,
+        72,
+        400,
+        1
+      ],
+      [
+        3,
+        72,
+        400,
+        2
+      ],
+      [
+        3,
+        72,
+        400,
+        3
+      ],
+      [
+        3,
+        72,
+        400,
+        4
+      ],
+      [
+        3,
+        72,
+        400,
+        5
+      ],
+      [
+        3,
+        72,
+        400,
+        6
+      ],
+      [
+        3,
+        72,
+        400,
+        7
+      ],
+      [
+        3,
+        72,
+        400,
+        8
+      ]
+    ],
+    "trace": [],
+    "vr_unchanged": true,
+    "window": {
+      "controls": [
+        "menu",
+        "left",
+        "down",
+        "down",
+        "down",
+        "down",
+        "right",
+        "right",
+        "right",
+        "ok"
+      ],
+      "hidden": false,
+      "idle_pause": 5,
+      "pauses": [
+        {
+          "idle_from": 47.94577,
+          "reports": 21,
+          "resume": null,
+          "rgb": "45dc85bbe1ec355d755608169a44da6f891a724ed47d4dde744a362df0803ee8",
+          "seq": 42,
+          "start": 52.98573
+        }
+      ],
+      "power_down": null,
+      "presented": 14,
+      "saved": 11
+    }
+  },
+  "observations": [],
+  "observer": false,
+  "plugin": null,
+  "polls": 173,
+  "port": {
+    "core": "0xa17199000",
+    "current": 1,
+    "drive": 65,
+    "entries": 6,
+    "fault": 0,
+    "furrykon": {
+      "base": "0xa172ff000",
+      "caps": 2424832,
+      "entry": 8624,
+      "image": 26632,
+      "kind": 1,
+      "prepared": 1,
+      "size": 7540
+    },
+    "hello": {
+      "base": "0xa17298000",
+      "caps": 1048576,
+      "entry": 4696,
+      "image": 14328,
+      "kind": 1,
+      "prepared": 1,
+      "size": 2244
+    },
+    "inspected": 3,
+    "loader_flags": 126,
+    "magic": 1362449242,
+    "native_error": 0,
+    "phase": 5,
+    "port": "0xa171ef000",
+    "prepared": 3,
+    "result": 0,
+    "seen": 3,
+    "short_alias": 2,
+    "version": 2
+  },
+  "problems": [],
+  "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+  "qemu": "e4c5713a580c9991b320620da530bae1e6c90fc6d497b983b309702f64f98bed",
+  "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+  "schema": "fenestra-z5ii.free-window/v1",
+  "sd_other": {
+    "sd_other": 3
+  },
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "sectors": 2851,
+  "sessions": [
+    {
+      "absent": 0,
+      "app_phase": 1,
+      "base": "0xa17298000",
+      "checks": 9,
+      "closes": 0,
+      "context_errors": 0,
+      "elr": "0x0",
+      "entries": 5,
+      "esr": "0x0",
+      "exits": 5,
+      "far": "0x0",
+      "faults": 0,
+      "file_opens": 0,
+      "interrupted": 3,
+      "log_class": 0,
+      "op": 23,
+      "open_status": 0,
+      "path_mask": 0,
+      "reply": 12,
+      "requests": [
+        [
+          23,
+          0,
+          0,
+          0
+        ],
+        [
+          23,
+          0,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ],
+        [
+          23,
+          4,
+          0,
+          0
+        ],
+        [
+          23,
+          4,
+          0,
+          12
+        ]
+      ],
+      "result": 0,
+      "returns": 5,
+      "sequence": 5,
+      "spsr": 1610613568,
+      "stage": 6,
+      "status": 0,
+      "sub": 4,
+      "task_id": 311,
+      "ui_count": 2
+    },
+    {
+      "absent": 6,
+      "app_phase": 2,
+      "base": "0xa172ff000",
+      "checks": 23,
+      "closes": 0,
+      "context_errors": 0,
+      "elr": "0x0",
+      "entries": 14,
+      "esr": "0x0",
+      "exits": 14,
+      "far": "0x0",
+      "faults": 0,
+      "file_opens": 6,
+      "interrupted": 8,
+      "log_class": 1,
+      "op": 24,
+      "open_status": 2147483664,
+      "path_mask": 63,
+      "reply": 0,
+      "requests": [
+        [
+          24,
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          1,
+          0,
+          0
+        ],
+        [
+          22,
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          3,
+          6,
+          0
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          3,
+          1,
+          12
+        ],
+        [
+          22,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          24,
+          2,
+          0,
+          0
+        ]
+      ],
+      "result": 0,
+      "returns": 14,
+      "sequence": 14,
+      "spsr": 1610613568,
+      "stage": 6,
+      "status": 0,
+      "sub": 2,
+      "task_id": 312,
+      "ui_count": 0
+    }
+  ],
+  "shell_banner": true,
+  "single": true,
+  "site_count": 0,
+  "slot1": true,
+  "state": 4,
+  "stops": 0,
+  "ticks": [
+    [
+      0.01,
+      0,
+      0,
+      0
+    ],
+    [
+      5.09,
+      17347,
+      703,
+      883
+    ],
+    [
+      10.15,
+      22060,
+      1601,
+      1743
+    ],
+    [
+      15.3,
+      24331,
+      2313,
+      2444
+    ],
+    [
+      28.7267,
+      30310,
+      4020,
+      4216
+    ],
+    [
+      33.72904,
+      33419,
+      4559,
+      4928
+    ],
+    [
+      38.79567,
+      38328,
+      5332,
+      5746
+    ],
+    [
+      43.80808,
+      42621,
+      6423,
+      6384
+    ],
+    [
+      48.84342,
+      46183,
+      7199,
+      6934
+    ],
+    [
+      53.23,
+      50439,
+      7557,
+      7748
+    ]
+  ],
+  "ui_fixture": false,
+  "wall_seconds": 53.24
+}

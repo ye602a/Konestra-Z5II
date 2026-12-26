@@ -1,0 +1,204 @@
+{
+  "code": 0,
+  "completed": true,
+  "control": {
+    "abi": 3,
+    "alias_hi": 0,
+    "alias_lo": 1879048192,
+    "drive": 1180189761,
+    "flags": 126,
+    "gate": 0,
+    "progress": 14,
+    "reserve0": 0,
+    "reserve1": 0,
+    "result": 10,
+    "stage": 4,
+    "state": 4
+  },
+  "coverage": {
+    "FENESTRA/BOOT.BIN": [
+      678,
+      678
+    ],
+    "FENESTRA/PORTS/P_D6280B.BIN": [
+      65,
+      65
+    ],
+    "FENESTRA/furrykon_fenestra_poc.wlm": [
+      0,
+      15
+    ],
+    "FENESTRA/hello.wlm": [
+      0,
+      5
+    ]
+  },
+  "cpu": [
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c11ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c13ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c15ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "ffff0000080184cc",
+      "SP": "ffff000008573f20",
+      "X30": "ffff000008006900"
+    }
+  ],
+  "cpu_exceptions": [
+    {
+      "IRQ": 37152
+    },
+    {
+      "IRQ": 2823
+    },
+    {
+      "IRQ": 5536
+    },
+    {
+      "Data Abort": 17353,
+      "IRQ": 3432,
+      "Prefetch Abort": 4797,
+      "SVC": 42187,
+      "Undefined Instruction": 207
+    }
+  ],
+  "data_readback": true,
+  "dma_log_samples": {
+    "17 READ ADMA2": 1,
+    "18 READ ADMA2": 1,
+    "24 WRITE ADMA2": 2
+  },
+  "drained": true,
+  "events": [
+    [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      6.86,
+      1,
+      1,
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      7.29,
+      4,
+      4,
+      10,
+      0,
+      null,
+      null,
+      null
+    ]
+  ],
+  "file_bytes": {
+    "FENESTRA/BOOT.BIN": 347004,
+    "FENESTRA/PORTS/P_D6280B.BIN": 32884,
+    "FENESTRA/furrykon_fenestra_poc.wlm": 7540,
+    "FENESTRA/hello.wlm": 2244
+  },
+  "files": {
+    "FENESTRA/BOOT.BIN": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e",
+    "FENESTRA/PORTS/P_D6280B.BIN": "df755f32ce1ee098cef4b5a4058939cb93cc7e126b1837e022c9188bc40acf80",
+    "FENESTRA/furrykon_fenestra_poc.wlm": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47",
+    "FENESTRA/hello.wlm": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "first_rtos_fault": [],
+  "flag": null,
+  "gui_shim": false,
+  "hits": {},
+  "inputs": {
+    "li": "59be11e23d53025c3fb1e5c6471b09911894effa061313aaa06627ed89f350ae",
+    "loader": "13e95e6123337e8041ac5c2ac39bc2b3c8bbf25a15084793bd4eadcf1befe821",
+    "poc": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
+  },
+  "li_units": 13369,
+  "linux_banner": true,
+  "linux_handoff": true,
+  "manifest": "037a140c5fba444c97dcff9470d4dad979be4f0f5ffb1bddfc0dea9c744d9167",
+  "menu": [],
+  "mode": "bad-port",
+  "monitor_errors": [],
+  "observations": [],
+  "observer": false,
+  "plugin": null,
+  "polls": 218,
+  "problems": [],
+  "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+  "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+  "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+  "schema": "fenestra-z5ii.trial/v2",
+  "sd_other": {
+    "sd_other": 3
+  },
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "sectors": 2823,
+  "shell_banner": true,
+  "single": false,
+  "site_count": 0,
+  "slot1": true,
+  "state": 4,
+  "stops": 0,
+  "ticks": [
+    [
+      0.01,
+      0,
+      0,
+      0
+    ],
+    [
+      5.07,
+      19123,
+      956,
+      1285
+    ],
+    [
+      10.14,
+      24060,
+      1776,
+      2436
+    ],
+    [
+      15.23,
+      29492,
+      2313,
+      3728
+    ],
+    [
+      20.31,
+      34965,
+      2678,
+      5020
+    ],
+    [
+      22.46,
+      37152,
+      2823,
+      5536
+    ]
+  ],
+  "ui_fixture": false,
+  "wall_seconds": 22.46
+}

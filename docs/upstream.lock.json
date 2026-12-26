@@ -1,0 +1,24 @@
+{
+  "wl": {
+    "repo": "WonderLantern/Fenestra",
+    "branch": "release/v1.0",
+    "revision": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a"
+  },
+  "m6": {
+    "repo": "Make-Z63-Great-Again/M6GA-Fenestra",
+    "branch": "main",
+    "revision": "99d60bb3350b8806f3ab7d09ba8026f7e547b04d"
+  },
+  "z8": {
+    "repo": "YCX81/fenestra-z8",
+    "branch": "z8-c311",
+    "revision": "f6e9827be49df029e746f773869692589013a6e3"
+  },
+  "qemu": {
+    "repo": "emf37/z5ii-qemu",
+    "revision": "b1dbd4ac191ca6894644619c4e1056b3cefe655d",
+    "pr2": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+    "base": "10.2.4",
+    "tar_sha256": "821b545b92f165e57dddccac5077d76d4d436a226595b8813ad59306bbfd0746"
+  }
+}

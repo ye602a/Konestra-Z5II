@@ -1,0 +1,61 @@
+{
+  "abi": {
+    "core_port": 3,
+    "el0_service": 1,
+    "loader": 3,
+    "wlm": 2
+  },
+  "compiler": "clang-21.1.8",
+  "core_abi": "e0ba55d2a0210cccdba54c0a550e85a922d002175381522c68cdbe2e1fdc5cff",
+  "core_exports": 645,
+  "emulation_only": true,
+  "external_module_sha256": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47",
+  "files": {
+    "FENESTRA/BOOT.BIN": {
+      "bytes": 347004,
+      "sha256": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e"
+    },
+    "FENESTRA/PORTS/P_D6280B.BIN": {
+      "bytes": 8276,
+      "sha256": "af84f6c1c5f8230159d3ac2ca2e99af22f704990e50a85f799383e960ae75034"
+    },
+    "FENESTRA/hello.wlm": {
+      "bytes": 2244,
+      "sha256": "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+    },
+    "examples/demo.wlm": {
+      "bytes": 10687,
+      "sha256": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4"
+    },
+    "qemu/loader.fragment": {
+      "bytes": 8056,
+      "sha256": "d42d5b33be09a716c3dbc445e47ef4a75901cd53cdf520ddae6dd96207354e6f"
+    },
+    "qemu/recipe.json": {
+      "bytes": 355,
+      "sha256": "68c071613db6994f777fc0a4cfd663892f0e4402601d85d610e9c8c38f60e9f6"
+    }
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "port": {
+    "entries": [
+      144,
+      820,
+      2068,
+      4088
+    ],
+    "imports": [
+      "fx_card_boot_read",
+      "fx_core_image_bounds",
+      "fx_module_prepare",
+      "memcpy",
+      "memset"
+    ],
+    "relocations": 21,
+    "rw": 3328,
+    "rx": 8192
+  },
+  "schema": "fenestra-z5ii.qemu-build/v1",
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "target": "z5ii-c120"
+}

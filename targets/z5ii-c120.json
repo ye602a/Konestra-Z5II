@@ -1,0 +1,6497 @@
+{
+  "schema": "fenestra-z5ii.emulation-profile/v1",
+  "target": "z5ii-c120",
+  "family": "z5ii",
+  "model": "Nikon Z5II",
+  "version": "C 1.20",
+  "emulation_only": true,
+  "reference": {
+    "repository": "WonderLantern/Fenestra",
+    "branch": "release/v1.0",
+    "revision": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+    "inventory": "z63-c201"
+  },
+  "abi": {
+    "loader": 3,
+    "core_port": 3,
+    "wlm": 2,
+    "el0_service": 1
+  },
+  "bytes": 79915381,
+  "sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "module_identity": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "nor_layout_offset": "0x4be6790",
+  "boot_drive": "A",
+  "ddr_range": [
+    "0xa00000000",
+    "0xa40000000"
+  ],
+  "boot_layout": {
+    "p0_offset": "0x160000",
+    "eg_base": "0x40160000",
+    "reservation": [
+      "0x401a0000",
+      "0x40200000"
+    ],
+    "header": {
+      "0x40168008": "0xa04ee5000",
+      "0x40168098": "0x8000",
+      "0x401680a0": "0x14defcc",
+      "0x401680a8": "0x40168000",
+      "0x401680b0": "0x14e7000",
+      "0x401680b8": "0x33432e0",
+      "0x401680c0": "0x41647000",
+      "0x401680c8": "0x8000",
+      "0x401680d0": "0x3c6000",
+      "0x401680d8": "0xa02808000",
+      "0x401680e0": "0x415000",
+      "0x401680e8": "0x2209000",
+      "0x401680f0": "0xa02c15000",
+      "0x40168100": "0x4000",
+      "0x40168108": "0xa04e20000",
+      "0x40168118": "0xc0000",
+      "0x40168120": "0xa04e24000",
+      "0x40168128": "0x40160000",
+      "0x40168130": "0x415000",
+      "0x40168140": "0x3",
+      "0x40168148": "0x482b000",
+      "0x40168150": "0xa02800000"
+    }
+  },
+  "functions": {
+    "rtos.memory.allocate": "0x40d3168c",
+    "rtos.task.create": "0x4018507c",
+    "rtos.task.resume": "0x401855f8",
+    "rtos.task.delay": "0x40187b18",
+    "camera.card.open": "0x402e6a04",
+    "camera.card.read": "0x402e6bd4",
+    "camera.card.close": "0x402e6a64",
+    "camera.card.seek64": "0x402e6dfc",
+    "camera.menu.page.get": "0x403e68ac",
+    "camera.menu.text.get": "0x40339564",
+    "camera.ui.editor.init": "0x40623a20",
+    "camera.ui.editor.read": "0x40625b1c",
+    "camera.ui.editor.insert-byte": "0x406270bc",
+    "camera.ui.editor.delete-byte": "0x40625c80",
+    "camera.ui.editor.hit": "0x40627260",
+    "camera.ui.text.measure": "0x40329510",
+    "camera.ui.text.align": "0x403fe610",
+    "camera.ui.bounds.get": "0x403293ec",
+    "camera.ui.bounds.set": "0x40329388",
+    "camera.card.directory.open": "0x402e7180",
+    "camera.card.directory.next": "0x402e7230",
+    "camera.card.directory.close": "0x402e7280",
+    "camera.card.rename": "0x402e6f10",
+    "camera.card.write": "0x402e6c98",
+    "rtos.memory.release": "0x40d316cc",
+    "rtos.mmu.map": "0x4016eb68",
+    "rtos.mmu.unmap": "0x4016eba0",
+    "rtos.mmu.protect": "0x4016eb0c",
+    "rtos.mmu.context.map": "0x40172b88",
+    "rtos.mmu.context.unmap": "0x40172380",
+    "rtos.mmu.context.protect": "0x401731c0",
+    "rtos.mmu.context.walk": "0x40172608",
+    "rtos.mmu.context.translate": "0x40173098",
+    "rtos.mmu.context.attributes": "0x40173104",
+    "rtos.mmu.translate": "0x4016eea4",
+    "rtos.mmu.attributes": "0x4016f0f4",
+    "rtos.mmu.mapped": "0x4016f0bc",
+    "rtos.mmu.invalidate": "0x4016f178",
+    "rtos.mmu.invalidate-all": "0x4016f1d0",
+    "rtos.irq.register": "0x4016c8f4",
+    "rtos.irq.register-affinity": "0x4016c918",
+    "rtos.irq.unregister": "0x4016c938",
+    "rtos.irq.disable": "0x4016c9c4",
+    "rtos.irq.enable": "0x4016c9e4",
+    "rtos.irq.status": "0x4016ca04",
+    "rtos.irq.priority-levels": "0x4016ca78",
+    "rtos.irq.limit": "0x4016caa8",
+    "rtos.irq.priority.get": "0x4016cac0",
+    "rtos.irq.priority.set": "0x4016cb24",
+    "rtos.irq.trigger.get": "0x4016cb48",
+    "rtos.irq.trigger.set": "0x4016cb9c",
+    "rtos.irq.pending.set": "0x4016cc2c",
+    "rtos.irq.pending.clear": "0x4016cbe8",
+    "rtos.irq.pending.is-set": "0x4016cc70",
+    "rtos.irq.affinity.set": "0x4016cd78",
+    "rtos.irq.affinity.get": "0x4016cdc4",
+    "rtos.mutex.create": "0x4017f8dc",
+    "rtos.mutex.delete": "0x4017fad0",
+    "rtos.mutex.lock": "0x4017fd24",
+    "rtos.mutex.try-lock": "0x40180004",
+    "rtos.mutex.lock-timeout": "0x401801f8",
+    "rtos.mutex.unlock": "0x401805a4",
+    "rtos.spinlock.init": "0x40173b9c",
+    "rtos.spinlock.try-lock": "0x40173c60",
+    "rtos.spinlock.unlock": "0x40173d04",
+    "rtos.semaphore.create": "0x40180e68",
+    "rtos.semaphore.delete": "0x40181044",
+    "rtos.semaphore.signal": "0x40181200",
+    "rtos.semaphore.signal-irq": "0x401813fc",
+    "rtos.semaphore.wait": "0x401815e4",
+    "rtos.semaphore.poll": "0x40181778",
+    "rtos.semaphore.wait-timeout": "0x40181898",
+    "rtos.context.is-irq": "0x401834a8",
+    "rtos.event.create": "0x4017b254",
+    "rtos.event.delete": "0x4017b420",
+    "rtos.event.set": "0x4017b5dc",
+    "rtos.event.set-irq": "0x4017b79c",
+    "rtos.event.clear-keep": "0x4017b95c",
+    "rtos.event.clear-keep-irq": "0x4017ba74",
+    "rtos.event.wait": "0x4017c040"
+  },
+  "tables": {
+    "camera.ui.editor.template": [
+      "0xa0290ac40",
+      96
+    ],
+    "rtos.irq.controller": [
+      "0xa04de6120",
+      9016
+    ],
+    "rtos.mmu.context": [
+      "0xa04ded600",
+      88
+    ],
+    "camera.menu.page-roots": [
+      "0xa0341ae10",
+      56
+    ],
+    "camera.locale.font-root": [
+      "0xa03058ef8",
+      8
+    ],
+    "camera.sensor.table-pointer": [
+      "0xa04bffc70",
+      8
+    ]
+  },
+  "extensions": {
+    "loader.system-dispatch": "0x40d63c94",
+    "boot.legacy-call": "0x40d6de54",
+    "boot.legacy-callee": "0x40185d98",
+    "boot.drive-probe": "0x408cc038",
+    "card.drive-index": "0x408d14c8",
+    "card.drive-status": "0x408d1468",
+    "card.fcb-loop": "0x408cdbc4",
+    "card.fcb-error": "0x408cc080",
+    "card.capacity-probe": "0x408cd74c",
+    "card.capacity-error": "0x408cd794",
+    "card.unlink": "0x402e6f60",
+    "card.mkdir": "0x402e70f0",
+    "card.rmdir": "0x402e7138",
+    "card.setattr": "0x402e70a0",
+    "card.format": "0x402e73b0",
+    "card.format-mbr": "0x402ec668",
+    "card.resolve": "0x408d1270",
+    "task.wrapper-create": "0x40d32714",
+    "task.wrapper-start": "0x40d32848",
+    "task.id": "0x40182fec",
+    "ui.current-task-probe": "0x401865f0",
+    "menu.navigate": "0x403b9d74",
+    "menu.apply": "0x403b7fa8",
+    "gui.current-page": "0x403e6fcc",
+    "gui.find-row": "0x40330e4c",
+    "gui.row-child": "0x4032a700",
+    "gui.mark-dirty": "0x403fe3cc",
+    "gui.compositor-submit": "0x403fca78",
+    "gui.compositor-context": "0x403fca14",
+    "gui.lock": "0x40d31238",
+    "gui.unlock": "0x40d311e4",
+    "font.lock": "0x402ef020",
+    "font.unlock": "0x402ef034",
+    "font.select": "0x4089464c",
+    "font.prepare": "0x4089511c",
+    "font.measure": "0x4089feb4",
+    "font.set-layout": "0x4089f640",
+    "font.line-probe": "0x402f8608",
+    "ui.poll": "0x403e24bc",
+    "ui.wait": "0x403e25ec",
+    "ui.event-group": "0x403e6b9c",
+    "ui.event-set": "0x403e6c68",
+    "ui.event-wait": "0x403e6c88",
+    "ui.event-set-native": "0x40d30f10",
+    "ptp.tail": "0x40803f68",
+    "ptp.lookup": "0x40803b7c",
+    "ptp.session": "0x408025cc",
+    "ptp.operations": "0x40362798",
+    "ptp.buffer": "0x4080414c",
+    "ptp.capacity": "0x40804188",
+    "ptp.header": "0x40804230",
+    "ptp.response": "0x4080423c",
+    "ptp.send-data": "0x4080452c",
+    "rtos.printf": "0x40c05710",
+    "sensor.latch": "0x4113ba1c",
+    "sensor.selector": "0x41147d24",
+    "ipu.ready": "0x40c9ae28",
+    "ipu.submit4": "0x40c9a87c",
+    "ipu.submit8": "0x40c9a8c8",
+    "ipu.complete": "0x40c9a4b4",
+    "ipu.dma_boot": "0x40c9bc90",
+    "ipu.dma_late": "0x40c9b940",
+    "ipu.reset": "0x40c9a694",
+    "ipu.take": "0x40c9aae0",
+    "ipu.post": "0x40c9ab84",
+    "ipu.service": "0x40c9a300",
+    "boot.events": "0x43e518c0",
+    "pool.handles": "0xa033664e0",
+    "task.registry": "0xa03366520",
+    "card.mount-ready": "0xa04c59708",
+    "card.volumes": "0xa04c59740",
+    "ptp.session-id": "0xa04a1c03c",
+    "ptp.operations-buffer": "0xa04a1c8c8",
+    "menu.setup-descriptor": "0xa028cdbc0",
+    "menu.setup-header": "0x43c06d00",
+    "menu.setup-rows": "0x43c06e10",
+    "menu.setup-events": "0x43c076d8",
+    "menu.navigation-events": "0x43c391c8",
+    "menu.text-count": "0xa0282251c",
+    "menu.text-pool-root": "0xa03058ef0",
+    "menu.text-offsets-root": "0xa03058f00",
+    "menu.text-attrs-root": "0xa03058f08",
+    "gui.mutex": "0xa03421ff8",
+    "font.engine": "0xa02fba110",
+    "font.fallback": "0x42c6b32d",
+    "menu.text-pools": "0x438777c0",
+    "menu.text-offsets": "0x431f84f0",
+    "menu.text-attrs": "0x4388ce38",
+    "menu.font-sizes": "0x42cc44f0",
+    "menu.fonts": "0x42cc4430",
+    "gui.page-stack": "0xa0341aea8",
+    "gui.pool-descriptors": "0xa028321d0",
+    "menu.locale-index": "0xa03058e28",
+    "menu.locale-get": "0x40338f84",
+    "menu.locale-set": "0x40338f2c",
+    "menu.resolve-locale": "0x40338f9c",
+    "gui.stack-top": "0x403f63a4",
+    "gui.pool-allocate": "0x403a2628",
+    "gui.row-slot": "0x403a280c",
+    "gui.child-slot": "0x403a2880",
+    "gui.row-constructor": "0x403b1f28",
+    "gui.row-init": "0x4032a090",
+    "gui.row-draw": "0x4032a150",
+    "gui.value-constructor": "0x403b2124",
+    "gui.arrow-constructor": "0x403b2598",
+    "gui.title-constructor": "0x403de9a8",
+    "gui.find-control": "0x403a71ac",
+    "gui.find-child": "0x40515c7c",
+    "pool.create": "0x4016def0",
+    "ui.condition-dispatch": "0x4051412c",
+    "ui.condition-window": "0x40514140",
+    "ui.event-index": "0x403b7e94",
+    "ui.wake-reference": "0x403e7eec",
+    "menu.icons": "0x4316beb8",
+    "menu.icon-root": "0xa03058e38",
+    "menu.icon-limit": "0xa02822518",
+    "menu.icon-bind": "0x40339064",
+    "menu.icon-get": "0x40339094",
+    "menu.main-143-descriptor": "0xa028d2c10",
+    "menu.main-143-header": "0x43ca78f0",
+    "menu.main-143-rows": "0x43ca7a00",
+    "menu.main-143-events": "0x43ca7b38",
+    "menu.main-356-descriptor": "0xa028c5380",
+    "menu.main-356-header": "0x43ab1328",
+    "menu.main-356-rows": "0x43ab147c",
+    "menu.main-356-events": "0x43ab15b0"
+  },
+  "native_pages": {
+    "first": 76664864,
+    "stop": 1762,
+    "kinds": {
+      "2": 1457,
+      "3": 129,
+      "5": 172,
+      "0": 3
+    },
+    "gaps": [
+      1458,
+      1588,
+      1589
+    ]
+  },
+  "sysc_events": {
+    "count": 81,
+    "stride": 88,
+    "port": {
+      "EVT_CREATE_2ND": {
+        "bytes": 25,
+        "sha256": "cdbbbc9e4bffe6c0f639c14592559aaaa0763ac3591836dcb6cab711a6448e78"
+      },
+      "EVT_INIT_2ND": {
+        "bytes": 29,
+        "sha256": "f1a3dc1ee145ab0c578551d5beed038ec3b55517ec458b87f93be9189f3c5395"
+      },
+      "EVT_SHUTDOWN": {
+        "bytes": 26,
+        "sha256": "351878ccf77e3d380248d177a944d45416f793e30cfce20d573782b0e359ca38"
+      },
+      "EVT_SHUTDOWN_CANCEL": {
+        "bytes": 32,
+        "sha256": "e89f2572712bdd96807fd591aad2b70a55b32f6087256a7539a4fbc40af6f916"
+      },
+      "EVT_ALL_APP_READY": {
+        "bytes": 35,
+        "sha256": "c11597480fe867ef43c910110e4471aaec683ce96ced7a6e8ebf998532a48833"
+      },
+      "EVT_APP_READY_SYNC": {
+        "bytes": 45,
+        "sha256": "3a040dce7b48f606afe1b480a92cecd3a932a6bb182568f012fd5d32d2b46d44"
+      },
+      "EVT_APP_READY": {
+        "bytes": 37,
+        "sha256": "41218f47f99117652e06888272bfbc3271b3f718a5e211c2f91f7fc006e4b421"
+      },
+      "EVT_CARD_MOUNT": {
+        "bytes": 33,
+        "sha256": "91c51be67a9599147f22bf46917df32031e84e19394b039ed1949f0f92ce3325"
+      }
+    },
+    "sync_shutdown": 11,
+    "prefix_sha256": "2c9d8d25571b41d19f7a32babfa64c270f3cd81828acf45b5c928597733b44a8"
+  },
+  "port": {
+    "HEAP_ALLOCATE": "0x40d3168c",
+    "HEAP_RELEASE": "0x40d316cc",
+    "TASK_CREATE": "0x4018507c",
+    "TASK_RESUME": "0x401855f8",
+    "TASK_DELAY": "0x40187b18",
+    "CARD_OPEN": "0x402e6a04",
+    "CARD_READ": "0x402e6bd4",
+    "CARD_WRITE": "0x402e6c98",
+    "CARD_CLOSE": "0x402e6a64",
+    "CARD_UNLINK": "0x402e6f60",
+    "CARD_DIR_OPEN": "0x402e7180",
+    "CARD_DIR_NEXT": "0x402e7230",
+    "CARD_DIR_CLOSE": "0x402e7280",
+    "EVT_CREATE_2ND": 1,
+    "EVT_INIT_2ND": 6,
+    "EVT_SHUTDOWN": 8,
+    "EVT_SHUTDOWN_CANCEL": 9,
+    "EVT_ALL_APP_READY": 18,
+    "EVT_APP_READY_SYNC": 19,
+    "EVT_APP_READY": 20,
+    "EVT_CARD_MOUNT": 25,
+    "SETUP_PAGE_ID": 663,
+    "SETUP_DESCRIPTOR": "0xa028cdbc0",
+    "SETUP_HEADER": "0x43c06d00",
+    "SETUP_ROWS": "0x43c06e10",
+    "SETUP_EVENTS": "0x43c076d8",
+    "SETUP_STOCK_ROW_COUNT": 51,
+    "SETUP_TEMPLATE_ROW_INDEX": 48,
+    "SETUP_FIRST_TEXT_ID": 640,
+    "SETUP_TEMPLATE_TEXT_ID": 901,
+    "STOCK_TEXT_COUNT": 3015,
+    "STOCK_LANGUAGE_COUNT": 29,
+    "PAGE_ROOTS": "0xa0341ae10",
+    "TEXT_COUNT_ADDR": "0xa0282251c",
+    "LOCALE_INDEX_ADDR": "0xa03058e28",
+    "TEXT_POOL_ROOT": "0xa03058ef0",
+    "FONT_MAP_ROOT": "0xa03058ef8",
+    "TEXT_OFFSETS_ROOT": "0xa03058f00",
+    "TEXT_ATTR_ROOT": "0xa03058f08",
+    "MENU_NAV_TABLE": "0x43c391c8",
+    "MENU_STAY_SELECTOR": 1762,
+    "MENU_BACK_SELECTOR": 1763,
+    "MENU_BACK_CALLBACK": 0,
+    "MENU_NAVIGATE_GROUP": "0x403b7fa8",
+    "GUI_MUTEX": "0xa03421ff8",
+    "GUI_LOCK_FN": "0x40d31238",
+    "GUI_UNLOCK_FN": "0x40d311e4",
+    "GUI_CURRENT_PAGE": "0x403e6fcc",
+    "GUI_FIND_ROW": "0x40330e4c",
+    "GUI_ROW_CHILD": "0x4032a700",
+    "GUI_MARK_DIRTY": "0x403fe3cc",
+    "GUI_COMPOSITOR_SUBMIT": "0x403fca78",
+    "GUI_COMPOSITOR_CTX": "0x403fca14",
+    "GUI_VALUE_CHILD_ID": 19225,
+    "GUI_ARROW_CHILD_ID": 19226,
+    "GUI_TITLE_CHILD_ID": 19231,
+    "GUI_ROW_STRIDE": 456,
+    "GUI_VALUE_STRIDE": 376,
+    "FONT_LOCK_FN": "0x402ef020",
+    "FONT_UNLOCK_FN": "0x402ef034",
+    "FONT_ENGINE_PTR": "0xa02fba110",
+    "FONT_SELECT_FN": "0x4089464c",
+    "FONT_PREPARE_FN": "0x4089511c",
+    "FONT_FALLBACK_DATA": "0x42c6b32d",
+    "FONT_FALLBACK_BYTES": "0x29b0d",
+    "FONT_MEASURE_FN": "0x4089feb4",
+    "FONT_SET_LAYOUT_FN": "0x4089f640",
+    "PTP_VERSION_CODE": 120
+  },
+  "port_aliases": {
+    "HEAP_ALLOCATE": "rtos.memory.allocate",
+    "HEAP_RELEASE": "rtos.memory.release",
+    "TASK_CREATE": "rtos.task.create",
+    "TASK_RESUME": "rtos.task.resume",
+    "TASK_DELAY": "rtos.task.delay",
+    "CARD_OPEN": "camera.card.open",
+    "CARD_READ": "camera.card.read",
+    "CARD_WRITE": "camera.card.write",
+    "CARD_CLOSE": "camera.card.close",
+    "CARD_UNLINK": "card.unlink",
+    "CARD_DIR_OPEN": "camera.card.directory.open",
+    "CARD_DIR_NEXT": "camera.card.directory.next",
+    "CARD_DIR_CLOSE": "camera.card.directory.close",
+    "SETUP_DESCRIPTOR": "menu.setup-descriptor",
+    "SETUP_HEADER": "menu.setup-header",
+    "SETUP_ROWS": "menu.setup-rows",
+    "SETUP_EVENTS": "menu.setup-events",
+    "PAGE_ROOTS": "camera.menu.page-roots",
+    "TEXT_COUNT_ADDR": "menu.text-count",
+    "TEXT_POOL_ROOT": "menu.text-pool-root",
+    "FONT_MAP_ROOT": "camera.locale.font-root",
+    "TEXT_OFFSETS_ROOT": "menu.text-offsets-root",
+    "TEXT_ATTR_ROOT": "menu.text-attrs-root",
+    "MENU_NAV_TABLE": "menu.navigation-events",
+    "MENU_NAVIGATE_GROUP": "menu.apply",
+    "GUI_MUTEX": "gui.mutex",
+    "GUI_LOCK_FN": "gui.lock",
+    "GUI_UNLOCK_FN": "gui.unlock",
+    "GUI_CURRENT_PAGE": "gui.current-page",
+    "GUI_FIND_ROW": "gui.find-row",
+    "GUI_ROW_CHILD": "gui.row-child",
+    "GUI_MARK_DIRTY": "gui.mark-dirty",
+    "GUI_COMPOSITOR_SUBMIT": "gui.compositor-submit",
+    "GUI_COMPOSITOR_CTX": "gui.compositor-context",
+    "FONT_LOCK_FN": "font.lock",
+    "FONT_UNLOCK_FN": "font.unlock",
+    "FONT_ENGINE_PTR": "font.engine",
+    "FONT_SELECT_FN": "font.select",
+    "FONT_PREPARE_FN": "font.prepare",
+    "FONT_FALLBACK_DATA": "font.fallback",
+    "FONT_MEASURE_FN": "font.measure",
+    "FONT_SET_LAYOUT_FN": "font.set-layout",
+    "LOCALE_INDEX_ADDR": "menu.locale-index"
+  },
+  "port_missing": {},
+  "card_boot_hooks": [
+    "0x408cc038",
+    "0x408d14c8",
+    "0x408d1468"
+  ],
+  "card_capacity": {
+    "chain": [
+      [
+        "0x402e730c",
+        "0x408cd6b0"
+      ],
+      [
+        "0x408cd6d4",
+        "0x408cd734"
+      ],
+      [
+        "0x408cd76c",
+        "0x408cdb74"
+      ]
+    ],
+    "loop": "0x408cdbc4",
+    "error": "0x408cd794",
+    "count": 30
+  },
+  "ui_dispatch_sites": {
+    "loops": [
+      [
+        "0x4040c480",
+        "0x4040c4d4"
+      ],
+      [
+        "0x4040f838",
+        "0x4040f880"
+      ],
+      [
+        "0x40512590",
+        "0x405125d0"
+      ],
+      [
+        "0x4062ad0c",
+        "0x4062adcc"
+      ],
+      [
+        "0x4062d24c",
+        "0x4062d2a4"
+      ]
+    ],
+    "wake_calls": [
+      "0x403e7eec",
+      "0x403e7f2c",
+      "0x403e8988",
+      "0x403e89c8"
+    ],
+    "wake_mask": "0x200000",
+    "poll_sp_offsets": [
+      8,
+      24,
+      0,
+      0,
+      0
+    ]
+  },
+  "font_sites": {
+    "enter": [
+      "0x402f78f8",
+      "0x402f7c44",
+      "0x402f7d5c",
+      "0x402f8c0c",
+      "0x402f8d54",
+      "0x402f8eb0",
+      "0x402f9068",
+      "0x402f92b4",
+      "0x402f9370"
+    ]
+  },
+  "evidence": {
+    "rtos.memory.allocate": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Pool handles, 32-byte stride, w0 byte count / w1 pool ID, x0 result. Loader always uses pool 0.",
+      "live_source": "operator-prior-C120",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 28,
+          "w1": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "29c93113ac883b68bdd520db362aa2721288294007c4a23ed5b109e9f868f471",
+      "edges": [
+        {
+          "at": "0x40d316b4",
+          "op": "bl",
+          "to": "0x4016df80"
+        },
+        {
+          "at": "0x4028a544",
+          "op": "bl",
+          "to": "rtos.memory.allocate"
+        }
+      ],
+      "inputs": [
+        "w0 bytes",
+        "w1 pool"
+      ],
+      "test": "isolated Pool 0 and QEMU"
+    },
+    "rtos.task.create": {
+      "level": "STATIC_HIGH",
+      "basis": "Task descriptor in x0 from creation wrapper. Positive task ID required.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            176
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "95efb963a777416d73807ec62c5daa5a2d25af0f728aef6cb7c72a6231d4ff44",
+      "edges": [
+        {
+          "at": "0x40d327a0",
+          "op": "bl",
+          "to": "rtos.task.create"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "IRQ-context rejection and QEMU task path"
+    },
+    "rtos.task.resume": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 signed task ID, non-IRQ arm of task start. Zero signals success.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 48
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "7c9ccdcb2a799737308548960b76a28f3afb5616a34a42570e1913f462f91884",
+      "edges": [
+        {
+          "at": "0x40d32878",
+          "op": "bl",
+          "to": "rtos.task.resume"
+        }
+      ],
+      "inputs": [
+        "w0 task"
+      ],
+      "test": "IRQ-context rejection and QEMU task path"
+    },
+    "rtos.task.delay": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 ticks. Actual worker yield in QEMU, and rejection outside task context. No wall-clock conversion assumed.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "308c322f69d55c38386da6d752082b73619330be6f5d5d4f4f49566b7960f77b",
+      "edges": [
+        {
+          "at": "0x40d328d4",
+          "op": "bl",
+          "to": "rtos.task.delay"
+        }
+      ],
+      "inputs": [
+        "w0 ticks"
+      ],
+      "test": "IRQ-context rejection and QEMU task path"
+    },
+    "camera.card.open": {
+      "level": "STATIC_HIGH",
+      "basis": "Path x0, flags w1, mode w2. Signed descriptor in w0.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 96,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 40,
+          "w2": 36,
+          "x0": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "31db2dde50942fd471948ca6a8e2b6740ab51e5daab21dd64cc713a56607a249",
+      "edges": [
+        {
+          "at": "0x402e6a40",
+          "op": "bl",
+          "to": "0x408ca264"
+        },
+        {
+          "at": "0x402e2f70",
+          "op": "bl",
+          "to": "camera.card.open"
+        }
+      ],
+      "inputs": [
+        "x0 path",
+        "w1 flags",
+        "w2 mode"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.read": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 fd / x1 buffer / w2 requested / x3 count out. Short transfers update count and destination.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 196,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 32,
+          "w2": 44,
+          "x1": 48,
+          "x3": 40
+        },
+        "stack_alloc": [
+          [
+            0,
+            64
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "236cb67341d2c8c48463c5fe816eed05abdf9a403c524d1520ebbd2b05cfa3f4",
+      "edges": [
+        {
+          "at": "0x402e6c1c",
+          "op": "bl",
+          "to": "0x408ca508"
+        },
+        {
+          "at": "0x402e3084",
+          "op": "bl",
+          "to": "camera.card.read"
+        }
+      ],
+      "inputs": [
+        "w0 fd",
+        "x1 buffer",
+        "w2 bytes",
+        "x3 count-out"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.close": {
+      "level": "STATIC_HIGH",
+      "basis": "Single w0 descriptor. Acquires and releases the same FS semaphore as open.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 72,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "4539d2d77cfad7b03df42103ac3be751700f1e71064bbbbb3b12d4159ba06132",
+      "edges": [
+        {
+          "at": "0x402e6a8c",
+          "op": "bl",
+          "to": "0x408cba80"
+        },
+        {
+          "at": "0x402e2fd4",
+          "op": "bl",
+          "to": "camera.card.close"
+        }
+      ],
+      "inputs": [
+        "w0 fd"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.seek64": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 fd, x1 64-bit offset, w2 origin, x3 position. Lower call exchanges arguments two and three. Zero denotes failure.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 108,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 28,
+          "w2": 40,
+          "x1": 44,
+          "x3": 36
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "3cf01508992d3cc661af2574e1447bb151f778d838d9aa66e3beb12d4af720b3",
+      "edges": [
+        {
+          "at": "0x402e6e40",
+          "op": "bl",
+          "to": "0x408cbdf8"
+        },
+        {
+          "at": "0x402e31c8",
+          "op": "bl",
+          "to": "camera.card.seek64"
+        }
+      ],
+      "inputs": [
+        "w0 fd",
+        "x1 offset",
+        "w2 origin",
+        "x3 position-out"
+      ],
+      "test": "no-media rejection"
+    },
+    "camera.menu.page.get": {
+      "level": "STATIC_HIGH",
+      "basis": "Limit 6, 64-bit root array, 16-bit page number times 96.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 0,
+          "w1": 24
+        },
+        "stack_alloc": [],
+        "entry_op": "cmp"
+      },
+      "sha256": "d00b9fd7d6bf500919a01d0851cfab3f5e8ecf5eb507961366d7261ff702797b",
+      "edges": [
+        {
+          "at": "0x40390674",
+          "op": "bl",
+          "to": "camera.menu.page.get"
+        }
+      ],
+      "inputs": [
+        "w0 bank",
+        "w1 index"
+      ],
+      "test": "isolated GUI objects and table indices"
+    },
+    "camera.menu.text.get": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 language, w1 text ID. Clamps against loaded count and uses adjacent offsets.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 108,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 56,
+          "w1": 60,
+          "x2": 96,
+          "x3": 100
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "cdd3ed7fe94576e2ae5b761a79a06592ed3ad9749a482c118e70deafd5688850",
+      "edges": [
+        {
+          "at": "0x403369d4",
+          "op": "bl",
+          "to": "camera.menu.text.get"
+        }
+      ],
+      "inputs": [
+        "w0 language",
+        "w1 text",
+        "x2 data-out",
+        "x3 length-out"
+      ],
+      "test": "isolated GUI objects and table indices"
+    },
+    "camera.ui.editor.init": {
+      "level": "STATIC_HIGH",
+      "basis": "Singleton receives config and page. Page 716 callback initializes keyboard 3, layout 10, two rows of 18 bytes.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 56,
+          "x1": 52
+        },
+        "stack_alloc": [
+          [
+            0,
+            96
+          ],
+          [
+            24,
+            448
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "80b2b2b5485d87f9c13bc90fb9e0f2d39068bd06fba0548e1acebcb6314e73df",
+      "edges": [
+        {
+          "at": "0x4053ddb4",
+          "op": "bl",
+          "to": "camera.ui.editor.init"
+        }
+      ],
+      "inputs": [
+        "x0 config",
+        "x1 page"
+      ],
+      "test": "synthetic controls with font stubs"
+    },
+    "camera.ui.editor.read": {
+      "level": "STATIC_HIGH",
+      "basis": "Reads validator pointer and active buffer from editor singleton. x0 output.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "340b38114e49f175fcbbd07d6ee873de40fe55d14dfb7aa94e346b37084ffa02",
+      "edges": [
+        {
+          "at": "0x4053dde4",
+          "op": "bl",
+          "to": "camera.ui.editor.read"
+        }
+      ],
+      "inputs": [
+        "x0 out"
+      ],
+      "test": "synthetic controls with font stubs"
+    },
+    "camera.ui.editor.insert-byte": {
+      "level": "STATIC_HIGH",
+      "basis": "Saves input byte w0 across cursor update. Uses shared editor store.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "291e8fcbd564ea123ddb803f63b8a48b4933b1d85af16eee358c5402c3a4883f",
+      "edges": [
+        {
+          "at": "0x40626fb4",
+          "op": "bl",
+          "to": "camera.ui.editor.insert-byte"
+        }
+      ],
+      "inputs": [
+        "w0 byte"
+      ],
+      "test": "synthetic controls with font stubs"
+    },
+    "camera.ui.editor.delete-byte": {
+      "level": "STATIC_HIGH",
+      "basis": "No incoming data, selects cursor mode from shared editor byte state.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "220ab60acc0c7811895ebcd7794c79fd861dce27b99cc90f2995564371ff756a",
+      "edges": [
+        {
+          "at": "0x405c573c",
+          "op": "bl",
+          "to": "camera.ui.editor.delete-byte"
+        }
+      ],
+      "inputs": [],
+      "test": "synthetic controls with font stubs"
+    },
+    "camera.ui.editor.hit": {
+      "level": "STATIC_HIGH",
+      "basis": "x0 signed coordinate pair, x1 and x2 signed 16-bit row and column outputs. The second row starts at y=68. Verified with eight boundary cases.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 40,
+          "x2": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "3b976891e0fc12a4741bf0fe291f264d1db5efd80ce74b9d5a3fef5d8f3dad70",
+      "inputs": [
+        "x0 point",
+        "x1 row-out",
+        "x2 column-out"
+      ],
+      "test": "synthetic point geometry"
+    },
+    "camera.ui.text.measure": {
+      "level": "STATIC_HIGH",
+      "basis": "Object plus metric output, type-dependent text metrics path.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 8,
+          "x1": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "019c2e84709678aa7d3d8a1b6eb530a8eac4da10f023861113866006071dfbd6",
+      "edges": [
+        {
+          "at": "0x4032cbd4",
+          "op": "bl",
+          "to": "camera.ui.text.measure"
+        }
+      ],
+      "inputs": [
+        "x0 object",
+        "x1 dimensions-out"
+      ],
+      "test": "stub font callback ABI only"
+    },
+    "camera.ui.text.align": {
+      "level": "STATIC_HIGH",
+      "basis": "Updates alignment field at +24 and dirty byte at +60 if changed.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 4,
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "ldr"
+      },
+      "sha256": "9623d3c8376733093a3beb4c1029a36e48e2d086437e9c0e7b7b559d0b444f66",
+      "edges": [
+        {
+          "at": "0x403e0af0",
+          "op": "bl",
+          "to": "camera.ui.text.align"
+        }
+      ],
+      "inputs": [
+        "x0 object",
+        "w1 alignment"
+      ],
+      "test": "isolated GUI objects and table indices"
+    },
+    "camera.ui.bounds.get": {
+      "level": "STATIC_HIGH",
+      "basis": "Reads four 16-bit fields from object +16 into x1.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 40,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0,
+          "x1": 20
+        },
+        "stack_alloc": [],
+        "entry_op": "ldrh"
+      },
+      "sha256": "247af50b71927fe902be4ca9990a958ab161949b5287da8976df5ff312dcdfe3",
+      "edges": [
+        {
+          "at": "0x403bf084",
+          "op": "bl",
+          "to": "camera.ui.bounds.get"
+        }
+      ],
+      "inputs": [
+        "x0 object",
+        "x1 rect-out"
+      ],
+      "test": "isolated GUI objects and table indices"
+    },
+    "camera.ui.bounds.set": {
+      "level": "STATIC_HIGH",
+      "basis": "Copies rectangle into object +96 and updates state.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 100,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24,
+          "x1": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "185b8d6499850680f68fed8518d6859932bbb153f404b3d747429c13f9a06890",
+      "edges": [
+        {
+          "at": "0x403fe498",
+          "op": "b",
+          "to": "camera.ui.bounds.set"
+        }
+      ],
+      "inputs": [
+        "x0 object",
+        "x1 rect"
+      ],
+      "test": "isolated GUI objects and table indices"
+    },
+    "camera.card.directory.open": {
+      "level": "STATIC_HIGH",
+      "basis": "x0 native path, x1 32-bit handle output. QEMU discovery on the mounted FAT32 card.",
+      "kind": "function",
+      "use": "QEMU directory scan",
+      "bytes": 80,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24,
+          "x1": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "cc7503cf8ceb3c088c31b54c44024b5fb3cd8b79b7888ff70af6ce7469673cd8",
+      "edges": [
+        {
+          "at": "0x402e71b0",
+          "op": "bl",
+          "to": "0x408c0284"
+        },
+        {
+          "at": "0x402e350c",
+          "op": "bl",
+          "to": "camera.card.directory.open"
+        }
+      ],
+      "inputs": [
+        "x0 path",
+        "x1 handle-out"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.directory.next": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 drive/slot, x1 0x220-byte record. Three calls to common reader. LFN +14, attributes +0x20e, size +0x218, end status 0x80000030.",
+      "kind": "function",
+      "use": "QEMU directory scan",
+      "bytes": 80,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 24,
+          "x1": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "02bd4dca2039d91f459ab1573b63eb979a3b20b569dfad49b292c00bd415c96d",
+      "edges": [
+        {
+          "at": "0x402e7260",
+          "op": "bl",
+          "to": "0x408c08c0"
+        }
+      ],
+      "inputs": [
+        "w0 handle",
+        "x1 record"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.directory.close": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 directory handle and matching close path.",
+      "kind": "function",
+      "use": "QEMU directory scan",
+      "bytes": 72,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "9be533b158ab57e691d4504e2d5cb3b855a71893708da4e099dbe0a77593cb1c",
+      "edges": [
+        {
+          "at": "0x402e72a8",
+          "op": "bl",
+          "to": "0x408c0bd8"
+        },
+        {
+          "at": "0x402e351c",
+          "op": "bl",
+          "to": "camera.card.directory.close"
+        }
+      ],
+      "inputs": [
+        "w0 handle"
+      ],
+      "test": "no-media rejection and QEMU FAT32"
+    },
+    "camera.card.rename": {
+      "level": "STATIC_HIGH",
+      "basis": "Two path pointers forwarded under FS lock. Disabled.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 80,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24,
+          "x1": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "78d1a0ba438b315685e94d0e82dd53c6331d154ffb84cf452b978b20748594cf",
+      "edges": [
+        {
+          "at": "0x402e6f40",
+          "op": "bl",
+          "to": "0x408cc7e8"
+        },
+        {
+          "at": "0x402e32f0",
+          "op": "bl",
+          "to": "camera.card.rename"
+        }
+      ],
+      "inputs": [
+        "x0 old",
+        "x1 new"
+      ],
+      "test": "no-media rejection"
+    },
+    "camera.card.write": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 fd, x1 buffer, w2 count, x3 count-out and optional x4. SDK passes null. Only unmounted failure tested. Disabled in Port.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 40,
+          "w2": 60,
+          "x1": 64,
+          "x3": 56,
+          "x4": 52
+        },
+        "stack_alloc": [
+          [
+            0,
+            96
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "a0785f0934db6fdf370cf8d8903e5cdd105207b5bd9e61370c11e9219c9dabcd",
+      "edges": [
+        {
+          "at": "0x402e6d30",
+          "op": "bl",
+          "to": "0x408ca7a4"
+        },
+        {
+          "at": "0x402e30f4",
+          "op": "bl",
+          "to": "camera.card.write"
+        }
+      ],
+      "inputs": [
+        "w0 fd",
+        "x1 buffer",
+        "w2 bytes",
+        "x3 count-out",
+        "x4 optional-null"
+      ],
+      "test": "no-media rejection"
+    },
+    "rtos.memory.release": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Search two pool ranges using x0, then tail-call heap release.",
+      "live_source": "operator-prior-C120",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 12
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "59c16ec56eedd9a4c756e5bcef7b243f86377af1bac6b1f91a1b47e1ac5d1f00",
+      "edges": [
+        {
+          "at": "0x40d31724",
+          "op": "b",
+          "to": "0x4016dfe0"
+        },
+        {
+          "at": "0x4028a570",
+          "op": "bl",
+          "to": "rtos.memory.release"
+        }
+      ],
+      "inputs": [
+        "x0 address"
+      ],
+      "test": "isolated Pool 0 and QEMU"
+    },
+    "rtos.mmu.map": {
+      "level": "STATIC_HIGH",
+      "basis": "VA, length in bytes, PA, attributes in that order. Context wrapper plus byte-offset translation and unmap round trip.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 56,
+      "aapcs64": {
+        "register_reads": {
+          "w3": 24,
+          "x0": 36,
+          "x1": 16,
+          "x2": 12
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "b400a574bf5d4d31e0fa8d4af0b9e50e46ad8945f0ed98edf222e69ab7c0bb22",
+      "edges": [
+        {
+          "at": "0x4016eb9c",
+          "op": "b",
+          "to": "rtos.mmu.context.map"
+        },
+        {
+          "at": "0x41158574",
+          "op": "bl",
+          "to": "rtos.mmu.map"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 bytes",
+        "x2 pa",
+        "w3 attributes"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.unmap": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 12
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "5d2350a4de8f7d5a12783c586e82c08f5252071f8e649f70c90f13032e936aca",
+      "edges": [
+        {
+          "at": "0x4016ebc8",
+          "op": "b",
+          "to": "rtos.mmu.context.unmap"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 bytes"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.protect": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 92,
+      "aapcs64": {
+        "register_reads": {
+          "w2": 4,
+          "x0": 76,
+          "x1": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "4f8a9ea69611e2f0d97fbfe2644a5834ea55e25ad7146e090ab187935d031aea",
+      "edges": [
+        {
+          "at": "0x4016eb64",
+          "op": "b",
+          "to": "rtos.mmu.context.protect"
+        },
+        {
+          "at": "0x4016ea3c",
+          "op": "bl",
+          "to": "rtos.mmu.protect"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 bytes",
+        "w2 attributes"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.map": {
+      "level": "STATIC_HIGH",
+      "basis": "Explicit context, VA, byte count, PA, attributes, option and CPU. Synthetic 4 KiB leaf round trip.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w4": 44,
+          "w5": 32,
+          "w6": 28,
+          "x0": 52,
+          "x1": 40,
+          "x2": 36,
+          "x3": 48
+        },
+        "stack_alloc": [
+          [
+            0,
+            160
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "3822ecfb5c04469f3749f1b3b67951afe3a630b882761c126c6e8b23c31a8560",
+      "edges": [
+        {
+          "at": "0x4016e2c8",
+          "op": "bl",
+          "to": "rtos.mmu.context.map"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 bytes",
+        "x3 pa",
+        "w4 attributes",
+        "w5 option",
+        "w6 cpu"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.unmap": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w3": 32,
+          "w4": 20,
+          "x0": 36,
+          "x1": 28,
+          "x2": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            112
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "91f44638750e8a2869e0bcbddab3b71ed8ec2e6c6867afb4f84baf55ffa9d178",
+      "edges": [
+        {
+          "at": "0x4016ea88",
+          "op": "bl",
+          "to": "rtos.mmu.context.unmap"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 bytes",
+        "w3 option",
+        "w4 cpu"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.protect": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w3": 40,
+          "w4": 36,
+          "w5": 24,
+          "x0": 44,
+          "x1": 32,
+          "x2": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            128
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "a88d99ca46adeedb820887defebc2c3e524cc235ef92f0dcb61f3261a1d502fe",
+      "edges": [
+        {
+          "at": "0x4016eb64",
+          "op": "b",
+          "to": "rtos.mmu.context.protect"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 bytes",
+        "w3 attributes",
+        "w4 option",
+        "w5 cpu"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.walk": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 68,
+          "w6": 0,
+          "x0": 0,
+          "x1": 16,
+          "x2": 112,
+          "x3": 124,
+          "x4": 132,
+          "x5": 144
+        },
+        "stack_alloc": [],
+        "entry_op": "add"
+      },
+      "sha256": "df5039b6bb8e494eb1057efc5bd155a95aa73acbfc51be02caf975f8e32e5cfd",
+      "edges": [
+        {
+          "at": "0x401724bc",
+          "op": "bl",
+          "to": "rtos.mmu.context.walk"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 pte-out",
+        "x3 pool-index-out",
+        "x4 slot-out",
+        "x5 size-out",
+        "w6 cpu"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.translate": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 108,
+      "aapcs64": {
+        "register_reads": {
+          "x1": 36,
+          "x2": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "c373d768f5b7ca32bcd160676b0e18a829cf0e6efb0c346040f2f3376f9c83d9",
+      "edges": [
+        {
+          "at": "0x401730c0",
+          "op": "bl",
+          "to": "rtos.mmu.context.walk"
+        },
+        {
+          "at": "0x4016e5f4",
+          "op": "bl",
+          "to": "rtos.mmu.context.translate"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 pa-out"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.context.attributes": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 188,
+      "aapcs64": {
+        "register_reads": {
+          "x2": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "4e40bcbf2abd407ab414192ceab4dafed58be9d651ca7070d044e09a67c8ae01",
+      "edges": [
+        {
+          "at": "0x40173124",
+          "op": "bl",
+          "to": "rtos.mmu.context.walk"
+        },
+        {
+          "at": "0x4016f11c",
+          "op": "b",
+          "to": "rtos.mmu.context.attributes"
+        }
+      ],
+      "inputs": [
+        "x0 context",
+        "x1 va",
+        "x2 flags-out"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.translate": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "020046f1386e56569a540174958fb4849423f77130c574da7f7d137921b5e753",
+      "edges": [
+        {
+          "at": "0x4016eecc",
+          "op": "b",
+          "to": "rtos.mmu.context.translate"
+        },
+        {
+          "at": "0x40170770",
+          "op": "bl",
+          "to": "rtos.mmu.translate"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 pa-out"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.attributes": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 132,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "89400ef585ce99e807282202735ac180768d6737c8262f3b7edbf4febcb43897",
+      "edges": [
+        {
+          "at": "0x4016f11c",
+          "op": "b",
+          "to": "rtos.mmu.context.attributes"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 flags-out"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.mapped": {
+      "level": "STATIC_HIGH",
+      "basis": "Native translation context path or TLBI barrier sequence, checked against sibling veneers.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 56,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "d198685616376cc43621f1ab9f453646a6f5ce435eede00215e464f728d16ea8",
+      "edges": [
+        {
+          "at": "0x4016f0e4",
+          "op": "bl",
+          "to": "0x40172ec0"
+        },
+        {
+          "at": "0x4016ddac",
+          "op": "bl",
+          "to": "rtos.mmu.mapped"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 bytes"
+      ],
+      "test": "synthetic 4 KiB mapping"
+    },
+    "rtos.mmu.invalidate": {
+      "level": "STATIC_HIGH",
+      "basis": "Range rounding and TLBI sequence. ABI return tested without a physical TLB.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 88,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 8,
+          "x0": 0,
+          "x1": 4
+        },
+        "stack_alloc": [],
+        "entry_op": "and"
+      },
+      "sha256": "edbfbc1b69c639c05850c541a4147eae9fcb58fbc7e1fd1ec09d343f1dc752f7",
+      "edges": [
+        {
+          "at": "0x41158580",
+          "op": "bl",
+          "to": "rtos.mmu.invalidate"
+        }
+      ],
+      "inputs": [
+        "x0 va",
+        "x1 bytes"
+      ],
+      "test": "return and register preservation only"
+    },
+    "rtos.mmu.invalidate-all": {
+      "level": "STATIC_HIGH",
+      "basis": "DSB, TLBI, DSB, ISB and return. Physical TLB effects outside the test.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 20,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "dsb"
+      },
+      "sha256": "4c9d3f1c667d92429a947a46f3015547a6e637e61b5e1ab2c0f02aef9ff96abc",
+      "inputs": [],
+      "test": "return and register preservation only"
+    },
+    "rtos.irq.register": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 36,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "68fcf9045c45046d3defba62622a433a03ceb01509a8e3d935bc55ee661012e1",
+      "edges": [
+        {
+          "at": "0x4016c914",
+          "op": "b",
+          "to": "0x4016c1ac"
+        },
+        {
+          "at": "0x4017131c",
+          "op": "bl",
+          "to": "rtos.irq.register"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.register-affinity": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 32,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 16,
+          "x0": 20
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "60841b4f19d3ff1aac23bbe1a8de1b5d183225767d8d021b828a93af9cb0ef2f",
+      "edges": [
+        {
+          "at": "0x4016c934",
+          "op": "b",
+          "to": "0x4016c1ac"
+        },
+        {
+          "at": "0x40189048",
+          "op": "bl",
+          "to": "rtos.irq.register-affinity"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor",
+        "w1 mask"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.unregister": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 140,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "f13e134fc22b030e0b86d53c0a102cf852441bd0b46cb25c8c6f66d32d7f76d3",
+      "edges": [
+        {
+          "at": "0x4016c954",
+          "op": "b",
+          "to": "0x4016c2b8"
+        },
+        {
+          "at": "0x40c007cc",
+          "op": "bl",
+          "to": "rtos.irq.unregister"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.disable": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 32,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "caae7f482d963506ccef7a94e52550a510c8fecd79518ca3ba9dc773b28dbe71",
+      "edges": [
+        {
+          "at": "0x4016c9e0",
+          "op": "b",
+          "to": "0x4016c678"
+        },
+        {
+          "at": "0x401716a8",
+          "op": "bl",
+          "to": "rtos.irq.disable"
+        }
+      ],
+      "inputs": [
+        "w0 irq"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.enable": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 32,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "8694d8eee5a4072d32b829b828d587e59940be2ae3f6f933b70207fa973564d2",
+      "edges": [
+        {
+          "at": "0x4016ca00",
+          "op": "b",
+          "to": "0x4016c6f0"
+        },
+        {
+          "at": "0x40171324",
+          "op": "bl",
+          "to": "rtos.irq.enable"
+        }
+      ],
+      "inputs": [
+        "w0 irq"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.status": {
+      "level": "STATIC_HIGH",
+      "basis": "Packs enable, pending and active from +0x100, +0x200, +0x300 into bits 0..2. All eight combinations checked on five lines.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 36,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 20,
+          "x1": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "12202d511be480e04fff971e59abf69baa4ea601c4b10b931ea0275369cd966f",
+      "edges": [
+        {
+          "at": "0x4016ca24",
+          "op": "b",
+          "to": "0x4016c768"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "x1 status-out"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.priority-levels": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 24,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "b9334ce7859169390eb35361b472bc5ba0e2b73d91e7cd98eb51456c65a832d9",
+      "edges": [
+        {
+          "at": "0x401712c0",
+          "op": "bl",
+          "to": "rtos.irq.priority-levels"
+        }
+      ],
+      "inputs": [],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.limit": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 24,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "3a3708497128ba38d1373691fc8adec146b05747684bb35112309c5357072189",
+      "edges": [
+        {
+          "at": "0x40188eb4",
+          "op": "bl",
+          "to": "rtos.irq.limit"
+        }
+      ],
+      "inputs": [],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.priority.get": {
+      "level": "STATIC_HIGH",
+      "basis": "Priority byte at +0x400 indexed by IRQ. Arithmetic shift by controller field +0x2324, output through x1. Paired with priority.set.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 100,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 8,
+          "x1": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "00cd1a0364e437e1452f7b2d1a856c72699c8b1bd06a9905944c326aac5edd5a",
+      "edges": [
+        {
+          "at": "0x4016cb00",
+          "op": "bl",
+          "to": "0x4016b6d8"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "x1 level-out"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.priority.set": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 36,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 20,
+          "w1": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "83db112f41938cbd657519328e15293635e1ae0b19d5856a9165c5b790bf2bb8",
+      "edges": [
+        {
+          "at": "0x4016cb44",
+          "op": "b",
+          "to": "0x4016c438"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "w1 level"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.trigger.get": {
+      "level": "STATIC_HIGH",
+      "basis": "Select a two-bit field at +0xc00 from the group of 16 IRQs. Return field through x1.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 84,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 4,
+          "x1": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "f16081893f9e129e71c23d025a2bea2b48412250f55085944c7d380166a94022",
+      "edges": [
+        {
+          "at": "0x4016cb84",
+          "op": "bl",
+          "to": "0x4016ba50"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "x1 trigger-out"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.trigger.set": {
+      "level": "STATIC_HIGH",
+      "basis": "Read-modify-write the two-bit trigger at +0xc00. Verified surrounding fields remain intact on five lines.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 76,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 4,
+          "w1": 0
+        },
+        "stack_alloc": [
+          [
+            44,
+            16
+          ]
+        ],
+        "entry_op": "mov"
+      },
+      "sha256": "76f2d2845ca666e332db11d56c4031c636b9202c5d7e063c74f1c0507862aebc",
+      "edges": [
+        {
+          "at": "0x4016cbd8",
+          "op": "bl",
+          "to": "0x4016b9a4"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "w1 trigger"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.pending.set": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 68,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 0
+        },
+        "stack_alloc": [
+          [
+            40,
+            16
+          ]
+        ],
+        "entry_op": "mov"
+      },
+      "sha256": "10f5fd5ff9741467b805b2fc8008bc2c4d383a3b848461aaa944c46adc6196e6",
+      "edges": [
+        {
+          "at": "0x4016cc60",
+          "op": "bl",
+          "to": "0x4016bb50"
+        }
+      ],
+      "inputs": [
+        "w0 irq"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.pending.clear": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 68,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 0
+        },
+        "stack_alloc": [
+          [
+            40,
+            16
+          ]
+        ],
+        "entry_op": "mov"
+      },
+      "sha256": "a14318c5630beaf187aaf4393d019fb36ae5604df2caa8f7502df0622fcf65f8",
+      "edges": [
+        {
+          "at": "0x4016cc1c",
+          "op": "bl",
+          "to": "0x4016bac0"
+        }
+      ],
+      "inputs": [
+        "w0 irq"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.pending.is-set": {
+      "level": "STATIC_HIGH",
+      "basis": "Read pending word at +0x200. Compare to mask for the IRQ. Return one bit in w0, independent of enable and active.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 68,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 0
+        },
+        "stack_alloc": [
+          [
+            40,
+            16
+          ]
+        ],
+        "entry_op": "mov"
+      },
+      "sha256": "fec127d1b0bb072e8f20317dce7947af290187117be03979c2da05df96d9b3ad",
+      "edges": [
+        {
+          "at": "0x4016cca4",
+          "op": "bl",
+          "to": "0x4016bcc0"
+        }
+      ],
+      "inputs": [
+        "w0 irq"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.affinity.set": {
+      "level": "STATIC_HIGH",
+      "basis": "IRQ controller reference, matching GIC access or dispatch target and register roles.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 76,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 0,
+          "w1": 48
+        },
+        "stack_alloc": [
+          [
+            44,
+            16
+          ]
+        ],
+        "entry_op": "mov"
+      },
+      "sha256": "56a14145e7aadd2484ac3827f6b72b8edcbb9941cf03a697ad483795a6b9b4f3",
+      "edges": [
+        {
+          "at": "0x4016cdb4",
+          "op": "bl",
+          "to": "0x4016b720"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "w1 mask"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.irq.affinity.get": {
+      "level": "STATIC_HIGH",
+      "basis": "w0 line and x1 output. STRB writes one byte. Verified surrounding bytes are untouched.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 84,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 4,
+          "x1": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "8f10ac38820fa0e3ec5b040d2f90114a4e13f5bb653205e00bff4e8b6211c15b",
+      "edges": [
+        {
+          "at": "0x4016ce00",
+          "op": "bl",
+          "to": "0x4016b7dc"
+        }
+      ],
+      "inputs": [
+        "w0 irq",
+        "x1 mask-byte-out"
+      ],
+      "test": "synthetic GIC register bank"
+    },
+    "rtos.mutex.create": {
+      "level": "STATIC_HIGH",
+      "basis": "Mutex object family at 0xa04c476f8. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 40
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "fd7e3ec5f0674cdd145ad608a14ba815c57b07c5515a28354dc88d0de03b671f",
+      "edges": [
+        {
+          "at": "0x40ca902c",
+          "op": "bl",
+          "to": "rtos.mutex.create"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.mutex.delete": {
+      "level": "STATIC_HIGH",
+      "basis": "Mutex bank 0xa04c476f8. Restores free list, marks descriptor unused and decrements active count. Repeated deletion returns -42.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 60
+        },
+        "stack_alloc": [
+          [
+            0,
+            64
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "235b910aef2dfe37304bb143fbd01f0ca357b6d006157c72f3a39e3cca3d3382",
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.mutex.lock": {
+      "level": "STATIC_HIGH",
+      "basis": "Mutex object family at 0xa04c476f8. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            144
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "9f5de9a1883f4019ddf9a01d5c30b109f2e5b8f92872e0e718fd6fa233150e94",
+      "edges": [
+        {
+          "at": "0x40ca91c0",
+          "op": "bl",
+          "to": "rtos.mutex.lock"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.mutex.try-lock": {
+      "level": "STATIC_HIGH",
+      "basis": "Contended by own synthetic task returns -41, different task -50. Unowned slot acquires immediately.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            112
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "2379a3b62d87865e92df2ad87b1163b26e61f5f67c71b298ba5c23b83f577cac",
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.mutex.lock-timeout": {
+      "level": "STATIC_HIGH",
+      "basis": "Mutex object family at 0xa04c476f8. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 36,
+          "w1": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            144
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "896dbd3dbda6be49bc1d5ea84f2b4da086b7b9f4db3d87dd44dc27efcd61aaf6",
+      "edges": [
+        {
+          "at": "0x40890cf8",
+          "op": "bl",
+          "to": "rtos.mutex.lock-timeout"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 ticks"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.mutex.unlock": {
+      "level": "STATIC_HIGH",
+      "basis": "Mutex object family at 0xa04c476f8. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "b23e810fe5b3fffde64143927b2328821e287f5c4fa7dcf86e4de4611a6ade8f",
+      "edges": [
+        {
+          "at": "0x40890d70",
+          "op": "bl",
+          "to": "rtos.mutex.unlock"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.spinlock.init": {
+      "level": "STATIC_HIGH",
+      "basis": "Recursive CPU-owner lock. Owner 255, exclusive accesses and release notification.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 196,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "sha256": "7eb3a40edf376490e2fa623beac2c6328c54f470f0a1dbb28ed3a324631b3753",
+      "edges": [
+        {
+          "at": "0x40170e7c",
+          "op": "bl",
+          "to": "rtos.spinlock.init"
+        }
+      ],
+      "inputs": [
+        "x0 lock"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.spinlock.try-lock": {
+      "level": "STATIC_HIGH",
+      "basis": "Recursive CPU-owner lock. Owner 255, exclusive accesses and release notification.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 164,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "sha256": "0e53d436c945c3091c4dcd49113d469da910a4371df9d31fcd53a320550c101b",
+      "edges": [
+        {
+          "at": "0x40170e54",
+          "op": "b",
+          "to": "rtos.spinlock.try-lock"
+        }
+      ],
+      "inputs": [
+        "x0 lock"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.spinlock.unlock": {
+      "level": "STATIC_HIGH",
+      "basis": "Recursive CPU-owner lock. Owner 255, exclusive accesses and release notification.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "0d3d1e965757a6a1f6970594e9771e6c57bda5937af6780e0875d6816ebcf7cb",
+      "edges": [
+        {
+          "at": "0x40170ed4",
+          "op": "bl",
+          "to": "rtos.spinlock.unlock"
+        }
+      ],
+      "inputs": [
+        "x0 lock"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.create": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 40
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "c68774da2062596fd2f24acfae5cea5db9c2db0eab8370755e5ec2c23cdc24ee",
+      "edges": [
+        {
+          "at": "0x40d311a0",
+          "op": "bl",
+          "to": "rtos.semaphore.create"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.delete": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore bank 0xa04c3a518. Restores free list, marks descriptor unused and decrements active count. Repeated deletion returns -42.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 44
+        },
+        "stack_alloc": [
+          [
+            80,
+            32
+          ]
+        ],
+        "entry_op": "mrs"
+      },
+      "sha256": "b592b4b9c7c0aa6709f0b7939b0ed02d62f6b898e2a7cfed4ac23fef7eebef8e",
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.signal": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 60
+        },
+        "stack_alloc": [
+          [
+            0,
+            128
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "438377f6b6e4309d996ad1353c754eca94864fbb89610f51e1d20d268740a60b",
+      "edges": [
+        {
+          "at": "0x40d3122c",
+          "op": "bl",
+          "to": "rtos.semaphore.signal"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.signal-irq": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            112
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "e8bfcaf2ed715c1548f63bf67e050654fc10fd8b4f630a46dc672b3b313b58d7",
+      "edges": [
+        {
+          "at": "0x40d3121c",
+          "op": "bl",
+          "to": "rtos.semaphore.signal-irq"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.wait": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "a0884aa432df3c6bff19af0ba7dd12c49278146d6c6b6662d07686a704947eff",
+      "edges": [
+        {
+          "at": "0x40d31264",
+          "op": "bl",
+          "to": "rtos.semaphore.wait"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.poll": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 4
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "2c0482917eb97b0a945737cec57cd47fcc0fa90788f4d8e3c3111ae964352812",
+      "edges": [
+        {
+          "at": "0x40d31a9c",
+          "op": "bl",
+          "to": "rtos.semaphore.poll"
+        }
+      ],
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.semaphore.wait-timeout": {
+      "level": "STATIC_HIGH",
+      "basis": "Semaphore object family at 0xa04c3a518. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 24,
+          "w1": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "621350417616c182d5d2aa70c8b545e8fd081460718473fe28e6f59ee5c049ac",
+      "edges": [
+        {
+          "at": "0x40d312a0",
+          "op": "bl",
+          "to": "rtos.semaphore.wait-timeout"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 ticks"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.context.is-irq": {
+      "level": "STATIC_HIGH",
+      "basis": "DAIF save/restore around per-CPU TPIDR_EL1 interrupt nesting test.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 40,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "c1b26e3eb23a8b2cb244d3083f649f470deb5e0caec42bcf6a2eb8fa15624920",
+      "edges": [
+        {
+          "at": "0x40c039ac",
+          "op": "bl",
+          "to": "rtos.context.is-irq"
+        }
+      ],
+      "inputs": [],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.create": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 40
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "56bfe120e4a8a355af1ff8f81badca9fae5b15f66da1176373cd6f5f5561b7fd",
+      "edges": [
+        {
+          "at": "0x40ca904c",
+          "op": "bl",
+          "to": "rtos.event.create"
+        }
+      ],
+      "inputs": [
+        "x0 descriptor"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.delete": {
+      "level": "STATIC_HIGH",
+      "basis": "Event bank 0xa04c42118. Restores free list, marks descriptor unused and decrements active count. Repeated deletion returns -42.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 44
+        },
+        "stack_alloc": [
+          [
+            80,
+            32
+          ]
+        ],
+        "entry_op": "mrs"
+      },
+      "sha256": "f58711dcaaf2a930f4e32db15978da85f2027fc13d2fcdf1667a363aea997a2c",
+      "inputs": [
+        "w0 id"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.set": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16,
+          "w1": 4
+        },
+        "stack_alloc": [
+          [
+            88,
+            64
+          ]
+        ],
+        "entry_op": "mrs"
+      },
+      "sha256": "453f5683611a49fa9a3f92feda70ad11f33778a50f5eb4e8a3ea909af5b538f9",
+      "edges": [
+        {
+          "at": "0x40d30f3c",
+          "op": "bl",
+          "to": "rtos.event.set"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 mask"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.set-irq": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16,
+          "w1": 4
+        },
+        "stack_alloc": [
+          [
+            88,
+            64
+          ]
+        ],
+        "entry_op": "mrs"
+      },
+      "sha256": "d82158a237192031b631fead7500bfee15cd0d424eb85480f4d2720dc1689565",
+      "edges": [
+        {
+          "at": "0x40d30f34",
+          "op": "bl",
+          "to": "rtos.event.set-irq"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 mask"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.clear-keep": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16,
+          "w1": 4
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "34eb94db8b97e5053731a5d7561fd96e29379e7896925b819a4a9cd1d58ea92b",
+      "edges": [
+        {
+          "at": "0x40d30f78",
+          "op": "bl",
+          "to": "rtos.event.clear-keep"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 mask"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.clear-keep-irq": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 16,
+          "w1": 4
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "f5ea5cd7242c0dd7e8dbaaf98bee2ee0c47cdda83c1f3de587bcf123976b29f9",
+      "edges": [
+        {
+          "at": "0x40d30f70",
+          "op": "bl",
+          "to": "rtos.event.clear-keep-irq"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 mask"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "rtos.event.wait": {
+      "level": "STATIC_HIGH",
+      "basis": "Event object family at 0xa04c42118. Compare DAIF, TPIDR, ID checks, mask or timeout argument and wrapper dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 64,
+          "w1": 56,
+          "w2": 44,
+          "w4": 28,
+          "x3": 40
+        },
+        "stack_alloc": [
+          [
+            0,
+            160
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "25972e3bfc4756e1b6c52d1afc35829a1e60fd56d0182b4807f678671222aeb0",
+      "edges": [
+        {
+          "at": "0x40d31010",
+          "op": "bl",
+          "to": "rtos.event.wait"
+        }
+      ],
+      "inputs": [
+        "w0 id",
+        "w1 bits",
+        "w2 mode",
+        "x3 result-out",
+        "w4 ticks"
+      ],
+      "test": "single-CPU synthetic RTOS state"
+    },
+    "loader.system-dispatch": {
+      "level": "STATIC_HIGH",
+      "basis": "Dispatch x0 context and w1 command. 81 fixed-stride command names. Only emulator dispatch overlay.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 20,
+          "x0": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            64
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "0d752ec714220284a07d8c3b8175908cd4ce85cafe9bf912d3ab9c18459ddd18",
+      "edges": [
+        {
+          "at": "0x40d63c84",
+          "op": "bl",
+          "to": "loader.system-dispatch"
+        }
+      ]
+    },
+    "boot.legacy-call": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Separate prior registration point. Replaced BL is not used by the ABI 3 Loader.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 4,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "905cdb4e71405b547d8bcf6af8400c757ed7a4d060ffbf93727f41bf8a4ee133",
+      "edges": [
+        {
+          "at": "0x40d6de54",
+          "op": "bl",
+          "to": "boot.legacy-callee"
+        }
+      ]
+    },
+    "boot.legacy-callee": {
+      "level": "STATIC_HIGH",
+      "basis": "Both boot tails call this current-task handoff. No input arguments. IRQ rejected, TLS current TCB examined, switch at 0x40189a20. Not used by the Loader.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 428,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "d3787315673c8b7ac83fdd780d083a73fae40701064c128c6c4f38a813670213",
+      "edges": [
+        {
+          "at": "0x40d6de54",
+          "op": "bl",
+          "to": "boot.legacy-callee"
+        },
+        {
+          "at": "0x40d6df10",
+          "op": "bl",
+          "to": "boot.legacy-callee"
+        },
+        {
+          "at": "0x40185f40",
+          "op": "bl",
+          "to": "0x40189a20"
+        }
+      ],
+      "test": "isolated IRQ rejection and stock QEMU call observation. No direct normal-context invocation"
+    },
+    "boot.drive-probe": {
+      "level": "STATIC_HIGH",
+      "basis": "BL drive index, then BL readiness at +16.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 36,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "5893d1dee957b6606dac4a1a9fdc534235354d0443264d121a4131bed55d3531",
+      "edges": [
+        {
+          "at": "0x408cc038",
+          "op": "bl",
+          "to": "card.drive-index"
+        },
+        {
+          "at": "0x408cc048",
+          "op": "bl",
+          "to": "card.drive-status"
+        },
+        {
+          "at": "0x408cc058",
+          "op": "bl",
+          "to": "0x408cdb74"
+        }
+      ]
+    },
+    "card.drive-index": {
+      "level": "STATIC_HIGH",
+      "basis": "Compares drive strings at +16 in two records, stride 224.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "a90722804c5132c3e201156a174f7d0713c01082505ef7759e320df6e49fe9c3",
+      "edges": [
+        {
+          "at": "0x408d1500",
+          "op": "bl",
+          "to": "0x4124eac0"
+        },
+        {
+          "at": "0x408c0214",
+          "op": "bl",
+          "to": "card.drive-index"
+        }
+      ]
+    },
+    "card.drive-status": {
+      "level": "STATIC_HIGH",
+      "basis": "Checks initialization then byte at +112 of selected record.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 96,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 52
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "7f9b9fa23c20e21b48721b69ebc30b74801d55d85850c7ac33d018eab6134514",
+      "edges": [
+        {
+          "at": "0x408c02ec",
+          "op": "bl",
+          "to": "card.drive-status"
+        }
+      ]
+    },
+    "card.fcb-loop": {
+      "level": "STATIC_HIGH",
+      "basis": "30 FCB entries, 2048-byte increment on one cursor.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 8,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "cmp"
+      },
+      "sha256": "17baceecc696c2b97368b04f5755a392a562cacf690ce400763fa099f5369b78"
+    },
+    "card.fcb-error": {
+      "level": "STATIC_HIGH",
+      "basis": "Allocation failure on the general drive probe.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 8,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "f6975821d764716895132257989595cb72ac774cce3ec232c1650d877903014f"
+    },
+    "card.capacity-probe": {
+      "level": "STATIC_HIGH",
+      "basis": "Capacity path performs its own drive lookup and readiness check.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 36,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "039bb455279a42e0d69dd1fa9375043985a5e94b97f31b183298447a8b146d31",
+      "edges": [
+        {
+          "at": "0x408cd74c",
+          "op": "bl",
+          "to": "card.drive-index"
+        },
+        {
+          "at": "0x408cd75c",
+          "op": "bl",
+          "to": "card.drive-status"
+        },
+        {
+          "at": "0x408cd76c",
+          "op": "bl",
+          "to": "0x408cdb74"
+        }
+      ]
+    },
+    "card.capacity-error": {
+      "level": "STATIC_HIGH",
+      "basis": "Capacity-specific failure site, distinct from general probe.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 8,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "f6975821d764716895132257989595cb72ac774cce3ec232c1650d877903014f"
+    },
+    "card.unlink": {
+      "level": "STATIC_HIGH",
+      "basis": "Shared file semaphore and matching downstream operation. Not exposed to modules.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 72,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "297682945f1c18979774535fa0e82c49101c04c1c417a4d59d1ede1705184d84",
+      "edges": [
+        {
+          "at": "0x402e6f88",
+          "op": "bl",
+          "to": "0x408cc7e0"
+        },
+        {
+          "at": "0x402e330c",
+          "op": "bl",
+          "to": "card.unlink"
+        }
+      ]
+    },
+    "card.mkdir": {
+      "level": "STATIC_HIGH",
+      "basis": "Shared file semaphore and matching downstream operation. Not exposed to modules.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 72,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "67366cdb8a23578b2ad88e039b47a7ed7ff29354b6f128aea0a0fcb40c5244b9",
+      "edges": [
+        {
+          "at": "0x402e7118",
+          "op": "bl",
+          "to": "0x408cbee4"
+        },
+        {
+          "at": "0x402e3384",
+          "op": "bl",
+          "to": "card.mkdir"
+        }
+      ]
+    },
+    "card.rmdir": {
+      "level": "STATIC_HIGH",
+      "basis": "Shared file semaphore and matching downstream operation. Not exposed to modules.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 72,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "8f72af3b930551c15518a38977d5cac3e2d522288b55b4386a57ba1055acafc4",
+      "edges": [
+        {
+          "at": "0x402e7160",
+          "op": "bl",
+          "to": "0x408cc4a8"
+        },
+        {
+          "at": "0x402e3394",
+          "op": "bl",
+          "to": "card.rmdir"
+        }
+      ]
+    },
+    "card.setattr": {
+      "level": "STATIC_HIGH",
+      "basis": "Shared file semaphore and matching downstream operation. Not exposed to modules.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 80,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 32,
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "aef4995e35d98a62ead58718726a1ddf6ae1b2397ff2436ff1609d7b1ad79978",
+      "edges": [
+        {
+          "at": "0x402e70d0",
+          "op": "bl",
+          "to": "0x408cd4d0"
+        },
+        {
+          "at": "0x402e3364",
+          "op": "bl",
+          "to": "card.setattr"
+        }
+      ]
+    },
+    "card.format": {
+      "level": "STATIC_HIGH",
+      "basis": "Guarded resolver path. Never invoked.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28,
+          "x1": 40,
+          "x2": 36
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "40f7beeb4cd81bd558da8001673b53960992a7fbe57281e6948f0170bca3c8bb",
+      "edges": [
+        {
+          "at": "0x402e73e4",
+          "op": "bl",
+          "to": "card.resolve"
+        },
+        {
+          "at": "0x402e34a4",
+          "op": "bl",
+          "to": "card.format"
+        }
+      ]
+    },
+    "card.format-mbr": {
+      "level": "STATIC_HIGH",
+      "basis": "Caller passes two pointers and two 32-bit fields. Resolver and 0x80005010 error. MBR slot at +0x1be, type +0x1c2, start +0x1c6, span +0x1ca, MBR and partition markers +0x1fe.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w2": 36,
+          "w3": 32,
+          "x0": 44,
+          "x1": 40
+        },
+        "stack_alloc": [
+          [
+            0,
+            160
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "7e4605786ea50cbf1cf5a0d503f1459426b8622fcb28e61046160faa23bd96d1",
+      "edges": [
+        {
+          "at": "0x402ec69c",
+          "op": "bl",
+          "to": "card.resolve"
+        },
+        {
+          "at": "0x402e3638",
+          "op": "bl",
+          "to": "card.format-mbr"
+        }
+      ],
+      "test": "static only, never invoked. No media access"
+    },
+    "card.resolve": {
+      "level": "STATIC_HIGH",
+      "basis": "Shared file semaphore and matching downstream operation. Not exposed to modules.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "b71834e85896fc7ba81d6a0b3b1906f69eb7780f08f706cf4dd1278bc9f3d591",
+      "edges": [
+        {
+          "at": "0x402e69e4",
+          "op": "bl",
+          "to": "card.resolve"
+        }
+      ]
+    },
+    "task.wrapper-create": {
+      "level": "STATIC_HIGH",
+      "basis": "OS adapter forwards arguments to native task dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24,
+          "x1": 20,
+          "x2": 16
+        },
+        "stack_alloc": [
+          [
+            0,
+            112
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "e3128e097974c51222c1f03ca39876a9346e0432f539694f8a17582d67e33c53",
+      "edges": [
+        {
+          "at": "0x40d327a0",
+          "op": "bl",
+          "to": "rtos.task.create"
+        },
+        {
+          "at": "0x402e8f88",
+          "op": "bl",
+          "to": "task.wrapper-create"
+        }
+      ]
+    },
+    "task.wrapper-start": {
+      "level": "STATIC_HIGH",
+      "basis": "OS adapter forwards arguments to native task dispatch.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 4,
+          "x1": 20
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "9951553b91bddfa76dcc191f7071f02b3fd3e418a70d0fc91314cf5d8cc019e3",
+      "edges": [
+        {
+          "at": "0x40d32860",
+          "op": "bl",
+          "to": "rtos.context.is-irq"
+        },
+        {
+          "at": "0x40d32878",
+          "op": "bl",
+          "to": "rtos.task.resume"
+        },
+        {
+          "at": "0x402e91b0",
+          "op": "bl",
+          "to": "task.wrapper-start"
+        }
+      ]
+    },
+    "task.id": {
+      "level": "STATIC_HIGH",
+      "basis": "TPIDR_EL1 and task array, writes a 32-bit task number to x0.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 8
+        },
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "3c82226120e00004fe07f7c9fc7264de16f1c35a39f1396354fd48931204f463",
+      "edges": [
+        {
+          "at": "0x40c03194",
+          "op": "bl",
+          "to": "task.id"
+        }
+      ]
+    },
+    "ui.current-task-probe": {
+      "level": "STATIC_HIGH",
+      "basis": "Eight-byte TPIDR access pattern inside a function. Do not call.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 8,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mrs"
+      },
+      "sha256": "42810809c1288bee7e5f0b8743a134e2486a4b93ea7041006c6c220d13d02298"
+    },
+    "menu.navigate": {
+      "level": "STATIC_HIGH",
+      "basis": "Current page lookup and selector 1762 / 1763 handling.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "152e6231e5042fea1638053dcaacc432fd0610146d3a5a7050bf62b57bc6f90f",
+      "edges": [
+        {
+          "at": "0x403b9d84",
+          "op": "bl",
+          "to": "gui.current-page"
+        },
+        {
+          "at": "0x403bc5fc",
+          "op": "bl",
+          "to": "menu.navigate"
+        }
+      ]
+    },
+    "menu.apply": {
+      "level": "STATIC_HIGH",
+      "basis": "Forwards group and page to transition, conditionally submits compositor (3,7).",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "4fbfab6634cacffb685c93cec5abdbcabb2bb7db681dd81cf5b45e8aa7a921e6",
+      "edges": [
+        {
+          "at": "0x403b7fac",
+          "op": "bl",
+          "to": "0x403b7fdc"
+        },
+        {
+          "at": "0x403b7fd0",
+          "op": "b",
+          "to": "gui.compositor-submit"
+        },
+        {
+          "at": "0x403b9eb4",
+          "op": "bl",
+          "to": "menu.apply"
+        }
+      ]
+    },
+    "gui.current-page": {
+      "level": "STATIC_HIGH",
+      "basis": "GUI dispatch and/or paired lock callsites, checked with independent entry flow.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "21bd4f93afbf2845ccf391937dd1cdcc2a02817ab676694673641be3b3c5c21a",
+      "edges": [
+        {
+          "at": "0x4038ec74",
+          "op": "bl",
+          "to": "gui.current-page"
+        }
+      ]
+    },
+    "gui.find-row": {
+      "level": "STATIC_HIGH",
+      "basis": "208 BL callers via the 0x403fd6fc veneer. w0 ID, x1 container. List at +0xc8 and object ID at +0.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 20,
+          "x1": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "7817e145f9bd728877bb2a840ed5e384890307c03aee573b1e465035d6821e38",
+      "edges": [
+        {
+          "at": "0x403fd6fc",
+          "op": "b",
+          "to": "gui.find-row"
+        }
+      ]
+    },
+    "gui.row-child": {
+      "level": "STATIC_HIGH",
+      "basis": "102 BL callers via 0x403fe63c. x0 row, w1 child ID. Same list iterator as gui.find-row, list at +0x130.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 24,
+          "x0": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "ee111dbc3a1353a03d3dac009d7d0d177c3b9de97a34d0527e988c5a2d35d8c0",
+      "edges": [
+        {
+          "at": "0x4032a924",
+          "op": "b",
+          "to": "gui.row-child"
+        }
+      ]
+    },
+    "gui.mark-dirty": {
+      "level": "STATIC_HIGH",
+      "basis": "Stores low bit of w1 as a byte at object +60.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 4,
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "sha256": "95eaf139913e95b2804aaf06d9e014ebef97f55177c48e42dabc5f25b6af3d8e",
+      "edges": [
+        {
+          "at": "0x403a50d4",
+          "op": "bl",
+          "to": "gui.mark-dirty"
+        }
+      ]
+    },
+    "gui.compositor-submit": {
+      "level": "STATIC_HIGH",
+      "basis": "GUI dispatch and/or paired lock callsites, checked with independent entry flow.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 32,
+          "w2": 28,
+          "x0": 36
+        },
+        "stack_alloc": [
+          [
+            0,
+            96
+          ],
+          [
+            24,
+            496
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "33aa2fdc9c51e23184730a358ae4314e74e394a3da90587bc32c89e52817ecea",
+      "edges": [
+        {
+          "at": "0x4038f9b0",
+          "op": "bl",
+          "to": "gui.compositor-submit"
+        }
+      ]
+    },
+    "gui.compositor-context": {
+      "level": "STATIC_HIGH",
+      "basis": "Function pointer passed to submit with w1=3 and w2=7.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 44,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "d627da717ba42e316db931c317a1ba178247d5f08ce69820bf90f91d08717a33",
+      "edges": [
+        {
+          "at": "0x4038f8fc",
+          "op": "bl",
+          "to": "gui.compositor-context"
+        }
+      ]
+    },
+    "gui.lock": {
+      "level": "STATIC_HIGH",
+      "basis": "GUI dispatch and/or paired lock callsites, checked with independent entry flow.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [
+          [
+            36,
+            16
+          ]
+        ],
+        "entry_op": "add"
+      },
+      "sha256": "6b0344fea9d95ba9f4954cd13fefc6811d1e9c581651f29cb5efefd1afff5294",
+      "edges": [
+        {
+          "at": "0x40d31264",
+          "op": "bl",
+          "to": "rtos.semaphore.wait"
+        },
+        {
+          "at": "0x402c5d40",
+          "op": "bl",
+          "to": "gui.lock"
+        }
+      ]
+    },
+    "gui.unlock": {
+      "level": "STATIC_HIGH",
+      "basis": "GUI dispatch and/or paired lock callsites, checked with independent entry flow.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 84,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 4
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "0ec352ad54fe98023df97e68b170b3877d2b5aac53c26b082f9302d8ae2c5004",
+      "edges": [
+        {
+          "at": "0x40d3122c",
+          "op": "bl",
+          "to": "rtos.semaphore.signal"
+        },
+        {
+          "at": "0x402c5fc8",
+          "op": "bl",
+          "to": "gui.unlock"
+        }
+      ]
+    },
+    "font.lock": {
+      "level": "STATIC_HIGH",
+      "basis": "Font request chain, matching paired lock or layout/metrics calls.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 20,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "b20f641163d9fc6c26756aa659304e83cb04220ce958e3e32b5b38c24b7e2e6c",
+      "edges": [
+        {
+          "at": "0x402ef030",
+          "op": "b",
+          "to": "gui.lock"
+        },
+        {
+          "at": "0x402f0090",
+          "op": "bl",
+          "to": "font.lock"
+        }
+      ]
+    },
+    "font.unlock": {
+      "level": "STATIC_HIGH",
+      "basis": "Font request chain, matching paired lock or layout/metrics calls.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 40,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "59a2df883565c9a94c37429969408517112ed5cbbc37a802524cce781b8805f1",
+      "edges": [
+        {
+          "at": "0x402ef044",
+          "op": "b",
+          "to": "gui.unlock"
+        },
+        {
+          "at": "0x402f00fc",
+          "op": "bl",
+          "to": "font.unlock"
+        }
+      ]
+    },
+    "font.select": {
+      "level": "STATIC_HIGH",
+      "basis": "Select one face in a four-slot context. Offset +0xe8, stride 8. A changed pointer dirties +0x48d0 and resets +0xe0. The destructor clears only matching slots.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 92,
+      "aapcs64": {
+        "register_reads": {
+          "w2": 8,
+          "x0": 0,
+          "x1": 44
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "4987033e2cbc0787bac39d4b02aa8a7c6c48874820da5b98eb65ac55c052a981",
+      "edges": [
+        {
+          "at": "0x40895458",
+          "op": "bl",
+          "to": "font.select"
+        }
+      ],
+      "test": "isolated select, no-op, clear, range and null checks"
+    },
+    "font.prepare": {
+      "level": "STATIC_HIGH",
+      "basis": "Called with engine, zero, data and byte count by font request path.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 24,
+          "w3": 8,
+          "x0": 16,
+          "x2": 20
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "0c60cd6e455e51dd95a91adfe8e93339aed359a15c7cf6cf038dbf0ef286ec2a",
+      "edges": [
+        {
+          "at": "0x402f7b94",
+          "op": "bl",
+          "to": "font.prepare"
+        }
+      ]
+    },
+    "font.measure": {
+      "level": "STATIC_HIGH",
+      "basis": "Font request chain, matching paired lock or layout/metrics calls.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0,
+          "x1": 12,
+          "x2": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "sha256": "0d691402df958118a0aab2c7deeb92119147ec97514bfc704dc8ad341dcc046c",
+      "edges": [
+        {
+          "at": "0x402f8608",
+          "op": "bl",
+          "to": "font.measure"
+        }
+      ]
+    },
+    "font.set-layout": {
+      "level": "STATIC_HIGH",
+      "basis": "Font request chain, matching paired lock or layout/metrics calls.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 12,
+          "x0": 0,
+          "x2": 4
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "sha256": "ba517f492dc125f8e9e560b7b4c6869f8e4e53c0c2290750add85b9145a750a4",
+      "edges": [
+        {
+          "at": "0x402f7ab0",
+          "op": "bl",
+          "to": "font.set-layout"
+        }
+      ]
+    },
+    "font.line-probe": {
+      "level": "STATIC_HIGH",
+      "basis": "Layout setter exactly 16 bytes before measurement call.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 4,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "8a4d527734672fb3fab2a327c3e7edc1e924f9a61d34144b87b3759b839f4d14",
+      "edges": [
+        {
+          "at": "0x402f8608",
+          "op": "bl",
+          "to": "font.measure"
+        }
+      ]
+    },
+    "ui.poll": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 56
+        },
+        "stack_alloc": [
+          [
+            0,
+            96
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "70e32a379fd98d50937dbc3219ba498fd3cd4df561ed1a3665bccb0a733a2996",
+      "edges": [
+        {
+          "at": "0x4040c4d4",
+          "op": "bl",
+          "to": "ui.poll"
+        }
+      ]
+    },
+    "ui.wait": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "47ef70bf019601cb1612d8606a137cfa0ac23e206c08c40208d74ed1fe320d80",
+      "edges": [
+        {
+          "at": "0x4040c480",
+          "op": "bl",
+          "to": "ui.wait"
+        }
+      ]
+    },
+    "ui.event-group": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 20,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "d2bdb4bb1aad0a816f4f21642092ae9ebb51b9654c173069bc07936e935e6b98",
+      "edges": [
+        {
+          "at": "0x40385fe0",
+          "op": "bl",
+          "to": "ui.event-group"
+        }
+      ]
+    },
+    "ui.event-set": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 32,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "ldr"
+      },
+      "sha256": "ff7d4ff245228751173a69bfbea09a20c6fefe3a30ee7af6064fafbeb4338969",
+      "edges": [
+        {
+          "at": "0x403e6c70",
+          "op": "b",
+          "to": "ui.event-set-native"
+        },
+        {
+          "at": "0x40385fe8",
+          "op": "bl",
+          "to": "ui.event-set"
+        }
+      ]
+    },
+    "ui.event-wait": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w2": 4,
+          "x0": 0
+        },
+        "stack_alloc": [
+          [
+            12,
+            16
+          ]
+        ],
+        "entry_op": "ldr"
+      },
+      "sha256": "fb6cb7de029579ca874dab3a1cdaf303fe10f10f7af920670da94670e444fcb7",
+      "edges": [
+        {
+          "at": "0x403e6ca4",
+          "op": "bl",
+          "to": "0x40d30fe8"
+        },
+        {
+          "at": "0x4038f06c",
+          "op": "bl",
+          "to": "ui.event-wait"
+        }
+      ]
+    },
+    "ui.event-set-native": {
+      "level": "STATIC_HIGH",
+      "basis": "UI dispatch call graph and event-group ABI.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 8,
+          "x0": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "3e12e98e798914ebf5e46cb0f3ebe8ef17666c744e62c1de1802ff4941774afd",
+      "edges": [
+        {
+          "at": "0x40d30f3c",
+          "op": "bl",
+          "to": "rtos.event.set"
+        },
+        {
+          "at": "0x40d30f34",
+          "op": "bl",
+          "to": "rtos.event.set-irq"
+        },
+        {
+          "at": "0x40201344",
+          "op": "bl",
+          "to": "ui.event-set-native"
+        }
+      ]
+    },
+    "ptp.tail": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Outer ordinary-command tail branch. Distinguished from lookup entry.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 4,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "b"
+      },
+      "sha256": "953318d55a02426070c85e62608cf8542171873607822d89d1f63df326b2c089",
+      "edges": [
+        {
+          "at": "0x40803f68",
+          "op": "b",
+          "to": "ptp.lookup"
+        }
+      ]
+    },
+    "ptp.lookup": {
+      "level": "STATIC_HIGH",
+      "basis": "Cached descriptor then command tables at 64-byte stride, starts with GetDeviceInfo.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 28
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "738b155ba98632103213300f504ea2c171bffa0f6af419789db0c3653afc3fb4",
+      "edges": [
+        {
+          "at": "0x40805be0",
+          "op": "bl",
+          "to": "ptp.lookup"
+        }
+      ]
+    },
+    "ptp.session": {
+      "level": "STATIC_HIGH",
+      "basis": "Compares and stores 32-bit session, notifies on change.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 20
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "8f2a6c3edfe1e96859e0e9a435898f7e5551b64722c518f10e4997c70df5eadf",
+      "edges": [
+        {
+          "at": "0x40802600",
+          "op": "b",
+          "to": "0x40802134"
+        },
+        {
+          "at": "0x40820f20",
+          "op": "bl",
+          "to": "ptp.session"
+        }
+      ]
+    },
+    "ptp.operations": {
+      "level": "STATIC_HIGH",
+      "basis": "DeviceInfo caller loads the 512-byte operations array in x2. Width 2 serialization.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 240,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 16,
+          "x0": 20,
+          "x2": 12
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "fbc6cca8022e803f61dc56660daef5f0f1978a977f74a33b54e237c270996f50",
+      "edges": [
+        {
+          "at": "0x403627b8",
+          "op": "bl",
+          "to": "0x40361d3c"
+        },
+        {
+          "at": "0x403627d0",
+          "op": "bl",
+          "to": "0x40361e8c"
+        },
+        {
+          "at": "0x4080dcb0",
+          "op": "bl",
+          "to": "ptp.operations"
+        }
+      ]
+    },
+    "ptp.buffer": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Returns data at buffer +12.",
+      "live_source": "operator-prior-C120",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 28,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "a47639f8a76479a241e72725ac3c192f93ec02387b631dda00d31e0a62b715f9",
+      "edges": [
+        {
+          "at": "0x40803df4",
+          "op": "bl",
+          "to": "ptp.buffer"
+        }
+      ]
+    },
+    "ptp.capacity": {
+      "level": "STATIC_HIGH",
+      "basis": "Constant payload capacity getter, called after buffer lookup.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 8,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "e7faac6675aa155fee654b059e50adb7f4436b1f67906ac00edd187decebb138",
+      "edges": [
+        {
+          "at": "0x40803dfc",
+          "op": "bl",
+          "to": "ptp.capacity"
+        }
+      ]
+    },
+    "ptp.header": {
+      "level": "STATIC_HIGH",
+      "basis": "Header access veneer returns the pointer from 0xa0331f7a8. Consumers read a 32-bit size and subtract 12, then retrieve the distinct payload pointer.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 4,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "b"
+      },
+      "sha256": "835c66662d8ab57b6ab777582013f6e0115b7077555cf302db61731395423b96",
+      "edges": [
+        {
+          "at": "0x40804230",
+          "op": "b",
+          "to": "0x40356da8"
+        },
+        {
+          "at": "0x40803cdc",
+          "op": "bl",
+          "to": "ptp.header"
+        },
+        {
+          "at": "0x408135c4",
+          "op": "bl",
+          "to": "ptp.header"
+        },
+        {
+          "at": "0x40836cb8",
+          "op": "bl",
+          "to": "ptp.header"
+        }
+      ],
+      "test": "isolated 64-bit slot changes, null and two pointers. No transport"
+    },
+    "ptp.response": {
+      "level": "LIVE_VERIFIED",
+      "basis": "w2 is bounded by 5, request x0 and parameters x3.",
+      "live_source": "operator-prior-C120",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 36,
+          "w2": 20,
+          "w4": 28,
+          "x0": 40,
+          "x3": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            80
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "ebac29fc4e85b061b3fa0582068f290f2e95dc12a1d55247d177caa0bd2b4bcd",
+      "edges": [
+        {
+          "at": "0x4080426c",
+          "op": "bl",
+          "to": "0x40357040"
+        },
+        {
+          "at": "0x40803c84",
+          "op": "bl",
+          "to": "ptp.response"
+        }
+      ]
+    },
+    "ptp.send-data": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Data phase with request, buffer, count and timeout.",
+      "live_source": "operator-prior-C120",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w2": 32,
+          "w3": 28,
+          "x0": 40,
+          "x1": 48
+        },
+        "stack_alloc": [
+          [
+            0,
+            48
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "862666f2c4ff0d60da9b2864acd46f818b337ca0443d322b141dff1a9a44accc",
+      "edges": [
+        {
+          "at": "0x408068ec",
+          "op": "bl",
+          "to": "ptp.send-data"
+        }
+      ]
+    },
+    "rtos.printf": {
+      "level": "STATIC_HIGH",
+      "basis": "Variadic format pointer in x0, saved x1-x7 and q0-q7. One backend receives a tag in w0, format x1, argument list x2.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 276,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16,
+          "x1": 44,
+          "x2": 40,
+          "x3": 40,
+          "x4": 36,
+          "x5": 36,
+          "x6": 32,
+          "x7": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            352
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "11a94f00cf15853cd927690d9e5a138000b4f05f5625e7067ff43570f65f6532",
+      "edges": [
+        {
+          "at": "0x40c017b0",
+          "op": "bl",
+          "to": "rtos.printf"
+        },
+        {
+          "at": "0x40c0581c",
+          "op": "bl",
+          "to": "0x40c05824"
+        }
+      ],
+      "test": "isolated decimal, zero-padded hex and string with signed integer. Return length and stack text only"
+    },
+    "sensor.latch": {
+      "level": "STATIC_HIGH",
+      "basis": "Single writer downstream from resource index 98. No calibration exported.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 24,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "027dc44e2e06a267a06b37cbae4811b9048f4fb74ad0b93c36d3cab9fadbf93f",
+      "edges": [
+        {
+          "at": "0x41130938",
+          "op": "b",
+          "to": "sensor.latch"
+        }
+      ]
+    },
+    "sensor.selector": {
+      "level": "STATIC_HIGH",
+      "basis": "Loads latched base, uses selector offset 0x10eab0 and record stride 32.",
+      "kind": "function",
+      "use": "static inventory",
+      "bytes": 256,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 32
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "bfc420d8e88a259045cf08f6ab64aca57ce800b4faa9c164e7bb7235a4f962fe"
+    },
+    "ipu.ready": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 32,
+          "w1": 52
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "9befbbeab3430ed11adcec0f8d0b4ca952cd5585fcb8fb2c3bedeceeca76e9d8"
+    },
+    "ipu.submit4": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "b3474c3266c719683fc8da376ee22d27f8bf698de8c0759185c2b9923d43f3a2"
+    },
+    "ipu.submit8": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "1ce3d6c1b4837c78a76b15b07dc9a9af00ab91d0fc32ba99d14e65bd9f28dce2"
+    },
+    "ipu.complete": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "ldr"
+      },
+      "sha256": "eb144af4816a12dacac25f3a66694b7e9bf74a58d727f1e1e846616da16449d0"
+    },
+    "ipu.dma_boot": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "d1a333fe6fbb3f3e829126f3d45e2ab47660540c827410141cb37560b3f7bba1"
+    },
+    "ipu.dma_late": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "509fd98e2fd53893cfdff0426f7739a39fca3b518038f7dccfcf2ea08f12e7c2"
+    },
+    "ipu.reset": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "20662bda0b182725fafcd72f4fad39532066d7e0e8016dc99d80258ec784d3f5"
+    },
+    "ipu.take": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "5f5d174c8fbbe8be8c5e1dc944464ebb2447080a45ceb319f2b8cb92802a630e"
+    },
+    "ipu.post": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "sha256": "b0e6c55224a50a0e1efcd956c40165810732803cfa0796e152874e6d8fa1b97e"
+    },
+    "ipu.service": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Prior IPU observation label and manifest word checked locally. Not an install site.",
+      "live_source": "operator-prior-C120",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 64,
+      "aapcs64": {
+        "register_reads": {
+          "w0": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            128
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "9b3de19dae79f68cfbb66c00bf2dd651350b5b3e45ad8d87a4854dccb4dd40fd"
+    },
+    "camera.ui.editor.template": {
+      "level": "STATIC_HIGH",
+      "basis": "Page 716 links a 204-byte header, one row and the native init call. Geometry reference only.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 96,
+      "sha256": "268fcc080aab97ca9c901077db6eee19bb8f7724c9656ea329163ab1efdf8057"
+    },
+    "rtos.irq.controller": {
+      "level": "STATIC_HIGH",
+      "basis": "Controller base shared by IRQ veneers. Highest paired field ends at +9016.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 9016,
+      "references": [
+        {
+          "at": "0x4016c8f4",
+          "sha256": "4eed9f3b206774afe6159cce4048e4d6e6c8bc547166ca5637daca9d97ba12d4"
+        },
+        {
+          "at": "0x4016c9c4",
+          "sha256": "caae7f482d963506ccef7a94e52550a510c8fecd79518ca3ba9dc773b28dbe71"
+        },
+        {
+          "at": "0x4016caa8",
+          "sha256": "69fd51699d50627ebf61b09f779ff4c7ee6b1509d2fc106047c05c9339a103b6"
+        },
+        {
+          "at": "0x4016cd88",
+          "sha256": "6bfab96b54fbb66179dff448129c5ddb7f1cc073e5589d616511d255c0a9e10f"
+        }
+      ]
+    },
+    "rtos.mmu.context": {
+      "level": "STATIC_HIGH",
+      "basis": "Common context across map, unmap and protect. Layout is 64-byte base plus three 8-byte roots.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 88,
+      "references": [
+        {
+          "at": "0x4016eb3c",
+          "sha256": "3717a97e931e6af4342ffa7520afc82b3142b7da06bd14164a798416ebcfd5b7"
+        },
+        {
+          "at": "0x4016eb68",
+          "sha256": "d449162a9d416d6b10cdb9250e4e189568a13cbc866c0b81a607455e4e3b36a8"
+        },
+        {
+          "at": "0x4016eba0",
+          "sha256": "af0bf9d93e2d44cc71767863a75a96450a0b3fa5ca39d0a896367e1574c29d52"
+        }
+      ]
+    },
+    "camera.menu.page-roots": {
+      "level": "STATIC_HIGH",
+      "basis": "Seven pointer slots from page getter and setter. BSS, not ROM content.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 56,
+      "references": [
+        {
+          "at": "0x403e6884",
+          "sha256": "995c19e00f2d8df62d7e4119c001c3a6b74fa7d83b18c6721c23b4f282539587"
+        },
+        {
+          "at": "0x403e68b4",
+          "sha256": "85f9babd9ed4a2266f54b45587f9daf62e2f29c728dafebe9ea4510880246db8"
+        }
+      ]
+    },
+    "camera.locale.font-root": {
+      "level": "STATIC_HIGH",
+      "basis": "Font map, one pointer between pool and offsets roots.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x403394a8",
+          "sha256": "36dca904eedd83ad42fd3257d5e224500200d2f3a3ed86ae311e95b119873bbf"
+        },
+        {
+          "at": "0x40339650",
+          "sha256": "e5b3a90d3da41221d777e8fcd69a456f5f91ed0ada5b2a35d44473fd22ca994b"
+        },
+        {
+          "at": "0x4033975c",
+          "sha256": "e5b3a90d3da41221d777e8fcd69a456f5f91ed0ada5b2a35d44473fd22ca994b"
+        }
+      ]
+    },
+    "camera.sensor.table-pointer": {
+      "level": "STATIC_HIGH",
+      "basis": "Resource getter index 98, latch to BSS, reader at 0x41147d24 uses selector and 32-byte records.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x4113ba1c",
+          "sha256": "d8db3747d2f8c9b1cdaa93568dacb11fa5ed15867e10fe4363184e51f04d6af7"
+        },
+        {
+          "at": "0x41147d28",
+          "sha256": "316891e7364dbfc17228054ad268368baef28829864ec829033c7468539ad09b"
+        }
+      ]
+    },
+    "boot.events": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 7128,
+      "sha256": "671e82993c1344963116a064a01e2912d5ebed9798187e77f4ccc9df5f7e858b",
+      "references": [
+        {
+          "at": "0x40d63cbc",
+          "sha256": "bb46bcc2e537f1835dc127823f0060c8946257b28ec6ba05a8ace0dad52aac20"
+        }
+      ]
+    },
+    "pool.handles": {
+      "level": "STATIC_HIGH",
+      "basis": "Handle, extent and lower bound for pool 0.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 24,
+      "references": [
+        {
+          "at": "0x40d31690",
+          "sha256": "09e2caa8c4bc1bead82c3cecb3dafe53318de51be7bcfc52c3ecf1f5b2bffc41"
+        },
+        {
+          "at": "0x40d316cc",
+          "sha256": "ac5b97c9a6260f200666533b0b52deaa50d44139f929e048f0ce0bcc0b31a01c"
+        }
+      ]
+    },
+    "task.registry": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Wrapper register stores use this base. Only the head is described.",
+      "live_source": "operator-prior-C120",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x40d31d40",
+          "sha256": "02d904b6806fccf71e27ce4c1799782fdc805b4102a4585003f454c40627308a"
+        },
+        {
+          "at": "0x40d31ddc",
+          "sha256": "97a24ed21a9426ac398478467ebe058bdccd7a9e9842657c5a169c36efad9470"
+        }
+      ]
+    },
+    "card.mount-ready": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Global initialization word. Does not replace per-drive ready state.",
+      "live_source": "operator-prior-C120",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 4,
+      "references": [
+        {
+          "at": "0x408d1468",
+          "sha256": "5a09902532e5393a60a801808c11094665aecc0399d8e3499479b23a56e582c7"
+        },
+        {
+          "at": "0x408d127c",
+          "sha256": "b2f4f578f9d8a4719574cccd2d1fb8ec9e1b2ea870fb138f411fc2193de91b11"
+        }
+      ]
+    },
+    "card.volumes": {
+      "level": "LIVE_VERIFIED",
+      "basis": "Verified first record extent. Drive scanner checks indices 0 and 1.",
+      "live_source": "operator-prior-C120",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 224,
+      "references": [
+        {
+          "at": "0x408d1488",
+          "sha256": "a49bb93c8c27e95a40020fedd7a0f6f4572a23d0ab3be2b5da0326ca497f024e"
+        },
+        {
+          "at": "0x408d14d4",
+          "sha256": "409da1af15baa3a743bde1c488d7600d444154a6e0340c05853d3240ff4ce185"
+        }
+      ]
+    },
+    "ptp.session-id": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 4,
+      "references": [
+        {
+          "at": "0x408025cc",
+          "sha256": "4c061fa3dcba956dc0c5f902f7f929d381c5e1b3312d3878e3a4c07072e22c8d"
+        },
+        {
+          "at": "0x40802604",
+          "sha256": "1a4508a95660a931009ee351701509a9c5404b1995db5ad87bb60bb9f9bb3962"
+        },
+        {
+          "at": "0x4080261c",
+          "sha256": "43cdf299846b557ade982cb98ec2ba2fb5e8176b920a0fdce36308108cc33330"
+        }
+      ]
+    },
+    "ptp.operations-buffer": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 512,
+      "references": [
+        {
+          "at": "0x4080da7c",
+          "sha256": "b6db97e6a33a5423eca6844c2c4e04472553d2e5d89a42fb1ec8df45caa8538e"
+        },
+        {
+          "at": "0x4080dc98",
+          "sha256": "0cbfcdbb7aebce046b143a30b396c24556e40e3e8e8942034d6b3938edd71518"
+        }
+      ]
+    },
+    "menu.setup-descriptor": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 80,
+      "sha256": "4a34c3f0e6986de3cda8f2692ea4a20f718c51d8c38181b3806b02e9155fe97f"
+    },
+    "menu.setup-header": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 272,
+      "sha256": "2c177347ebc83e382814de9c6769a0be159d28876e887a75713da8f30e5a8d4f"
+    },
+    "menu.setup-rows": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 2244,
+      "sha256": "27fa78e5f9e95c3b3d2da19596a9cbbd151187a46b6018b7df76533b75d34f4e"
+    },
+    "menu.setup-events": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 408,
+      "sha256": "381d26f156ccaa38f1e1e98be8dc2d59491dc7aaae570d7e31306e3b4cab87ec"
+    },
+    "menu.navigation-events": {
+      "level": "STATIC_HIGH",
+      "basis": "Setup template points to 55 records, each 32 bytes. Back selectors on events 0x2b1 and 0x2cc. Terminal 0x3f7 stays.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 1760,
+      "sha256": "06d636c9f4a2583f99d32c9ac81865c65f20437098e2408b82da1745a72432b7"
+    },
+    "menu.text-count": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 4,
+      "sha256": "08efea1c0957a5a1fe019e6edb21fdc9fbe5de2213487eab7a05e06eca1c9784",
+      "references": [
+        {
+          "at": "0x40338f00",
+          "sha256": "1759de3901c6177361221772ca4f06ecc1098ac2b6b5dfff1d5a44981a0e5234"
+        },
+        {
+          "at": "0x40338f9c",
+          "sha256": "1b839f0dc5a727053572dade6734cd270725369f149f657751fa8bf506b3d42e"
+        },
+        {
+          "at": "0x40339568",
+          "sha256": "cb3bbdbff5843cd8778b2c41ca641b146f36128b7fade4657a22b6bf7c7e44b9"
+        }
+      ]
+    },
+    "menu.text-pool-root": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x40339490",
+          "sha256": "914b142fa0955990d4d12a9e673aa8f0255acf956bbde500cc7ca4d7889c6ba5"
+        },
+        {
+          "at": "0x40339584",
+          "sha256": "8f5b1426c827a6f65c1eaeec90405bf069ef2c6d276a267638e4623092fecd0e"
+        }
+      ]
+    },
+    "menu.text-offsets-root": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x403394c0",
+          "sha256": "257430735c7d003236d3147fb1c6b05945b9ec0aa22e9794ffc3cf1190ab41ab"
+        },
+        {
+          "at": "0x40339564",
+          "sha256": "ed424f5fbf0b069af26fdd0245f95d54c3be02fb4c05f8716516a04c29656e6b"
+        }
+      ]
+    },
+    "menu.text-attrs-root": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x403394d8",
+          "sha256": "c3df1adab73fb2f419ba9020d53a5270036851e9d6ab34bb490d8cdf34f962fd"
+        },
+        {
+          "at": "0x40339690",
+          "sha256": "83f9a344c06f700153ef6b90595f77e205b1cc960a8406ac5f9b26dd249f991c"
+        }
+      ]
+    },
+    "gui.mutex": {
+      "level": "STATIC_HIGH",
+      "basis": "Created at UI init, two native lock sites with matching unlock.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 16,
+      "references": [
+        {
+          "at": "0x403fb0ac",
+          "sha256": "0344479525cc2120102497ec351fdc6d5a470ca1da0ca8d3b5c03c65095ddd6a"
+        },
+        {
+          "at": "0x403fd764",
+          "sha256": "1871c557fae34863df0fd3235296ac63fa284246ab9b2e46e1c7cd2ca7a87d97"
+        },
+        {
+          "at": "0x40403170",
+          "sha256": "d17c7a17471fb392a133afa06219daab3f9f342a985dc8c5e73bfe0399df1540"
+        }
+      ]
+    },
+    "font.engine": {
+      "level": "STATIC_HIGH",
+      "basis": "Font request chain, matching paired lock or layout/metrics calls.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x402f7710",
+          "sha256": "032a77b615fdce43144375d1cb9971c77eb7e0a105fae613e83bb829e9330425"
+        },
+        {
+          "at": "0x402f7800",
+          "sha256": "3792c95ad26fb41ee809fca0c37f239c77a38d6d284ec20886ac6aedf4cc8dd8"
+        },
+        {
+          "at": "0x402f7934",
+          "sha256": "54fd21f2c523def469caa944d78bed45d524ae01ff0b670fa27cc8c697724a3a"
+        }
+      ]
+    },
+    "font.fallback": {
+      "level": "STATIC_HIGH",
+      "basis": "Font slot 16 in separate pointer and length vectors. Metadata only.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 170765,
+      "sha256": "7a0e540470c463af61c02fce080acbbb306a83e65a300a9995a8c1e0e3513b9a"
+    },
+    "menu.text-pools": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 232,
+      "sha256": "44d25e211f7fbc2aaeafa86fe13abb5f317613f014b00fd0f32d497b042e5ad4",
+      "references": [
+        {
+          "at": "0x403faf34",
+          "sha256": "c809131d91f36f189e21e7ccfb526eaf688e8d4cf2b633c2800713296a7caee7"
+        }
+      ]
+    },
+    "menu.text-offsets": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 232,
+      "sha256": "f27d2604bf1f19573187e3c71ef134744234ed4c4b479ae98b0313c4b88f4227",
+      "references": [
+        {
+          "at": "0x403faf5c",
+          "sha256": "0cd76490c2cb1aa35bbb63c78a0f0be378bb4072f058e1f57fd6942005d589cc"
+        }
+      ]
+    },
+    "menu.text-attrs": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 232,
+      "sha256": "2b55cc2b09f535485a015c9f4981fc1e6e74914940b218fba6eace4ede2e50f1",
+      "references": [
+        {
+          "at": "0x403faf70",
+          "sha256": "9066858a0f47c96a927bc73ed084e1357c3f37e41b4b91ef30fbe2a44a86f4b4"
+        }
+      ]
+    },
+    "menu.font-sizes": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 96,
+      "sha256": "ff33659feb3bab6a361d79a756d2241828681775726c27c132c5304674bda5de",
+      "references": [
+        {
+          "at": "0x403faf0c",
+          "sha256": "b1c774f9f82ad1799a14663749830597bf569c2d07f3523a4fbb322ec337bc74"
+        }
+      ]
+    },
+    "menu.fonts": {
+      "level": "STATIC_HIGH",
+      "basis": "Bounded table or pointer slot, validated via boot copy mapping, dimensions, consumer references or descriptor links.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 192,
+      "sha256": "2d31773e4d2a8ff86100ed30559d3e6fb103e334abcc42acffa742e4eb1fc652",
+      "references": [
+        {
+          "at": "0x403faef8",
+          "sha256": "ffeb5bb701f854fb61d46f0d262191b810344f6973d5bba7fe63ff3ee7b00679"
+        }
+      ]
+    },
+    "gui.page-stack": {
+      "level": "STATIC_HIGH",
+      "kind": "bss",
+      "use": "data reference only",
+      "basis": "UI stack pointer. Current-page getter calls stack-top with this object and dereferences the top slot.",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x403e6ce0",
+          "sha256": "039c8dd101e07f054a0ff4a29c295b27b3b390d28063bf4677360f13f2fc45aa"
+        },
+        {
+          "at": "0x403e6f30",
+          "sha256": "cd1adb0bcbb983ca01db88386949f51bbee2f9ee2431b27a63b3cc929985d6d5"
+        },
+        {
+          "at": "0x403e6fd0",
+          "sha256": "59438768fadcbaa5edcaf5e5ef0c2e11bf5ee5cf51da836c81a0ad0e62135192"
+        }
+      ]
+    },
+    "gui.pool-descriptors": {
+      "level": "STATIC_HIGH",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "basis": "Two 24-byte pool records. Count times stride exactly spans the range from each base to the corresponding used bitmap.",
+      "bytes": 48,
+      "references": [
+        {
+          "at": "0x403a2630",
+          "sha256": "e2ae16d3ea2098ba6d18a44bbbd86c915872a3db2cb1bf73cb7cd5b5afa6a450"
+        },
+        {
+          "at": "0x403a2704",
+          "sha256": "79c00f69ecf8e7c56fb408c9dce795d7298cc2ac446235d13dc86e24bb159627"
+        },
+        {
+          "at": "0x403a28e8",
+          "sha256": "ca677e9e534d865ac7a1fb5622e4600cd8b2fa72c5f16343af680cd9bd794149"
+        }
+      ],
+      "sha256": "c49381fef9894737f2ddccaefa622bf9b1b6301c45287af35943f33dbe137395"
+    },
+    "menu.locale-index": {
+      "level": "STATIC_HIGH",
+      "kind": "bss",
+      "use": "data reference only",
+      "basis": "Default language index loaded by getter and resolver and changed by setter. Per-text overrides can select a different language.",
+      "bytes": 4,
+      "references": [
+        {
+          "at": "0x40338f34",
+          "sha256": "f63d740fe57ad21b16b17e600cc961537312c888330a2e02d45272c0c2e9eee2"
+        },
+        {
+          "at": "0x40338f84",
+          "sha256": "3108bd2ac3caff31e25bd1079c41bf7168f523c69f9f5f88a431f661865bb52f"
+        },
+        {
+          "at": "0x40338fa0",
+          "sha256": "60c8659eef75589242ad0e74d2dadec30485e57afab6293a5a0b7424600822ec"
+        }
+      ]
+    },
+    "menu.locale-get": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Return the global language index in w0.",
+      "bytes": 24,
+      "sha256": "90e333058bcbe292f305309dbcacb27bb1557e105405614272537bf4990def1c",
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "edges": [
+        {
+          "at": "0x40336958",
+          "op": "bl",
+          "to": "0x40338f84"
+        },
+        {
+          "at": "0x403389d0",
+          "op": "bl",
+          "to": "0x40338f84"
+        }
+      ]
+    },
+    "menu.locale-set": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Compare w0 with current language. Notify the optional listener on change, then store w0.",
+      "bytes": 88,
+      "sha256": "9b512d2a95a8bf033d1024e0273617bd31722ec88fc549d4c3742c2229c20eec",
+      "aapcs64": {
+        "register_reads": {
+          "w0": 44
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      }
+    },
+    "menu.resolve-locale": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Resolve text ID through x0. Return the default index or an override. Consumers pass w0 as the text-table subscript.",
+      "bytes": 176,
+      "sha256": "5615a2fe6daa3fb2fc1d466a74b65bb41fbe7dcb86cc27183fd17cd6cc4eab39",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 20
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "edges": [
+        {
+          "at": "0x403369c4",
+          "op": "bl",
+          "to": "0x40338f9c"
+        },
+        {
+          "at": "0x40336b0c",
+          "op": "bl",
+          "to": "0x40338f9c"
+        }
+      ]
+    },
+    "gui.stack-top": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Compute top address from stride, depth and data pointer at offsets 0, 8, 16.",
+      "bytes": 44,
+      "sha256": "f348ab6034fdce143ed13186dedf135e24c714c628e6200c31ec5b6e77e5741b",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "cbz"
+      },
+      "edges": [
+        {
+          "at": "0x403e6fe4",
+          "op": "bl",
+          "to": "0x403f63a4"
+        }
+      ]
+    },
+    "gui.pool-allocate": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "w0 selects descriptor. Load 16-bit stride and multiply by slot index. Clear exact object size before use.",
+      "bytes": 160,
+      "sha256": "d24c778a9ae09a4b32b22ae55e382eabd4add5b6551c6ab4d9c56fd7325dac10",
+      "aapcs64": {
+        "register_reads": {
+          "w0": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x403a283c",
+          "op": "bl",
+          "to": "0x403a2628"
+        },
+        {
+          "at": "0x403a28a8",
+          "op": "bl",
+          "to": "0x403a2628"
+        },
+        {
+          "at": "0x403a26ac",
+          "op": "bl",
+          "to": "0x4124e640"
+        }
+      ]
+    },
+    "gui.row-slot": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "w1 selects pool, w2 is row slot. All four standard row construction paths use w1=1.",
+      "bytes": 68,
+      "sha256": "644023b58cd0c0426fed99fa8bcd1f6eb3d973745d402fcf62726a0de1db7c76",
+      "aapcs64": {
+        "register_reads": {
+          "w1": 16,
+          "w2": 32,
+          "x0": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "edges": [
+        {
+          "at": "0x403a283c",
+          "op": "bl",
+          "to": "0x403a2628"
+        },
+        {
+          "at": "0x403b07a0",
+          "op": "bl",
+          "to": "0x403a280c"
+        },
+        {
+          "at": "0x403de358",
+          "op": "bl",
+          "to": "0x403a280c"
+        },
+        {
+          "at": "0x4046cadc",
+          "op": "bl",
+          "to": "0x403a280c"
+        },
+        {
+          "at": "0x404b72fc",
+          "op": "bl",
+          "to": "0x403a280c"
+        }
+      ]
+    },
+    "gui.child-slot": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Access child slot w2 in the group selected by w1. Null slot leaves w0=0 for value pool allocation.",
+      "bytes": 64,
+      "sha256": "763ddbe3954ab7b93b0a0604775d3fd6d5dad3d6a40eea75685ee91784c9839a",
+      "aapcs64": {
+        "register_reads": {
+          "w1": 16,
+          "w2": 28,
+          "x0": 0
+        },
+        "stack_alloc": [
+          [
+            4,
+            16
+          ]
+        ],
+        "entry_op": "cbz"
+      },
+      "edges": [
+        {
+          "at": "0x403a28a8",
+          "op": "bl",
+          "to": "0x403a2628"
+        },
+        {
+          "at": "0x403b219c",
+          "op": "bl",
+          "to": "0x403a2880"
+        },
+        {
+          "at": "0x403b25d4",
+          "op": "bl",
+          "to": "0x403a2880"
+        }
+      ]
+    },
+    "gui.row-constructor": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Build row at x3 then tail-call the initializer through 0x403fe630 for standard rows.",
+      "bytes": 444,
+      "sha256": "d66eb17283e332ec692714900b959c5a0e93254869f2ba4f2e1a191a3aba5b9a",
+      "aapcs64": {
+        "register_reads": {
+          "w4": 20,
+          "x0": 32,
+          "x1": 16,
+          "x2": 28,
+          "x3": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            64
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x403b07c4",
+          "op": "bl",
+          "to": "0x403b1f28"
+        },
+        {
+          "at": "0x403de37c",
+          "op": "bl",
+          "to": "0x403b1f28"
+        },
+        {
+          "at": "0x4046cb00",
+          "op": "bl",
+          "to": "0x403b1f28"
+        },
+        {
+          "at": "0x404b731c",
+          "op": "bl",
+          "to": "0x403b1f28"
+        },
+        {
+          "at": "0x403b20dc",
+          "op": "b",
+          "to": "0x403fe630"
+        }
+      ]
+    },
+    "gui.row-init": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Install drawing at +0x48, initialize the list at +0x130 and the control at +0x90.",
+      "bytes": 192,
+      "sha256": "c58a213a2ddfe28f1101fc67c7da4d191e22bef0043c2feb212f0ffb6a970f29",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 56
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x403fe630",
+          "op": "b",
+          "to": "0x4032a090"
+        },
+        {
+          "at": "0x4032a128",
+          "op": "bl",
+          "to": "0x40c7a5c0"
+        }
+      ]
+    },
+    "gui.row-draw": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Stored as row draw callback by gui.row-init. Same child list and iterator as gui.row-child.",
+      "bytes": 240,
+      "sha256": "dd5915c071e5e16e63bcbfac181f160329edd256a270bdca6a0e4f0e78cd67ce",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 36,
+          "x1": 28
+        },
+        "stack_alloc": [
+          [
+            0,
+            208
+          ]
+        ],
+        "entry_op": "sub"
+      }
+    },
+    "gui.value-constructor": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Acquire child slot zero, assign value control ID at +0, then initialize text rendering.",
+      "bytes": 368,
+      "sha256": "47a6c92525176eebf171cbb8e23233e068001a12a62e3c9aab19ec8db92988ce",
+      "aapcs64": {
+        "register_reads": {
+          "w5": 20,
+          "x0": 40,
+          "x1": 36,
+          "x2": 16,
+          "x3": 32,
+          "x4": 24
+        },
+        "stack_alloc": [
+          [
+            0,
+            64
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x403b2db4",
+          "op": "bl",
+          "to": "0x403b2124"
+        },
+        {
+          "at": "0x403b219c",
+          "op": "bl",
+          "to": "0x403a2880"
+        }
+      ]
+    },
+    "gui.arrow-constructor": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Acquire child slot one. Its ID is retrieved immediately after the value in row updates.",
+      "bytes": 240,
+      "sha256": "e7e0e4a5fefb15bff1a1387bb56f716dedeb77d3c5330612e744802cbac27d29",
+      "aapcs64": {
+        "register_reads": {
+          "w5": 48,
+          "x0": 28,
+          "x1": 44,
+          "x2": 24,
+          "x3": 52,
+          "x4": 20
+        },
+        "stack_alloc": [
+          [
+            0,
+            80
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "edges": [
+        {
+          "at": "0x403b2ddc",
+          "op": "bl",
+          "to": "0x403b2598"
+        },
+        {
+          "at": "0x403b25d4",
+          "op": "bl",
+          "to": "0x403a2880"
+        }
+      ]
+    },
+    "gui.title-constructor": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "x2 becomes the heading object. Store its ID, attach it to the surface and find it via the page surface.",
+      "bytes": 452,
+      "sha256": "053484e8e039a60917bf98ad6d2af2cabffe7a5a9dd7d5e127610be0fdd25f7a",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16,
+          "x1": 12,
+          "x2": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x403de300",
+          "op": "bl",
+          "to": "0x403de9a8"
+        },
+        {
+          "at": "0x4046ca94",
+          "op": "bl",
+          "to": "0x403de9a8"
+        },
+        {
+          "at": "0x404b728c",
+          "op": "bl",
+          "to": "0x403de9a8"
+        }
+      ]
+    },
+    "gui.find-control": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Search page surface first, then its alternate container.",
+      "bytes": 56,
+      "sha256": "6282645da07b2cb5e8e9011cd29fecab4c1ad3a99ce97548aef40d47ccb928b3",
+      "aapcs64": {
+        "register_reads": {
+          "w0": 12,
+          "x1": 8
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "str"
+      },
+      "edges": [
+        {
+          "at": "0x403a71c0",
+          "op": "bl",
+          "to": "0x403fd6fc"
+        },
+        {
+          "at": "0x40515c90",
+          "op": "bl",
+          "to": "0x403a71ac"
+        }
+      ]
+    },
+    "gui.find-child": {
+      "level": "STATIC_HIGH",
+      "kind": "function",
+      "use": "static inventory",
+      "basis": "Page in x0, row ID in w1, child ID in w2. Look up the row and call its child getter.",
+      "bytes": 44,
+      "sha256": "3a46775c0c6f7c4bb8e13692762fad039f5022324ef83138c8915435ab587019",
+      "aapcs64": {
+        "register_reads": {
+          "w1": 8,
+          "w2": 16,
+          "x0": 4
+        },
+        "stack_alloc": [
+          [
+            0,
+            16
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "edges": [
+        {
+          "at": "0x40515c90",
+          "op": "bl",
+          "to": "0x403a71ac"
+        },
+        {
+          "at": "0x40515c9c",
+          "op": "bl",
+          "to": "0x403fe63c"
+        }
+      ]
+    },
+    "pool.create": {
+      "kind": "function",
+      "bytes": 84,
+      "level": "STATIC_HIGH",
+      "basis": "x0 private arena and w1 size from the two-record initializer. Allocator handle consumed by Pool 0. Exercised with synthetic RAM only.",
+      "use": "isolated test fixture only",
+      "aapcs64": {
+        "register_reads": {
+          "x0": 24,
+          "x1": 32
+        },
+        "stack_alloc": [
+          [
+            0,
+            32
+          ]
+        ],
+        "entry_op": "stp"
+      },
+      "sha256": "c815380c0338d6c59b4f37dea9363897a8f6bfce910966b5f4acf018a253939f",
+      "edges": [
+        {
+          "at": "0x40d31640",
+          "op": "bl",
+          "to": "pool.create"
+        },
+        {
+          "at": "0x4016df24",
+          "op": "bl",
+          "to": "0x4017468c"
+        }
+      ]
+    },
+    "ui.condition-dispatch": {
+      "level": "STATIC_HIGH",
+      "basis": "Two callers. x0 page, w1 event, x2 optional result. Recognizes the terminal event and forwards to the selected predicate.",
+      "kind": "function",
+      "use": "isolated test fixture only",
+      "bytes": 192,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 28,
+          "x0": 24,
+          "x2": 20
+        },
+        "stack_alloc": [
+          [
+            0,
+            96
+          ]
+        ],
+        "entry_op": "sub"
+      },
+      "sha256": "3a9821b8c694250eb8fa4bac34f8c4a62fd01acbf1a973219703b3d53a91c5f0",
+      "edges": [
+        {
+          "at": "0x40513fd0",
+          "op": "bl",
+          "to": "ui.condition-dispatch"
+        },
+        {
+          "at": "0x40513ff4",
+          "op": "bl",
+          "to": "ui.condition-dispatch"
+        },
+        {
+          "at": "0x40514178",
+          "op": "bl",
+          "to": "0x403b7e94"
+        },
+        {
+          "at": "0x405141c0",
+          "op": "bl",
+          "to": "0x403b7e94"
+        }
+      ],
+      "test": "six synthetic event selections, conditional stay path"
+    },
+    "ui.condition-window": {
+      "level": "STATIC_HIGH",
+      "basis": "Interior window. Source page x20, selected 32-byte row x22. Predicate at row+16, action at row+8. Not callable.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 168,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 8,
+          "x0": 4,
+          "x2": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "9e4778b08982210ec78eb281583b72113eaf9c56a540dd5e8ca7c65e3a30146a",
+      "edges": [
+        {
+          "at": "0x40514178",
+          "op": "bl",
+          "to": "0x403b7e94"
+        },
+        {
+          "at": "0x405141c0",
+          "op": "bl",
+          "to": "0x403b7e94"
+        }
+      ],
+      "test": "read-only register observation at unmodified predicate return"
+    },
+    "ui.event-index": {
+      "level": "STATIC_HIGH",
+      "basis": "Event ID lookup in 32-byte rows. The default row carries ID 0x3f7. The dispatcher can select 0x337 on a miss.",
+      "kind": "function",
+      "use": "isolated test fixture only",
+      "bytes": 176,
+      "aapcs64": {
+        "register_reads": {
+          "w1": 36,
+          "x0": 0
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "e38eebac55b2584fca7a372c7574e679ae89b2901a4dd5f601c2093b9f0ec1e3",
+      "edges": [
+        {
+          "at": "0x40514178",
+          "op": "bl",
+          "to": "ui.event-index"
+        },
+        {
+          "at": "0x405141c0",
+          "op": "bl",
+          "to": "ui.event-index"
+        }
+      ],
+      "test": "isolated lookup and six dispatch paths"
+    },
+    "ui.wake-reference": {
+      "level": "STATIC_HIGH",
+      "basis": "Event group call, w1 mask 0x200000, event-set call. Four independent occurrences. No UI wake hook.",
+      "kind": "probe",
+      "use": "observation only",
+      "bytes": 12,
+      "aapcs64": {
+        "register_reads": {},
+        "stack_alloc": [],
+        "entry_op": "bl"
+      },
+      "sha256": "270c388a0e3d38c7233b3088fc2499ecb518589f93ef80c595cb73950a0186ec",
+      "edges": [
+        {
+          "at": "0x403e7eec",
+          "op": "bl",
+          "to": "ui.event-group"
+        },
+        {
+          "at": "0x403e7ef4",
+          "op": "bl",
+          "to": "ui.event-set"
+        }
+      ]
+    },
+    "menu.icons": {
+      "level": "STATIC_HIGH",
+      "basis": "6640 contiguous 24-byte descriptors. Each +4 byte length equals the next payload address minus the +16 pointer. Last payload ends just before the table.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 159360,
+      "sha256": "93299ee6bb25d50fd44e6b317397e6a1ff798f30a5ca0ca36ca19774859a9d52",
+      "references": [
+        {
+          "at": "0x403fb054",
+          "sha256": "2be04f95b48c674723978e08560c2ff1fd4d9cbb5f1dddacf1bfa7192522f298"
+        }
+      ]
+    },
+    "menu.icon-root": {
+      "level": "STATIC_HIGH",
+      "basis": "Live slot for the icon table, populated by the binder. The pointer is not in P0.",
+      "kind": "bss",
+      "use": "data reference only",
+      "bytes": 8,
+      "references": [
+        {
+          "at": "0x40339064",
+          "sha256": "e750ae73725573fb4aa90abf0b35f8d8da85c3d976327ca89ec97ede7a11ef46"
+        },
+        {
+          "at": "0x403390bc",
+          "sha256": "494d2574c38a90635c3ba1fc20a2aa13be49caba944d9c034890654d4aa850f6"
+        },
+        {
+          "at": "0x40339124",
+          "sha256": "9c1a316c3d6db3cf64d32f7f90fc5be73a5e7730f297a2bcfd9cc7b817e34e9e"
+        },
+        {
+          "at": "0x40339174",
+          "sha256": "6cf6c5fc229d7db00296a2f0c14b2cf0fc9bb0aa568bcfc68f3cb08be853aac0"
+        }
+      ]
+    },
+    "menu.icon-limit": {
+      "level": "STATIC_HIGH",
+      "basis": "Count field for icon lookup. Boot copy initializes to 65535. The independently bounded table has 6640 entries.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 4,
+      "sha256": "08efea1c0957a5a1fe019e6edb21fdc9fbe5de2213487eab7a05e06eca1c9784",
+      "references": [
+        {
+          "at": "0x40338f14",
+          "sha256": "3e4a411e20cd8c7d70bf4c6c1510b7805dab353d01e9f01f229d98d33f71cf13"
+        },
+        {
+          "at": "0x40339094",
+          "sha256": "f411af07c7244aab15be62c11fa64b580677085a29936b9f95d483289b94d683"
+        },
+        {
+          "at": "0x4033910c",
+          "sha256": "696e71f10d121c1c7d0c567dd15ba93c0ebc2dc00d3395927ead2326043306aa"
+        },
+        {
+          "at": "0x40339164",
+          "sha256": "3b4ce1f5130ae46c8b63215249157fa20e07fe7c21395d1b6896980e0ef47a26"
+        }
+      ]
+    },
+    "menu.icon-bind": {
+      "level": "STATIC_HIGH",
+      "basis": "GUI setup materializes the ROM table then calls this x0 to live slot setter.",
+      "kind": "function",
+      "use": "isolated test fixture only",
+      "bytes": 24,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 16
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "11caa9ec51d346541c16cf64444ebd053760adc7b76413ec8c06979d82e6c111",
+      "edges": [
+        {
+          "at": "0x403fb064",
+          "op": "bl",
+          "to": "menu.icon-bind"
+        }
+      ],
+      "test": "isolated binding"
+    },
+    "menu.icon-get": {
+      "level": "STATIC_HIGH",
+      "basis": "x0 points to the ID, x1 to a descriptor. Offset 0 flags, +4 length, +16 data address. Lookup stride is 24.",
+      "kind": "function",
+      "use": "isolated test fixture only",
+      "bytes": 104,
+      "aapcs64": {
+        "register_reads": {
+          "x0": 4,
+          "x1": 72
+        },
+        "stack_alloc": [],
+        "entry_op": "mov"
+      },
+      "sha256": "713c4d24d0b261fbd9fe729d63e8f1b13dca5d1cf7b6e923fee4dc95ab2d7bf2",
+      "test": "isolated ID and descriptor checks, no asset rendering"
+    },
+    "menu.main-143-descriptor": {
+      "level": "STATIC_HIGH",
+      "basis": "Native page 143 points to this descriptor after boot copy. Header, rows, event lists at +8/+16/+24, count 7 at +32.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 80,
+      "sha256": "0e12da1c37860ea1bd6a9d3978a573a453081f44b09af9c30d976020c559fcb3"
+    },
+    "menu.main-143-header": {
+      "level": "STATIC_HIGH",
+      "basis": "Header extent from page 143 descriptor through start of the row array.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 272,
+      "sha256": "524b72a6b13fca40ae8a63484c10d07256fe54cdd3052d4ab0fddbfd3c50a4e0"
+    },
+    "menu.main-143-rows": {
+      "level": "STATIC_HIGH",
+      "basis": "Seven rows, 44-byte stride. Sixth row uses text 2046 and icon 0x1693. Separate from setup page 663.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 308,
+      "sha256": "fd76668cdffef8812d86d0a89564e92a2876b671e7f2c42eae3885668dc17369"
+    },
+    "menu.main-143-events": {
+      "level": "STATIC_HIGH",
+      "basis": "Seven ROM pointers to 15 event records per menu row including the terminal.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 56,
+      "sha256": "43e5c2f1a673691388e7ece25ecbf81e9e3acb7778bab5fedea486c5806f3653"
+    },
+    "menu.main-356-descriptor": {
+      "level": "STATIC_HIGH",
+      "basis": "Native page 356 points to this descriptor after boot copy. Header, rows, event lists at +8/+16/+24, count 7 at +32.",
+      "kind": "rw-init",
+      "use": "data reference only",
+      "bytes": 80,
+      "sha256": "9788d2a2832cd1ae1814850b8bd0c1cd50f49acf6033824abffe28ad261a552d"
+    },
+    "menu.main-356-header": {
+      "level": "STATIC_HIGH",
+      "basis": "Header extent from page 356 descriptor through start of the row array.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 340,
+      "sha256": "96745f225cb3415c3d2bb51a553ed3cd1ab055c6c5c24031f34f2c925fd7f97d"
+    },
+    "menu.main-356-rows": {
+      "level": "STATIC_HIGH",
+      "basis": "Seven rows, 44-byte stride. Sixth row uses text 2046 and icon 0x1693. Separate from setup page 663.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 308,
+      "sha256": "ba951c268f6b5f6207f5eacba28f03e00394b70e75b263450d49d9c4fd00da53"
+    },
+    "menu.main-356-events": {
+      "level": "STATIC_HIGH",
+      "basis": "Seven ROM pointers to 20 event records per menu row including the terminal.",
+      "kind": "rom",
+      "use": "data reference only",
+      "bytes": 56,
+      "sha256": "7e06908b508652e5b35904104849f193933839ddabbcfec1e48d04db839ffcd4"
+    }
+  },
+  "gui_layout": {
+    "draw_offset": 72,
+    "child_list_offset": 304,
+    "row_list_offset": 200,
+    "child_slots": 9,
+    "bank_counts": [
+      1200,
+      145
+    ],
+    "navigation_rows": 55,
+    "back_events": [
+      689,
+      716
+    ],
+    "select_events": [
+      690,
+      695,
+      715,
+      730
+    ],
+    "terminal": 1015
+  },
+  "port_evidence": {
+    "HEAP_ALLOCATE": {
+      "level": "LIVE_VERIFIED",
+      "source": "rtos.memory.allocate"
+    },
+    "HEAP_RELEASE": {
+      "level": "LIVE_VERIFIED",
+      "source": "rtos.memory.release"
+    },
+    "TASK_CREATE": {
+      "level": "STATIC_HIGH",
+      "source": "rtos.task.create"
+    },
+    "TASK_RESUME": {
+      "level": "STATIC_HIGH",
+      "source": "rtos.task.resume"
+    },
+    "TASK_DELAY": {
+      "level": "STATIC_HIGH",
+      "source": "rtos.task.delay"
+    },
+    "CARD_OPEN": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.open"
+    },
+    "CARD_READ": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.read"
+    },
+    "CARD_WRITE": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.write"
+    },
+    "CARD_CLOSE": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.close"
+    },
+    "CARD_UNLINK": {
+      "level": "STATIC_HIGH",
+      "source": "card.unlink"
+    },
+    "CARD_DIR_OPEN": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.directory.open"
+    },
+    "CARD_DIR_NEXT": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.directory.next"
+    },
+    "CARD_DIR_CLOSE": {
+      "level": "STATIC_HIGH",
+      "source": "camera.card.directory.close"
+    },
+    "EVT_CREATE_2ND": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_INIT_2ND": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_SHUTDOWN": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_SHUTDOWN_CANCEL": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_ALL_APP_READY": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_APP_READY_SYNC": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_APP_READY": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "EVT_CARD_MOUNT": {
+      "level": "STATIC_HIGH",
+      "source": "boot.events"
+    },
+    "SETUP_PAGE_ID": {
+      "level": "STATIC_HIGH",
+      "source": "Setup page 663 and descriptor, template row 48 in paired text and event tables."
+    },
+    "SETUP_DESCRIPTOR": {
+      "level": "STATIC_HIGH",
+      "source": "menu.setup-descriptor"
+    },
+    "SETUP_HEADER": {
+      "level": "STATIC_HIGH",
+      "source": "menu.setup-header"
+    },
+    "SETUP_ROWS": {
+      "level": "STATIC_HIGH",
+      "source": "menu.setup-rows"
+    },
+    "SETUP_EVENTS": {
+      "level": "STATIC_HIGH",
+      "source": "menu.setup-events"
+    },
+    "SETUP_STOCK_ROW_COUNT": {
+      "level": "STATIC_HIGH",
+      "source": "Setup page 663 and descriptor, template row 48 in paired text and event tables."
+    },
+    "SETUP_TEMPLATE_ROW_INDEX": {
+      "level": "STATIC_HIGH",
+      "source": "Setup page 663 and descriptor, template row 48 in paired text and event tables."
+    },
+    "SETUP_FIRST_TEXT_ID": {
+      "level": "STATIC_HIGH",
+      "source": "Setup page 663 and descriptor, template row 48 in paired text and event tables."
+    },
+    "SETUP_TEMPLATE_TEXT_ID": {
+      "level": "STATIC_HIGH",
+      "source": "Setup page 663 and descriptor, template row 48 in paired text and event tables."
+    },
+    "STOCK_TEXT_COUNT": {
+      "level": "STATIC_HIGH",
+      "source": "29 offset arrays with 3016 offsets and 3015 attribute bytes per language."
+    },
+    "STOCK_LANGUAGE_COUNT": {
+      "level": "STATIC_HIGH",
+      "source": "29 offset arrays with 3016 offsets and 3015 attribute bytes per language."
+    },
+    "PAGE_ROOTS": {
+      "level": "STATIC_HIGH",
+      "source": "camera.menu.page-roots"
+    },
+    "TEXT_COUNT_ADDR": {
+      "level": "STATIC_HIGH",
+      "source": "menu.text-count"
+    },
+    "LOCALE_INDEX_ADDR": {
+      "level": "STATIC_HIGH",
+      "source": "menu.locale-index"
+    },
+    "TEXT_POOL_ROOT": {
+      "level": "STATIC_HIGH",
+      "source": "menu.text-pool-root"
+    },
+    "FONT_MAP_ROOT": {
+      "level": "STATIC_HIGH",
+      "source": "camera.locale.font-root"
+    },
+    "TEXT_OFFSETS_ROOT": {
+      "level": "STATIC_HIGH",
+      "source": "menu.text-offsets-root"
+    },
+    "TEXT_ATTR_ROOT": {
+      "level": "STATIC_HIGH",
+      "source": "menu.text-attrs-root"
+    },
+    "MENU_NAV_TABLE": {
+      "level": "STATIC_HIGH",
+      "source": "menu.navigation-events"
+    },
+    "MENU_STAY_SELECTOR": {
+      "level": "STATIC_HIGH",
+      "source": "menu.navigation-events"
+    },
+    "MENU_BACK_SELECTOR": {
+      "level": "STATIC_HIGH",
+      "source": "menu.navigation-events"
+    },
+    "MENU_BACK_CALLBACK": {
+      "level": "STATIC_HIGH",
+      "source": "Policy value 0 selects the SDK common no-op, as in z63-c201. No address claimed. Both stock back handlers point to a single RET."
+    },
+    "MENU_NAVIGATE_GROUP": {
+      "level": "STATIC_HIGH",
+      "source": "menu.apply"
+    },
+    "GUI_MUTEX": {
+      "level": "STATIC_HIGH",
+      "source": "gui.mutex"
+    },
+    "GUI_LOCK_FN": {
+      "level": "STATIC_HIGH",
+      "source": "gui.lock"
+    },
+    "GUI_UNLOCK_FN": {
+      "level": "STATIC_HIGH",
+      "source": "gui.unlock"
+    },
+    "GUI_CURRENT_PAGE": {
+      "level": "STATIC_HIGH",
+      "source": "gui.current-page"
+    },
+    "GUI_FIND_ROW": {
+      "level": "STATIC_HIGH",
+      "source": "gui.find-row"
+    },
+    "GUI_ROW_CHILD": {
+      "level": "STATIC_HIGH",
+      "source": "gui.row-child"
+    },
+    "GUI_MARK_DIRTY": {
+      "level": "STATIC_HIGH",
+      "source": "gui.mark-dirty"
+    },
+    "GUI_COMPOSITOR_SUBMIT": {
+      "level": "STATIC_HIGH",
+      "source": "gui.compositor-submit"
+    },
+    "GUI_COMPOSITOR_CTX": {
+      "level": "STATIC_HIGH",
+      "source": "gui.compositor-context"
+    },
+    "GUI_VALUE_CHILD_ID": {
+      "level": "STATIC_HIGH",
+      "source": "gui.value-constructor"
+    },
+    "GUI_ARROW_CHILD_ID": {
+      "level": "STATIC_HIGH",
+      "source": "gui.arrow-constructor"
+    },
+    "GUI_TITLE_CHILD_ID": {
+      "level": "STATIC_HIGH",
+      "source": "gui.title-constructor"
+    },
+    "GUI_ROW_STRIDE": {
+      "level": "STATIC_HIGH",
+      "source": "gui.pool-descriptors"
+    },
+    "GUI_VALUE_STRIDE": {
+      "level": "STATIC_HIGH",
+      "source": "gui.pool-descriptors"
+    },
+    "FONT_LOCK_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.lock"
+    },
+    "FONT_UNLOCK_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.unlock"
+    },
+    "FONT_ENGINE_PTR": {
+      "level": "STATIC_HIGH",
+      "source": "font.engine"
+    },
+    "FONT_SELECT_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.select"
+    },
+    "FONT_PREPARE_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.prepare"
+    },
+    "FONT_FALLBACK_DATA": {
+      "level": "STATIC_HIGH",
+      "source": "font.fallback"
+    },
+    "FONT_FALLBACK_BYTES": {
+      "level": "STATIC_HIGH",
+      "source": "menu.font-sizes"
+    },
+    "FONT_MEASURE_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.measure"
+    },
+    "FONT_SET_LAYOUT_FN": {
+      "level": "STATIC_HIGH",
+      "source": "font.set-layout"
+    },
+    "PTP_VERSION_CODE": {
+      "level": "STATIC_HIGH",
+      "source": "Version convention C 1.20 -> decimal 120. PTP disabled in this build."
+    }
+  },
+  "ui_condition_abi": {
+    "window": "ui.condition-window",
+    "source_page": "x20",
+    "selected_event": "x22",
+    "ordinary_arguments": false,
+    "stride": 32,
+    "condition_call": "0x405141e4",
+    "return_address": "0x405141e8",
+    "action_call": "0x40514364"
+  },
+  "menu_audit": {
+    "main": {
+      "143": {
+        "events_per_row": 15,
+        "unit": 970
+      },
+      "356": {
+        "events_per_row": 20,
+        "unit": 939
+      }
+    },
+    "shared_text_ids": [
+      1678,
+      1679,
+      1680,
+      2045,
+      1681,
+      2046,
+      1682
+    ],
+    "icon_records": 6640,
+    "icon_stride": 24,
+    "icon_anchor_ids": [
+      "0x1693",
+      "0x16a1",
+      "0x169f",
+      "0x16a0"
+    ],
+    "icon_units": [
+      774,
+      792
+    ],
+    "text_id": 2046,
+    "language_units": {
+      "0": [
+        794,
+        800
+      ],
+      "1": [
+        794,
+        803
+      ],
+      "8": [
+        795,
+        830
+      ],
+      "9": [
+        795,
+        831
+      ]
+    }
+  },
+  "displaced_sites": {
+    "fx_z63_system_original": "loader.system-dispatch",
+    "fx_z63_navigate_original": "menu.navigate",
+    "fx_z63_ptp_original_lookup": "ptp.lookup",
+    "fx_z63_ptp_original_session": "ptp.session",
+    "fx_z63_ptp_original_operations": "ptp.operations",
+    "fx_z63_rtos_original_printf": "rtos.printf"
+  }
+}

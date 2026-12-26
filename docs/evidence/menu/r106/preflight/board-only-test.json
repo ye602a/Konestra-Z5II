@@ -1,0 +1,7 @@
+{
+  "diagnostic": "RuntimeError: missing standby state",
+  "shell_exit": 1,
+  "test": "standby-no-observer",
+  "timeout_s": 165,
+  "window_sha256": "7b13a5f95047d65f8ab9013669a50963283753d9fdc0784e2f2ed3f1b65d8567"
+}

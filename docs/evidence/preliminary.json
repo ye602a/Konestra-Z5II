@@ -1,0 +1,327 @@
+{
+  "cases": 18,
+  "complete": 9,
+  "controls": 2,
+  "guest_seconds": 551.34,
+  "manifest": "037a140c5fba444c97dcff9470d4dad979be4f0f5ffb1bddfc0dea9c744d9167",
+  "profile": "47aaa20864608b222ee20ae8c5a87e9f29d73b198b252c24a83a552c3a3752af",
+  "qemu": "c8b936da4cb5afb9157c1b9a8703b65ede3a96b4ecf986a863dcb3c5ae540c8f",
+  "rejections": 7,
+  "results": [
+    {
+      "case": "full",
+      "failures": [],
+      "mode": "full",
+      "observer": false,
+      "seconds": 127.52,
+      "terminal": [
+        7.34,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "observed",
+      "failures": [],
+      "mode": "full",
+      "observer": true,
+      "seconds": 29.57,
+      "terminal": [
+        7.36,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "stock",
+      "failures": [],
+      "mode": "stock",
+      "observer": true,
+      "seconds": 28.16,
+      "terminal": [
+        0.01,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "single",
+      "failures": [],
+      "mode": "full",
+      "observer": false,
+      "seconds": 28.95,
+      "terminal": [
+        6.83,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "safe",
+      "failures": [],
+      "mode": "safe",
+      "observer": false,
+      "seconds": 23.48,
+      "terminal": [
+        7.31,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "safe-fwext",
+      "failures": [],
+      "mode": "safe-fwext",
+      "observer": false,
+      "seconds": 23.72,
+      "terminal": [
+        7.58,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "safe-fenestra",
+      "failures": [],
+      "mode": "safe-fenestra",
+      "observer": false,
+      "seconds": 23.48,
+      "terminal": [
+        7.33,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "safe-furrykon",
+      "failures": [],
+      "mode": "safe-furrykon",
+      "observer": false,
+      "seconds": 23.5,
+      "terminal": [
+        7.35,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "folders",
+      "failures": [],
+      "mode": "folders",
+      "observer": false,
+      "seconds": 23.57,
+      "terminal": [
+        7.43,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    },
+    {
+      "case": "bad-core",
+      "failures": [],
+      "mode": "bad-core",
+      "observer": false,
+      "seconds": 22.01,
+      "terminal": [
+        6.91,
+        2,
+        1,
+        10,
+        0,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "bad-port",
+      "failures": [],
+      "mode": "bad-port",
+      "observer": false,
+      "seconds": 23.14,
+      "terminal": [
+        7.4,
+        4,
+        4,
+        10,
+        0,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "bad-hello",
+      "failures": [],
+      "mode": "bad-hello",
+      "observer": false,
+      "seconds": 22.37,
+      "terminal": [
+        7.19,
+        4,
+        7,
+        10,
+        34,
+        3,
+        3,
+        0
+      ]
+    },
+    {
+      "case": "bad-poc",
+      "failures": [],
+      "mode": "bad-poc",
+      "observer": false,
+      "seconds": 22.42,
+      "terminal": [
+        7.04,
+        4,
+        7,
+        10,
+        34,
+        3,
+        3,
+        0
+      ]
+    },
+    {
+      "case": "omit-core",
+      "failures": [],
+      "mode": "omit-core",
+      "observer": false,
+      "seconds": 22.0,
+      "terminal": [
+        6.81,
+        2,
+        1,
+        12,
+        0,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "omit-port",
+      "failures": [],
+      "mode": "omit-port",
+      "observer": false,
+      "seconds": 22.49,
+      "terminal": [
+        7.32,
+        4,
+        3,
+        12,
+        0,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "omit-poc",
+      "failures": [],
+      "mode": "omit-poc",
+      "observer": false,
+      "seconds": 22.43,
+      "terminal": [
+        7.26,
+        4,
+        7,
+        12,
+        34,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "case": "no-card",
+      "failures": [],
+      "mode": "no-card",
+      "observer": false,
+      "seconds": 25.09,
+      "terminal": [
+        0.01,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "case": "repeat",
+      "failures": [],
+      "mode": "full",
+      "observer": false,
+      "seconds": 37.44,
+      "terminal": [
+        7.37,
+        4,
+        8,
+        0,
+        42,
+        5,
+        3,
+        3
+      ]
+    }
+  ],
+  "rtos_abort": 0,
+  "rtos_irq": [
+    825062,
+    61899,
+    135719
+  ],
+  "rtos_svc": 143,
+  "schema": "fenestra-z5ii.replay/v1",
+  "scope": "Initial 18-trial run before auxiliary evidence upgrade"
+}

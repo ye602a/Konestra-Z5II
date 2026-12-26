@@ -1,0 +1,325 @@
+[
+  {
+    "case": "full",
+    "failures": [],
+    "mode": "full",
+    "observer": false,
+    "seconds": 907.45,
+    "terminal": [
+      7.36,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "observed",
+    "failures": [],
+    "mode": "full",
+    "observer": true,
+    "seconds": 29.72,
+    "terminal": [
+      7.52,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "stock",
+    "failures": [],
+    "mode": "stock",
+    "observer": true,
+    "seconds": 28.17,
+    "terminal": [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "single",
+    "failures": [],
+    "mode": "full",
+    "observer": false,
+    "seconds": 29.11,
+    "terminal": [
+      6.92,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "safe",
+    "failures": [],
+    "mode": "safe",
+    "observer": false,
+    "seconds": 23.53,
+    "terminal": [
+      7.4,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "safe-fwext",
+    "failures": [],
+    "mode": "safe-fwext",
+    "observer": false,
+    "seconds": 23.51,
+    "terminal": [
+      7.39,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "safe-fenestra",
+    "failures": [],
+    "mode": "safe-fenestra",
+    "observer": false,
+    "seconds": 23.59,
+    "terminal": [
+      7.53,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "safe-furrykon",
+    "failures": [],
+    "mode": "safe-furrykon",
+    "observer": false,
+    "seconds": 23.58,
+    "terminal": [
+      7.49,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "folders",
+    "failures": [],
+    "mode": "folders",
+    "observer": false,
+    "seconds": 23.55,
+    "terminal": [
+      7.41,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  },
+  {
+    "case": "bad-core",
+    "failures": [],
+    "mode": "bad-core",
+    "observer": false,
+    "seconds": 22.47,
+    "terminal": [
+      7.32,
+      2,
+      1,
+      10,
+      0,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "bad-port",
+    "failures": [],
+    "mode": "bad-port",
+    "observer": false,
+    "seconds": 22.46,
+    "terminal": [
+      7.29,
+      4,
+      4,
+      10,
+      0,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "bad-hello",
+    "failures": [],
+    "mode": "bad-hello",
+    "observer": false,
+    "seconds": 22.33,
+    "terminal": [
+      7.21,
+      4,
+      7,
+      10,
+      34,
+      3,
+      3,
+      0
+    ]
+  },
+  {
+    "case": "bad-poc",
+    "failures": [],
+    "mode": "bad-poc",
+    "observer": false,
+    "seconds": 22.36,
+    "terminal": [
+      7.16,
+      4,
+      7,
+      10,
+      34,
+      3,
+      3,
+      0
+    ]
+  },
+  {
+    "case": "omit-core",
+    "failures": [],
+    "mode": "omit-core",
+    "observer": false,
+    "seconds": 22.18,
+    "terminal": [
+      7.01,
+      2,
+      1,
+      12,
+      0,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "omit-port",
+    "failures": [],
+    "mode": "omit-port",
+    "observer": false,
+    "seconds": 22.38,
+    "terminal": [
+      7.28,
+      4,
+      3,
+      12,
+      0,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "omit-hello",
+    "failures": [],
+    "mode": "omit-hello",
+    "observer": false,
+    "seconds": 22.95,
+    "terminal": [
+      7.85,
+      4,
+      7,
+      12,
+      34,
+      2,
+      2,
+      0
+    ]
+  },
+  {
+    "case": "omit-poc",
+    "failures": [],
+    "mode": "omit-poc",
+    "observer": false,
+    "seconds": 22.42,
+    "terminal": [
+      7.24,
+      4,
+      7,
+      12,
+      34,
+      2,
+      1,
+      0
+    ]
+  },
+  {
+    "case": "no-card",
+    "failures": [],
+    "mode": "no-card",
+    "observer": false,
+    "seconds": 25.1,
+    "terminal": [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "case": "repeat",
+    "failures": [],
+    "mode": "full",
+    "observer": false,
+    "seconds": 37.45,
+    "terminal": [
+      7.36,
+      4,
+      8,
+      0,
+      42,
+      5,
+      3,
+      3
+    ]
+  }
+]

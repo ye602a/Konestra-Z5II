@@ -1,0 +1,4987 @@
+{
+  "code": 0,
+  "completed": true,
+  "control": {
+    "abi": 3,
+    "alias_hi": 0,
+    "alias_lo": 1879048192,
+    "drive": 1180189761,
+    "flags": 126,
+    "gate": 34,
+    "progress": 17,
+    "reserve0": 0,
+    "reserve1": 0,
+    "result": 12,
+    "stage": 7,
+    "state": 4
+  },
+  "coverage": {
+    "FENESTRA/BOOT.BIN": [
+      678,
+      678
+    ],
+    "FENESTRA/PORTS/P_D6280B.BIN": [
+      73,
+      73
+    ],
+    "FENESTRA/furrykon_fenestra_poc.wlm": [
+      0,
+      15
+    ]
+  },
+  "cpu": [
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c11ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "00000000401834b8",
+      "SP": "0000000a06e4ed10",
+      "X30": "0000000040d30f24"
+    },
+    {
+      "PC": "0000000040189a94",
+      "SP": "0000000a04c15ed0",
+      "X30": "0000000040189a48"
+    },
+    {
+      "PC": "ffff0000080184cc",
+      "SP": "ffff000008573f20",
+      "X30": "ffff000008006900"
+    }
+  ],
+  "cpu_exceptions": [
+    {
+      "IRQ": 49629
+    },
+    {
+      "IRQ": 8038
+    },
+    {
+      "IRQ": 6865
+    },
+    {
+      "Data Abort": 17470,
+      "IRQ": 5383,
+      "Prefetch Abort": 4800,
+      "SVC": 42317,
+      "Undefined Instruction": 207
+    }
+  ],
+  "data_readback": true,
+  "dma_log_samples": {
+    "17 READ ADMA2": 1,
+    "18 READ ADMA2": 1,
+    "24 WRITE ADMA2": 1,
+    "25 WRITE ADMA2": 1
+  },
+  "drained": true,
+  "events": [
+    [
+      0.01,
+      0,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      6.63,
+      1,
+      1,
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      6.83,
+      4,
+      7,
+      12,
+      34,
+      2,
+      2,
+      0
+    ]
+  ],
+  "file_bytes": {
+    "FENESTRA/BOOT.BIN": 347004,
+    "FENESTRA/PORTS/P_D6280B.BIN": 37016,
+    "FENESTRA/furrykon_fenestra_poc.wlm": 7540
+  },
+  "files": {
+    "FENESTRA/BOOT.BIN": "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e",
+    "FENESTRA/PORTS/P_D6280B.BIN": "b8cd406ede2d6bdaf3d6ba6c6caa7800fa2758910ce66e0a22e885a60620ea85",
+    "FENESTRA/furrykon_fenestra_poc.wlm": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
+  },
+  "firmware": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "first_rtos_fault": [],
+  "flag": null,
+  "gui_shim": false,
+  "hits": {
+    "boot.drive-probe": [
+      0,
+      28,
+      0
+    ],
+    "boot.legacy-call": [
+      1,
+      0,
+      0
+    ],
+    "boot.legacy-callee": [
+      5,
+      0,
+      0
+    ],
+    "camera.card.close": [
+      0,
+      3,
+      0
+    ],
+    "camera.card.directory.close": [
+      0,
+      18,
+      0
+    ],
+    "camera.card.directory.next": [
+      6,
+      0,
+      0
+    ],
+    "camera.card.directory.open": [
+      0,
+      18,
+      0
+    ],
+    "camera.card.open": [
+      0,
+      18,
+      0
+    ],
+    "camera.card.read": [
+      9,
+      0,
+      0
+    ],
+    "camera.card.write": [
+      0,
+      1,
+      0
+    ],
+    "camera.menu.page.get": [
+      648,
+      0,
+      0
+    ],
+    "camera.menu.text.get": [
+      339,
+      0,
+      0
+    ],
+    "camera.ui.bounds.set": [
+      766,
+      0,
+      0
+    ],
+    "card.capacity-probe": [
+      0,
+      4,
+      0
+    ],
+    "card.drive-index": [
+      0,
+      69,
+      0
+    ],
+    "card.drive-status": [
+      0,
+      103,
+      0
+    ],
+    "card.fcb-loop": [
+      0,
+      1,
+      0
+    ],
+    "card.mkdir": [
+      0,
+      3,
+      0
+    ],
+    "font.lock": [
+      2994,
+      0,
+      0
+    ],
+    "font.measure": [
+      0,
+      184,
+      0
+    ],
+    "font.prepare": [
+      0,
+      3,
+      0
+    ],
+    "font.set-layout": [
+      0,
+      1040,
+      0
+    ],
+    "font.unlock": [
+      2993,
+      0,
+      0
+    ],
+    "gui.child-slot": [
+      640,
+      0,
+      0
+    ],
+    "gui.compositor-context": [
+      37,
+      0,
+      0
+    ],
+    "gui.compositor-submit": [
+      37,
+      0,
+      0
+    ],
+    "gui.current-page": [
+      1186,
+      0,
+      0
+    ],
+    "gui.find-child": [
+      206,
+      0,
+      0
+    ],
+    "gui.find-control": [
+      2777,
+      0,
+      0
+    ],
+    "gui.find-row": [
+      2777,
+      0,
+      0
+    ],
+    "gui.lock": [
+      0,
+      0,
+      22631
+    ],
+    "gui.mark-dirty": [
+      872,
+      0,
+      0
+    ],
+    "gui.pool-allocate": [
+      2683,
+      0,
+      0
+    ],
+    "gui.row-child": [
+      967,
+      0,
+      0
+    ],
+    "gui.row-draw": [
+      119,
+      0,
+      0
+    ],
+    "gui.row-init": [
+      319,
+      0,
+      0
+    ],
+    "gui.row-slot": [
+      2083,
+      0,
+      0
+    ],
+    "gui.stack-top": [
+      1186,
+      0,
+      0
+    ],
+    "gui.unlock": [
+      0,
+      0,
+      23009
+    ],
+    "ipu.dma_boot": [
+      10,
+      0,
+      0
+    ],
+    "ipu.service": [
+      0,
+      0,
+      1
+    ],
+    "loader.system-dispatch": [
+      0,
+      0,
+      39
+    ],
+    "menu.apply": [
+      3,
+      0,
+      0
+    ],
+    "menu.icon-bind": [
+      1,
+      0,
+      0
+    ],
+    "menu.icon-get": [
+      376,
+      0,
+      0
+    ],
+    "menu.locale-get": [
+      59,
+      0,
+      0
+    ],
+    "menu.locale-set": [
+      1,
+      0,
+      0
+    ],
+    "menu.navigate": [
+      20,
+      0,
+      0
+    ],
+    "menu.resolve-locale": [
+      339,
+      0,
+      0
+    ],
+    "pool.create": [
+      19,
+      0,
+      0
+    ],
+    "rtos.context.is-irq": [
+      516932,
+      0,
+      0
+    ],
+    "rtos.event.clear-keep": [
+      0,
+      0,
+      33281
+    ],
+    "rtos.event.clear-keep-irq": [
+      2724,
+      0,
+      0
+    ],
+    "rtos.event.create": [
+      513,
+      0,
+      0
+    ],
+    "rtos.event.set": [
+      0,
+      16178,
+      0
+    ],
+    "rtos.event.set-irq": [
+      31317,
+      0,
+      0
+    ],
+    "rtos.event.wait": [
+      33999,
+      0,
+      0
+    ],
+    "rtos.irq.disable": [
+      0,
+      0,
+      27
+    ],
+    "rtos.irq.enable": [
+      16,
+      0,
+      207
+    ],
+    "rtos.irq.limit": [
+      1,
+      0,
+      0
+    ],
+    "rtos.irq.priority-levels": [
+      2,
+      0,
+      0
+    ],
+    "rtos.irq.register": [
+      5,
+      0,
+      0
+    ],
+    "rtos.irq.register-affinity": [
+      0,
+      0,
+      204
+    ],
+    "rtos.memory.allocate": [
+      0,
+      9676,
+      280
+    ],
+    "rtos.memory.release": [
+      0,
+      7692,
+      0
+    ],
+    "rtos.mmu.context.attributes": [
+      5,
+      0,
+      0
+    ],
+    "rtos.mmu.context.map": [
+      44,
+      0,
+      303
+    ],
+    "rtos.mmu.context.protect": [
+      11,
+      0,
+      0
+    ],
+    "rtos.mmu.context.translate": [
+      3050,
+      0,
+      0
+    ],
+    "rtos.mmu.context.unmap": [
+      13,
+      0,
+      0
+    ],
+    "rtos.mmu.context.walk": [
+      3451,
+      0,
+      0
+    ],
+    "rtos.mmu.invalidate": [
+      3,
+      0,
+      0
+    ],
+    "rtos.mmu.invalidate-all": [
+      5,
+      0,
+      0
+    ],
+    "rtos.mmu.map": [
+      3,
+      0,
+      0
+    ],
+    "rtos.mmu.mapped": [
+      1,
+      0,
+      13
+    ],
+    "rtos.mmu.protect": [
+      7,
+      0,
+      0
+    ],
+    "rtos.mutex.create": [
+      715,
+      0,
+      0
+    ],
+    "rtos.mutex.lock": [
+      0,
+      0,
+      105077
+    ],
+    "rtos.mutex.lock-timeout": [
+      0,
+      0,
+      17193
+    ],
+    "rtos.mutex.unlock": [
+      0,
+      0,
+      122265
+    ],
+    "rtos.semaphore.create": [
+      208,
+      0,
+      0
+    ],
+    "rtos.semaphore.signal": [
+      0,
+      0,
+      611
+    ],
+    "rtos.semaphore.wait": [
+      0,
+      0,
+      558
+    ],
+    "rtos.semaphore.wait-timeout": [
+      24,
+      0,
+      0
+    ],
+    "rtos.spinlock.init": [
+      14,
+      0,
+      387
+    ],
+    "rtos.spinlock.unlock": [
+      54154,
+      0,
+      0
+    ],
+    "rtos.task.create": [
+      309,
+      0,
+      0
+    ],
+    "rtos.task.delay": [
+      0,
+      0,
+      3204
+    ],
+    "rtos.task.resume": [
+      301,
+      0,
+      0
+    ],
+    "sensor.latch": [
+      1,
+      0,
+      1
+    ],
+    "task.wrapper-create": [
+      205,
+      0,
+      103
+    ],
+    "task.wrapper-start": [
+      290,
+      10,
+      0
+    ],
+    "ui.condition-dispatch": [
+      20,
+      0,
+      0
+    ],
+    "ui.condition-window": [
+      20,
+      0,
+      0
+    ],
+    "ui.event-group": [
+      0,
+      2074,
+      4
+    ],
+    "ui.event-index": [
+      20,
+      0,
+      0
+    ],
+    "ui.event-set": [
+      0,
+      456,
+      6
+    ],
+    "ui.event-set-native": [
+      0,
+      119,
+      47377
+    ],
+    "ui.event-wait": [
+      2190,
+      0,
+      0
+    ],
+    "ui.poll": [
+      280,
+      0,
+      0
+    ],
+    "ui.wait": [
+      280,
+      0,
+      0
+    ]
+  },
+  "inputs": {
+    "li": "59be11e23d53025c3fb1e5c6471b09911894effa061313aaa06627ed89f350ae",
+    "loader": "13e95e6123337e8041ac5c2ac39bc2b3c8bbf25a15084793bd4eadcf1befe821",
+    "poc": "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
+  },
+  "li_units": 13369,
+  "linux_banner": true,
+  "linux_handoff": true,
+  "manifest": "6fb652301d73592bd8f96ea06cdb7b44cc32c23cc654411b15c26e340872182b",
+  "menu": [
+    {
+      "app": "0xa028342c8",
+      "at": 26.52505,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1075099,
+        "height": 960,
+        "lit": 1085106,
+        "rgb": "8ffe62c7ad200becd25b26aae354db554780a1c9f7a63c8e0640d667cf874bc3",
+        "rows": 0,
+        "seq": 14,
+        "sha256": "4afc3c14241a59e50b0e580b8479d704e5583c7265953716a15ad828b0a3fef0",
+        "ticks": 301,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "",
+      "kind": 5,
+      "name": "preview",
+      "png": "00_preview.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": null,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": null,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 37.81622,
+      "content": "0xa0338cf18",
+      "count": 43,
+      "depth": 2,
+      "descriptor": "0xa028d0780",
+      "first": 2,
+      "frame": {
+        "end": 311,
+        "gray": 11914,
+        "height": 960,
+        "lit": 593127,
+        "rgb": "16749df6447c83977636a3ecf9ad8160f678668283abaa2a2bc3c9d3198382a9",
+        "rows": 75,
+        "seq": 16,
+        "sha256": "bba323b5eb33b8c6c6316ada6e2a3205b5f2d2adaa34179d82cae5e9d0cf744a",
+        "ticks": 473,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 26,
+      "key": "menu",
+      "kind": 2,
+      "name": "photo",
+      "png": "01_photo.png",
+      "pointer": "0xa028fa980",
+      "pools": [
+        103,
+        55
+      ],
+      "pressed": 28.03153,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 28.15887,
+      "root": "0xa1710d7e0",
+      "rows": [
+        11255,
+        11283,
+        11112,
+        10315,
+        10343,
+        11429,
+        11195,
+        11254,
+        11395,
+        10346,
+        11377,
+        10355,
+        10456,
+        10359,
+        10644
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 39.05787,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 13294,
+        "height": 960,
+        "lit": 591520,
+        "rgb": "819c974e54dc5d040d3238d58f2161351a771e8d5af80ca80fe0e0b4d0a9ef68",
+        "rows": 0,
+        "seq": 18,
+        "sha256": "722e12a78e916bde2c07a599a1369eaa5f0a04bba0e01c4e1aa5d74364db037b",
+        "ticks": 493,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "left",
+      "kind": 2,
+      "name": "tabs",
+      "png": "02_tabs.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        103,
+        55
+      ],
+      "pressed": 37.8222,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 37.94975,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 40.29752,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 13166,
+        "height": 960,
+        "lit": 591689,
+        "rgb": "cca40fc41de7b6495aac7b873f2a5f6e9a633fd423d3933fa286cbce96579b92",
+        "rows": 0,
+        "seq": 20,
+        "sha256": "9e5fef2e3227dfef5addedebe9174e6703eab271145142889de9125a2b7b6eac",
+        "ticks": 514,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "name": "tab_1",
+      "png": "03_tab_1.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        99,
+        53
+      ],
+      "pressed": 39.06364,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 39.19051,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 41.53042,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 11785,
+        "height": 960,
+        "lit": 596837,
+        "rgb": "6fb524a16f7c6177df855d96fef8f100601309d67e36aa5c678fff6aa1a48aa5",
+        "rows": 0,
+        "seq": 22,
+        "sha256": "ecd2e0a7da635279d12072d212d717eb02c43223b99effa58062acbd2537dc1f",
+        "ticks": 535,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "name": "tab_2",
+      "png": "04_tab_2.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        24,
+        16
+      ],
+      "pressed": 40.30331,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 40.43054,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 2,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 42.75857,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 73960,
+        "height": 960,
+        "lit": 596659,
+        "rgb": "66500a3ba54eb7a8eee8e2722b6c88fa22648691f7d82f979820e5b935c16a17",
+        "rows": 0,
+        "seq": 24,
+        "sha256": "bf231165acb23a214a8b5276e94dedc599e0898f785a93150cc91d36f7e1ec42",
+        "ticks": 556,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "name": "tab_3",
+      "png": "05_tab_3.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        32,
+        20
+      ],
+      "pressed": 41.53577,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 41.66416,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 3,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 43.98381,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 12217,
+        "height": 960,
+        "lit": 592758,
+        "rgb": "152bc8d4679aff09b8ea01e58fc91ff884f36ddaad1d25fa2f2d59975c56fa9b",
+        "rows": 0,
+        "seq": 26,
+        "sha256": "9b9305aa1123b5da057dc2d091c6984f040123d0fa3f4845d1ba051942d5d85b",
+        "ticks": 576,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "down",
+      "kind": 2,
+      "name": "tab_4",
+      "png": "06_tab_4.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        109,
+        58
+      ],
+      "pressed": 42.76437,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 42.89093,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 45.36031,
+      "content": "0xa0338cf18",
+      "count": 40,
+      "depth": 2,
+      "descriptor": "0xa028cdbc0",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 11245,
+        "height": 960,
+        "lit": 593554,
+        "rgb": "de9523090702f01e0a5e9c9c62c2a6cf2f82fb9e320a370a31c11cf322a1fd37",
+        "rows": 75,
+        "seq": 28,
+        "sha256": "a24af1028c41920e8f049c71db1db9a715eff0b5cc3e29a9e01d9e76d9722646",
+        "ticks": 596,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "right",
+      "kind": 2,
+      "name": "setup",
+      "png": "07_setup.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        109,
+        58
+      ],
+      "pressed": 43.98931,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 44.12392,
+      "root": "0xa1710d7e0",
+      "rows": [
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833,
+        14432
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 46.80317,
+      "content": "0xa0338cf18",
+      "count": 40,
+      "depth": 2,
+      "descriptor": "0xa028cdbc0",
+      "first": 0,
+      "frame": {
+        "end": 388,
+        "gray": 11301,
+        "height": 960,
+        "lit": 593628,
+        "rgb": "ffe74d2d7ec9d58d2902745a34e6b07c6086ac59bce2551164a1536926e9242b",
+        "rows": 74,
+        "seq": 30,
+        "sha256": "d73d3c5ac053f5ca1aadbe11eef29ad7aae51e2ff8ad115b6d115e8818daa1ac",
+        "ticks": 619,
+        "top": 315,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "down",
+      "kind": 2,
+      "name": "setup_next",
+      "png": "08_setup_next.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        109,
+        58
+      ],
+      "pressed": 45.36638,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 45.49354,
+      "root": "0xa1710d7e0",
+      "rows": [
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833,
+        14432
+      ],
+      "scroll": 0,
+      "selected": 1,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 48.23458,
+      "content": "0xa0338cf18",
+      "count": 40,
+      "depth": 2,
+      "descriptor": "0xa028cdbc0",
+      "first": 0,
+      "frame": {
+        "end": 311,
+        "gray": 11245,
+        "height": 960,
+        "lit": 593554,
+        "rgb": "de9523090702f01e0a5e9c9c62c2a6cf2f82fb9e320a370a31c11cf322a1fd37",
+        "rows": 75,
+        "seq": 32,
+        "sha256": "a24af1028c41920e8f049c71db1db9a715eff0b5cc3e29a9e01d9e76d9722646",
+        "ticks": 642,
+        "top": 237,
+        "width": 1280
+      },
+      "id": 663,
+      "key": "up",
+      "kind": 2,
+      "name": "setup_first",
+      "png": "09_setup_first.png",
+      "pointer": "0xa02909860",
+      "pools": [
+        109,
+        58
+      ],
+      "pressed": 46.80866,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 46.93541,
+      "root": "0xa1710d7e0",
+      "rows": [
+        14140,
+        14771,
+        14781,
+        14171,
+        14160,
+        14147,
+        14148,
+        14822,
+        14361,
+        14365,
+        14442,
+        14370,
+        14355,
+        14833,
+        14432
+      ],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028496e0",
+      "at": 49.49814,
+      "content": "0x0",
+      "count": 7,
+      "depth": 1,
+      "descriptor": "0xa028ba2f0",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 12217,
+        "height": 960,
+        "lit": 592758,
+        "rgb": "152bc8d4679aff09b8ea01e58fc91ff884f36ddaad1d25fa2f2d59975c56fa9b",
+        "rows": 0,
+        "seq": 34,
+        "sha256": "9b9305aa1123b5da057dc2d091c6984f040123d0fa3f4845d1ba051942d5d85b",
+        "ticks": 662,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1,
+      "key": "menu",
+      "kind": 2,
+      "name": "wrench",
+      "png": "10_wrench.png",
+      "pointer": "0xa028fa020",
+      "pools": [
+        109,
+        58
+      ],
+      "pressed": 48.24022,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 48.36693,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 4,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    },
+    {
+      "app": "0xa028342c8",
+      "at": 52.29544,
+      "content": "0x0",
+      "count": 0,
+      "depth": 1,
+      "descriptor": "0xa028b3ae8",
+      "first": 0,
+      "frame": {
+        "end": 0,
+        "gray": 1075099,
+        "height": 960,
+        "lit": 1085106,
+        "rgb": "8ffe62c7ad200becd25b26aae354db554780a1c9f7a63c8e0640d667cf874bc3",
+        "rows": 0,
+        "seq": 38,
+        "sha256": "4afc3c14241a59e50b0e580b8479d704e5583c7265953716a15ad828b0a3fef0",
+        "ticks": 697,
+        "top": 960,
+        "width": 1280
+      },
+      "id": 1590,
+      "key": "menu",
+      "kind": 5,
+      "name": "exit",
+      "png": "11_exit.png",
+      "pointer": "0xa0291f400",
+      "pools": [
+        833,
+        1
+      ],
+      "pressed": 49.50456,
+      "ready": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "released": 49.63166,
+      "root": "0xa1710d7e0",
+      "rows": [],
+      "scroll": 0,
+      "selected": 0,
+      "stride": 8,
+      "ui": {
+        "actions": 0,
+        "arena_bytes": 0,
+        "back": 0,
+        "close": 0,
+        "consumed": 0,
+        "control": 0,
+        "counter": 0,
+        "delivered": 0,
+        "event": 0,
+        "hello_enter": 0,
+        "hello_open": 0,
+        "labels": 0,
+        "languages": 0,
+        "last_page": 0,
+        "last_route": 0,
+        "last_seq": 0,
+        "magic": 894781766,
+        "main_open": 0,
+        "module_stage": 0,
+        "paint_error": 0,
+        "publication": 0,
+        "queued": 0,
+        "reason": 0,
+        "rejected": 0,
+        "repaint": 0,
+        "revision": 0,
+        "serial": 0,
+        "setup_enter": 0,
+        "stage_offset": 14320,
+        "stock": 0,
+        "task_error": 0,
+        "version": 1
+      }
+    }
+  ],
+  "mode": "omit-hello",
+  "monitor_errors": [],
+  "native": {
+    "clocked": [
+      [
+        20.0392,
+        123,
+        20031878107
+      ],
+      [
+        28.03869,
+        174,
+        27814743335
+      ],
+      [
+        28.16534,
+        177,
+        27941402847
+      ],
+      [
+        37.82939,
+        269,
+        35433093662
+      ],
+      [
+        37.9676,
+        271,
+        35571306215
+      ],
+      [
+        39.07032,
+        280,
+        36468304639
+      ],
+      [
+        39.20252,
+        282,
+        36600500098
+      ],
+      [
+        40.31028,
+        294,
+        37509780679
+      ],
+      [
+        40.44336,
+        296,
+        37642880443
+      ],
+      [
+        41.54389,
+        308,
+        38545382643
+      ],
+      [
+        41.67213,
+        311,
+        38673623517
+      ],
+      [
+        42.77075,
+        323,
+        39570016446
+      ],
+      [
+        42.89877,
+        325,
+        39698032671
+      ],
+      [
+        44.00359,
+        337,
+        40602437247
+      ],
+      [
+        44.14775,
+        339,
+        40746602776
+      ],
+      [
+        45.37319,
+        349,
+        41644081031
+      ],
+      [
+        45.60172,
+        350,
+        41872585115
+      ],
+      [
+        46.81524,
+        365,
+        42776411331
+      ],
+      [
+        47.04228,
+        367,
+        43003449543
+      ],
+      [
+        48.24669,
+        381,
+        43899911714
+      ],
+      [
+        48.37481,
+        383,
+        44028011669
+      ],
+      [
+        49.51122,
+        394,
+        44935741263
+      ],
+      [
+        49.63822,
+        398,
+        45062762861
+      ]
+    ],
+    "extra": 0,
+    "hold_ms": 120,
+    "keys": [
+      [
+        20.02441,
+        ""
+      ],
+      [
+        28.03218,
+        "menu"
+      ],
+      [
+        28.15952,
+        ""
+      ],
+      [
+        37.82283,
+        "left"
+      ],
+      [
+        37.95468,
+        ""
+      ],
+      [
+        39.06428,
+        "down"
+      ],
+      [
+        39.194,
+        ""
+      ],
+      [
+        40.30399,
+        "down"
+      ],
+      [
+        40.43451,
+        ""
+      ],
+      [
+        41.53637,
+        "down"
+      ],
+      [
+        41.66538,
+        ""
+      ],
+      [
+        42.76499,
+        "down"
+      ],
+      [
+        42.8916,
+        ""
+      ],
+      [
+        43.98993,
+        "right"
+      ],
+      [
+        44.12551,
+        ""
+      ],
+      [
+        45.36712,
+        "down"
+      ],
+      [
+        45.51029,
+        ""
+      ],
+      [
+        46.80929,
+        "up"
+      ],
+      [
+        46.94838,
+        ""
+      ],
+      [
+        48.24083,
+        "menu"
+      ],
+      [
+        48.36754,
+        ""
+      ],
+      [
+        49.50515,
+        "menu"
+      ],
+      [
+        49.63231,
+        ""
+      ]
+    ],
+    "lut_ignored": true,
+    "nv12": true,
+    "peer": [
+      [
+        20.02438,
+        122,
+        0,
+        256,
+        1
+      ],
+      [
+        28.03216,
+        173,
+        0,
+        256,
+        1
+      ],
+      [
+        28.1595,
+        176,
+        0,
+        256,
+        1
+      ],
+      [
+        37.8228,
+        268,
+        0,
+        256,
+        1
+      ],
+      [
+        37.95464,
+        270,
+        0,
+        256,
+        1
+      ],
+      [
+        39.06426,
+        279,
+        0,
+        256,
+        1
+      ],
+      [
+        39.19396,
+        281,
+        0,
+        256,
+        1
+      ],
+      [
+        40.30396,
+        293,
+        0,
+        256,
+        1
+      ],
+      [
+        40.43447,
+        295,
+        0,
+        256,
+        1
+      ],
+      [
+        41.53635,
+        307,
+        0,
+        256,
+        1
+      ],
+      [
+        41.66536,
+        310,
+        0,
+        256,
+        1
+      ],
+      [
+        42.76497,
+        322,
+        0,
+        256,
+        1
+      ],
+      [
+        42.89157,
+        324,
+        0,
+        256,
+        1
+      ],
+      [
+        43.98991,
+        336,
+        0,
+        256,
+        1
+      ],
+      [
+        44.12548,
+        338,
+        0,
+        256,
+        1
+      ],
+      [
+        45.3671,
+        348,
+        0,
+        256,
+        1
+      ],
+      [
+        45.51023,
+        349,
+        0,
+        256,
+        1
+      ],
+      [
+        46.80924,
+        364,
+        0,
+        256,
+        1
+      ],
+      [
+        46.94833,
+        365,
+        1,
+        0,
+        1
+      ],
+      [
+        48.2408,
+        380,
+        0,
+        256,
+        1
+      ],
+      [
+        48.36751,
+        382,
+        0,
+        256,
+        1
+      ],
+      [
+        49.50513,
+        393,
+        0,
+        256,
+        1
+      ],
+      [
+        49.63228,
+        397,
+        0,
+        256,
+        1
+      ]
+    ],
+    "ready_masks": [],
+    "retries": [],
+    "rotation": [
+      [
+        960,
+        1280,
+        1280,
+        960,
+        2048,
+        -2048,
+        2619392
+      ],
+      [
+        960,
+        1280,
+        1280,
+        960,
+        2048,
+        -2048,
+        2619392
+      ]
+    ],
+    "scanout": "06314bdb551567641aa0cedec8ca578b8165cbf91783c3d5c24a969c818c5344",
+    "schema": "fenestra-z5ii.native-menu/v1",
+    "sensor": {
+      "helper": "2877dee4f8065b4dfe61b0cfcabb049b73fe7ecde7e5020ea638c52ef9b475d1",
+      "props": "80fd7f6b3a8a1471968c1c5a807d23a61dc67db727af196004593a7a09b61417",
+      "raw": "19afb25cd1bb8883515638c84f97fa70dc5447943f101e60a9335bc2a7f97720"
+    },
+    "serial_counts": {
+      "->1/1/128": 1,
+      "->1/1/28": 1,
+      "->1/2/5": 1,
+      "->1/3/1": 1,
+      "->10/2/8": 366,
+      "->13/2/16": 2,
+      "->2/1/124": 1,
+      "->2/2/124": 23,
+      "->4/1/112": 1,
+      "->9/1/16": 1,
+      "->9/1/8": 2,
+      "<-1/1/28": 1,
+      "<-1/2/5": 1,
+      "<-1/3/8": 2,
+      "<-10/2/151": 381,
+      "<-13/2/16": 2,
+      "<-17/2/8": 1,
+      "<-2/2/124": 4,
+      "<-2/2/8": 4,
+      "<-4/2/8": 1,
+      "<-7/2/10": 1,
+      "<-9/1/240": 2
+    },
+    "stopped_at": "",
+    "temperature": [
+      [
+        3,
+        72,
+        400,
+        1
+      ],
+      [
+        3,
+        72,
+        400,
+        2
+      ],
+      [
+        3,
+        72,
+        400,
+        3
+      ],
+      [
+        3,
+        72,
+        400,
+        4
+      ],
+      [
+        3,
+        72,
+        400,
+        5
+      ],
+      [
+        3,
+        72,
+        400,
+        6
+      ],
+      [
+        3,
+        72,
+        400,
+        7
+      ],
+      [
+        3,
+        72,
+        400,
+        8
+      ]
+    ],
+    "trace": [
+      [
+        2.20154,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        2.20155,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        3.34129,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        3.3413,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        4.36266,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        4.36268,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        5.37407,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        5.37421,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        5.66569,
+        0,
+        "40d6a06c",
+        "40d59908",
+        84017409,
+        0,
+        0
+      ],
+      [
+        7.01838,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        7.01839,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        7.98187,
+        0,
+        "40c9049c",
+        "40c8f4a4",
+        17,
+        400,
+        1068
+      ],
+      [
+        7.98228,
+        0,
+        "40d61b94",
+        "40d61b94",
+        0,
+        0,
+        0
+      ],
+      [
+        8.14893,
+        0,
+        "4038e544",
+        "4040f320",
+        0,
+        1048578,
+        0
+      ],
+      [
+        8.22185,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        8.22186,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        9.91701,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        9.91702,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        12.64051,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        12.64053,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        16.4242,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        16.42422,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        19.96751,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        19.96753,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        20.04222,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        20.35081,
+        0,
+        "40412f80",
+        "40412f80",
+        0,
+        0,
+        0
+      ],
+      [
+        23.09115,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        23.09116,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        26.3319,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        26.33191,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        28.0388,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        67,
+        1,
+        6
+      ],
+      [
+        28.08062,
+        0,
+        "40412f80",
+        "40412f80",
+        0,
+        0,
+        0
+      ],
+      [
+        28.08094,
+        0,
+        "404ae49c",
+        "404ae49c",
+        0,
+        0,
+        0
+      ],
+      [
+        28.08121,
+        0,
+        "40432b8c",
+        "40432b8c",
+        1,
+        0,
+        0
+      ],
+      [
+        28.16559,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        28.78792,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        28.78793,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        30.65224,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        30.65225,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        32.9406,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        32.94061,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        34.84379,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        34.84381,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        35.79108,
+        0,
+        "4038e544",
+        "40417480",
+        1,
+        131072,
+        0
+      ],
+      [
+        37.48866,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        37.48867,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        37.82953,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        35,
+        1,
+        6
+      ],
+      [
+        37.83135,
+        0,
+        "40513560",
+        "40513560",
+        3,
+        0,
+        0
+      ],
+      [
+        37.83249,
+        0,
+        "4051412c",
+        "40513ff8",
+        26,
+        689,
+        0
+      ],
+      [
+        37.83417,
+        0,
+        "403b7fa8",
+        "403b9eb8",
+        2,
+        1,
+        0
+      ],
+      [
+        37.96789,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        38.46253,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        0
+      ],
+      [
+        39.07043,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        37,
+        1,
+        6
+      ],
+      [
+        39.07106,
+        0,
+        "40513560",
+        "40513560",
+        5,
+        0,
+        0
+      ],
+      [
+        39.07114,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        688,
+        0
+      ],
+      [
+        39.20351,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        39.4985,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        1
+      ],
+      [
+        39.87441,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        39.87443,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        40.3105,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        37,
+        1,
+        6
+      ],
+      [
+        40.31102,
+        0,
+        "40513560",
+        "40513560",
+        5,
+        0,
+        0
+      ],
+      [
+        40.31109,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        688,
+        1
+      ],
+      [
+        40.44347,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        40.63876,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        2
+      ],
+      [
+        41.54402,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        37,
+        1,
+        6
+      ],
+      [
+        41.54445,
+        0,
+        "40513560",
+        "40513560",
+        5,
+        0,
+        0
+      ],
+      [
+        41.54469,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        688,
+        2
+      ],
+      [
+        41.67224,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        41.86816,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        3
+      ],
+      [
+        41.99585,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        41.99586,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        42.77085,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        37,
+        1,
+        6
+      ],
+      [
+        42.77145,
+        0,
+        "40513560",
+        "40513560",
+        5,
+        0,
+        0
+      ],
+      [
+        42.77152,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        688,
+        3
+      ],
+      [
+        42.89891,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        43.20085,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        4
+      ],
+      [
+        43.86427,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        43.86428,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        44.00385,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        34,
+        1,
+        6
+      ],
+      [
+        44.00479,
+        0,
+        "40513560",
+        "40513560",
+        2,
+        0,
+        0
+      ],
+      [
+        44.00488,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        690,
+        4
+      ],
+      [
+        44.00516,
+        0,
+        "403b7fa8",
+        "403b9eb8",
+        2,
+        663,
+        0
+      ],
+      [
+        44.14795,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        44.54951,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        677,
+        0
+      ],
+      [
+        45.37334,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        37,
+        1,
+        6
+      ],
+      [
+        45.37398,
+        0,
+        "40513560",
+        "40513560",
+        5,
+        0,
+        0
+      ],
+      [
+        45.37406,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        688,
+        0
+      ],
+      [
+        45.60185,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        45.62145,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        677,
+        1
+      ],
+      [
+        46.20093,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        46.20094,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        46.81535,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        36,
+        1,
+        6
+      ],
+      [
+        46.8158,
+        0,
+        "40513560",
+        "40513560",
+        4,
+        0,
+        0
+      ],
+      [
+        46.81586,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        687,
+        1
+      ],
+      [
+        47.04491,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        47.08589,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        677,
+        0
+      ],
+      [
+        47.08606,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        677,
+        0
+      ],
+      [
+        48.24691,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        67,
+        1,
+        6
+      ],
+      [
+        48.24736,
+        0,
+        "40513560",
+        "40513560",
+        29,
+        0,
+        0
+      ],
+      [
+        48.24743,
+        0,
+        "4051412c",
+        "40513ff8",
+        663,
+        682,
+        0
+      ],
+      [
+        48.24752,
+        0,
+        "403b7fa8",
+        "403b9eb8",
+        2,
+        1,
+        0
+      ],
+      [
+        48.36983,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        48.36984,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        48.37495,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        48.75854,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        677,
+        4
+      ],
+      [
+        49.51134,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        67,
+        1,
+        6
+      ],
+      [
+        49.51218,
+        0,
+        "40513560",
+        "40513560",
+        29,
+        0,
+        0
+      ],
+      [
+        49.51226,
+        0,
+        "4051412c",
+        "40513ff8",
+        1,
+        682,
+        4
+      ],
+      [
+        49.51905,
+        0,
+        "4038e544",
+        "40514368",
+        2,
+        65536,
+        0
+      ],
+      [
+        49.63835,
+        0,
+        "40ff69c8",
+        "40c9451c",
+        0,
+        0,
+        6
+      ],
+      [
+        49.88007,
+        0,
+        "4038e544",
+        "4040f2e8",
+        0,
+        1048577,
+        0
+      ],
+      [
+        51.10732,
+        1,
+        "40c9088c",
+        "40c90880",
+        0,
+        400,
+        72
+      ],
+      [
+        51.10733,
+        1,
+        "40c90958",
+        "40c90880",
+        0,
+        400,
+        72
+      ]
+    ],
+    "vr_unchanged": true
+  },
+  "observations": [
+    [
+      1.239,
+      "2",
+      "40d63c94",
+      "40d63e14",
+      "0",
+      "1",
+      "0",
+      "0"
+    ],
+    [
+      1.239,
+      "2",
+      "401fd000",
+      "40d63e14",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    [
+      1.264,
+      "2",
+      "40d63c94",
+      "40d63e70",
+      "2",
+      "0",
+      "0",
+      "0"
+    ],
+    [
+      1.264,
+      "2",
+      "401fd000",
+      "40d63e70",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    [
+      1.436,
+      "2",
+      "40d63c94",
+      "40d63e70",
+      "4",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      1.436,
+      "2",
+      "401fd000",
+      "40d63e70",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      1.487,
+      "2",
+      "40d63c94",
+      "40d63e14",
+      "1",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      1.487,
+      "2",
+      "401fd000",
+      "40d63e14",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      1.561,
+      "2",
+      "40d63c94",
+      "40d63e70",
+      "6",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      1.561,
+      "2",
+      "401fd000",
+      "40d63e70",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      1.665,
+      "0",
+      "40c9ded4",
+      "40c9ded4",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.634,
+      "2",
+      "40d63c94",
+      "40d63f98",
+      "17",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.634,
+      "2",
+      "401fd000",
+      "40d63f98",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.647,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "3",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "5",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "22",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "7",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "45",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.648,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.662,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.684,
+      "0",
+      "403e6fcc",
+      "403972a8",
+      "0",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.684,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "2",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403972a8",
+      "0",
+      "3",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "4",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403972a8",
+      "0",
+      "5",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "6",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "8",
+      "1",
+      "0"
+    ],
+    [
+      2.687,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "16",
+      "1",
+      "0"
+    ],
+    [
+      2.688,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "32",
+      "1",
+      "0"
+    ],
+    [
+      2.688,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "64",
+      "1",
+      "0"
+    ],
+    [
+      2.689,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "128",
+      "1",
+      "0"
+    ],
+    [
+      2.695,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "1",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.696,
+      "0",
+      "403e68ac",
+      "4058dee8",
+      "2",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.707,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "70",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.707,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.708,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "1",
+      "2",
+      "1",
+      "0"
+    ],
+    [
+      2.709,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "1",
+      "3",
+      "1",
+      "0"
+    ],
+    [
+      2.71,
+      "0",
+      "403e68ac",
+      "4058e054",
+      "2",
+      "2",
+      "1",
+      "0"
+    ],
+    [
+      2.711,
+      "0",
+      "403e68ac",
+      "405123d4",
+      "2",
+      "3",
+      "1",
+      "0"
+    ],
+    [
+      2.712,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "1",
+      "4",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "0",
+      "403e68ac",
+      "405123d4",
+      "2",
+      "4",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "0",
+      "403e68ac",
+      "405123d4",
+      "2",
+      "5",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "0",
+      "403e68ac",
+      "405123d4",
+      "2",
+      "6",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "1",
+      "5",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "18",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.713,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.869,
+      "0",
+      "403e6fcc",
+      "403972a8",
+      "0",
+      "256",
+      "1",
+      "0"
+    ],
+    [
+      2.873,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "70",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.873,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.946,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "2",
+      "6",
+      "1",
+      "0"
+    ],
+    [
+      2.946,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "19",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      2.946,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.947,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "20",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      2.947,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.66,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "2",
+      "1",
+      "0"
+    ],
+    [
+      5.666,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "75",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      5.666,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.666,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "77",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      5.666,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.668,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "3",
+      "1",
+      "0"
+    ],
+    [
+      5.668,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "76",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.668,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.675,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "21",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.675,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.691,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "72",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      5.691,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.691,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "79",
+      "1",
+      "1",
+      "0"
+    ],
+    [
+      5.691,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.699,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "73",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.699,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.702,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "74",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.702,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.702,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "80",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.702,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.703,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "33",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.703,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.703,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "33",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.703,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.704,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "4",
+      "1",
+      "0"
+    ],
+    [
+      5.706,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "60",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.706,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.707,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "62",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.707,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ],
+    [
+      5.732,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "5",
+      "1",
+      "0"
+    ],
+    [
+      5.74,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "6",
+      "1",
+      "0"
+    ],
+    [
+      6.003,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "8",
+      "1",
+      "0"
+    ],
+    [
+      6.415,
+      "1",
+      "408d1468",
+      "408cd760",
+      "1",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.42,
+      "1",
+      "408d1468",
+      "408c02f0",
+      "2",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.427,
+      "1",
+      "408d1468",
+      "408cc04c",
+      "4",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.467,
+      "1",
+      "408d1468",
+      "408cc04c",
+      "8",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.489,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "71",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.489,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.493,
+      "1",
+      "408d1468",
+      "408c0a94",
+      "16",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.524,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "25",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.524,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.534,
+      "1",
+      "408d1468",
+      "408cc04c",
+      "32",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.709,
+      "1",
+      "408d1468",
+      "408cc04c",
+      "64",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.776,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "27",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.776,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      6.996,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "16",
+      "1",
+      "1"
+    ],
+    [
+      7.317,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "51",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.317,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.341,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "35",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.341,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.394,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "50",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.394,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.395,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "54",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.395,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.395,
+      "2",
+      "40d63c94",
+      "40d63c88",
+      "78",
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      7.395,
+      "2",
+      "401fd000",
+      "40d63c88",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.397,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "57",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.397,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      7.672,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "32",
+      "1",
+      "1"
+    ],
+    [
+      8.145,
+      "0",
+      "403e6fcc",
+      "403976b8",
+      "0",
+      "512",
+      "1",
+      "1"
+    ],
+    [
+      8.146,
+      "2",
+      "40d63c94",
+      "40c00ba0",
+      "71",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      8.146,
+      "2",
+      "401fd000",
+      "40c00ba0",
+      "0",
+      "0",
+      "1",
+      "1"
+    ],
+    [
+      8.149,
+      "0",
+      "4038e544",
+      "4040f320",
+      "1048578",
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      8.212,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "3",
+      "8",
+      "1",
+      "1"
+    ],
+    [
+      10.167,
+      "0",
+      "403e68ac",
+      "40420370",
+      "5",
+      "8",
+      "1",
+      "1"
+    ],
+    [
+      10.198,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "64",
+      "1",
+      "1"
+    ],
+    [
+      10.904,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7279",
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      10.904,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7767",
+      "2",
+      "1",
+      "1"
+    ],
+    [
+      10.904,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7768",
+      "3",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7769",
+      "4",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7770",
+      "5",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7771",
+      "6",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7773",
+      "8",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7286",
+      "16",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7302",
+      "32",
+      "1",
+      "1"
+    ],
+    [
+      10.905,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7350",
+      "64",
+      "1",
+      "1"
+    ],
+    [
+      10.912,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7405",
+      "128",
+      "1",
+      "1"
+    ],
+    [
+      10.961,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7553",
+      "256",
+      "1",
+      "1"
+    ],
+    [
+      11.056,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "7850",
+      "512",
+      "1",
+      "1"
+    ],
+    [
+      20.579,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "128",
+      "1",
+      "1"
+    ],
+    [
+      35.699,
+      "0",
+      "40ff69c8",
+      "40c9451c",
+      "1",
+      "256",
+      "1",
+      "1"
+    ],
+    [
+      35.791,
+      "0",
+      "4038e544",
+      "40417480",
+      "131072",
+      "2",
+      "1",
+      "1"
+    ],
+    [
+      35.962,
+      "0",
+      "403e68ac",
+      "403bc668",
+      "2",
+      "16",
+      "1",
+      "1"
+    ],
+    [
+      35.969,
+      "0",
+      "403e68ac",
+      "403bc668",
+      "2",
+      "32",
+      "1",
+      "1"
+    ],
+    [
+      35.973,
+      "0",
+      "403e68ac",
+      "403bc668",
+      "2",
+      "64",
+      "1",
+      "1"
+    ],
+    [
+      36.002,
+      "0",
+      "4032a700",
+      "403bccb8",
+      "19225",
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      36.002,
+      "0",
+      "4032a700",
+      "403bccd4",
+      "19226",
+      "2",
+      "1",
+      "1"
+    ],
+    [
+      36.002,
+      "0",
+      "4032a700",
+      "403bccf0",
+      "19227",
+      "3",
+      "1",
+      "1"
+    ],
+    [
+      36.002,
+      "0",
+      "4032a700",
+      "403bcd0c",
+      "19229",
+      "4",
+      "1",
+      "1"
+    ],
+    [
+      36.003,
+      "0",
+      "4032a700",
+      "403bccb8",
+      "19225",
+      "5",
+      "1",
+      "1"
+    ],
+    [
+      36.003,
+      "0",
+      "4032a700",
+      "403bccd4",
+      "19226",
+      "6",
+      "1",
+      "1"
+    ],
+    [
+      36.003,
+      "0",
+      "4032a700",
+      "403bcd0c",
+      "19229",
+      "8",
+      "1",
+      "1"
+    ],
+    [
+      36.003,
+      "0",
+      "4032a700",
+      "403bcd0c",
+      "19229",
+      "16",
+      "1",
+      "1"
+    ],
+    [
+      36.021,
+      "0",
+      "4032a700",
+      "40515ca0",
+      "19225",
+      "32",
+      "1",
+      "1"
+    ],
+    [
+      36.024,
+      "0",
+      "4032a700",
+      "40515ca0",
+      "19225",
+      "64",
+      "1",
+      "1"
+    ],
+    [
+      36.026,
+      "0",
+      "4032a700",
+      "403bf754",
+      "19225",
+      "128",
+      "1",
+      "1"
+    ],
+    [
+      37.834,
+      "0",
+      "403b7fa8",
+      "403b9eb8",
+      "2",
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      37.869,
+      "0",
+      "403e68ac",
+      "40627664",
+      "2",
+      "128",
+      "1",
+      "1"
+    ],
+    [
+      37.881,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "11031",
+      "1024",
+      "1",
+      "1"
+    ],
+    [
+      37.882,
+      "0",
+      "4032a700",
+      "403bf754",
+      "19225",
+      "256",
+      "1",
+      "1"
+    ],
+    [
+      39.099,
+      "0",
+      "403e68ac",
+      "40611f7c",
+      "2",
+      "256",
+      "1",
+      "1"
+    ],
+    [
+      41.548,
+      "0",
+      "4032a700",
+      "403bf754",
+      "19226",
+      "512",
+      "1",
+      "1"
+    ],
+    [
+      44.005,
+      "0",
+      "403b7fa8",
+      "403b9eb8",
+      "2",
+      "2",
+      "1",
+      "1"
+    ],
+    [
+      44.031,
+      "0",
+      "403e68ac",
+      "403bc668",
+      "2",
+      "512",
+      "1",
+      "1"
+    ],
+    [
+      45.621,
+      "0",
+      "403e6fcc",
+      "403b9d88",
+      "1762",
+      "1024",
+      "1",
+      "1"
+    ],
+    [
+      48.248,
+      "0",
+      "403b7fa8",
+      "403b9eb8",
+      "2",
+      "3",
+      "1",
+      "1"
+    ],
+    [
+      48.284,
+      "0",
+      "40330e4c",
+      "403a71c4",
+      "14781",
+      "2048",
+      "1",
+      "1"
+    ],
+    [
+      49.519,
+      "0",
+      "4038e544",
+      "40514368",
+      "65536",
+      "3",
+      "1",
+      "1"
+    ],
+    [
+      49.88,
+      "0",
+      "4038e544",
+      "4040f2e8",
+      "1048577",
+      "4",
+      "1",
+      "1"
+    ],
+    [
+      49.88,
+      "0",
+      "40d32f1c",
+      "40d333bc",
+      "4",
+      "16",
+      "1",
+      "1"
+    ]
+  ],
+  "observer": true,
+  "plugin": "30b08cd4b6c577bf425cd5271bbc50afa098ada1b2b9670935eec8182b1409a5",
+  "polls": 185,
+  "port": {
+    "core": "0xa17199000",
+    "current": 0,
+    "drive": 65,
+    "entries": 5,
+    "fault": 0,
+    "furrykon": {
+      "base": "0x0",
+      "caps": 0,
+      "entry": 0,
+      "image": 0,
+      "kind": 0,
+      "prepared": 0,
+      "size": 0
+    },
+    "hello": {
+      "base": "0x0",
+      "caps": 0,
+      "entry": 0,
+      "image": 0,
+      "kind": 0,
+      "prepared": 0,
+      "size": 0
+    },
+    "inspected": 0,
+    "loader_flags": 126,
+    "magic": 1362449242,
+    "native_error": 0,
+    "phase": 2,
+    "port": "0xa171ef000",
+    "prepared": 0,
+    "result": 12,
+    "seen": 2,
+    "short_alias": 2,
+    "version": 2
+  },
+  "problems": [],
+  "profile": "1ad41ba956a66aa32535c489360ea761b7b317f40d213df4e54fd2005ad2f0a0",
+  "qemu": "e4c5713a580c9991b320620da530bae1e6c90fc6d497b983b309702f64f98bed",
+  "revision": "df8f0b74c2c2b95ad08b0f7b6a3dbe33f29b1aba",
+  "schema": "fenestra-z5ii.trial/v2",
+  "sd_other": {
+    "sd_other": 3
+  },
+  "sdk": "5e19c9614639404f9de38d752e8d8ab61d6b0a0a",
+  "sectors": 2831,
+  "shell_banner": true,
+  "single": true,
+  "site_count": 168,
+  "slot1": true,
+  "state": 4,
+  "stops": 0,
+  "ticks": [
+    [
+      0.01,
+      0,
+      0,
+      0
+    ],
+    [
+      5.06,
+      17371,
+      704,
+      885
+    ],
+    [
+      10.06,
+      22064,
+      1526,
+      1744
+    ],
+    [
+      15.17,
+      24947,
+      2365,
+      2390
+    ],
+    [
+      25.86782,
+      30283,
+      3865,
+      3694
+    ],
+    [
+      29.89613,
+      32977,
+      4325,
+      4254
+    ],
+    [
+      34.07263,
+      35778,
+      4543,
+      4740
+    ],
+    [
+      38.74843,
+      39030,
+      5455,
+      5210
+    ],
+    [
+      42.75857,
+      42304,
+      6250,
+      5710
+    ],
+    [
+      46.80317,
+      45214,
+      6934,
+      6157
+    ],
+    [
+      51.09587,
+      48279,
+      7748,
+      6598
+    ],
+    [
+      54.0,
+      49629,
+      8038,
+      6865
+    ]
+  ],
+  "ui_fixture": false,
+  "wall_seconds": 54.01
+}

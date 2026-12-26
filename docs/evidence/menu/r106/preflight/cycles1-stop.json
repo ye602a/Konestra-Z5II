@@ -1,0 +1,79 @@
+{
+  "at": 137.82251,
+  "expected": {
+    "key": "right",
+    "name": "main_04",
+    "page": 1458,
+    "presses": 3,
+    "row": 0
+  },
+  "last": {
+    "app": "0xa028496e0",
+    "content": "0xa0338cf18",
+    "count": 2,
+    "depth": 3,
+    "descriptor": "0xa1730af20",
+    "first": 0,
+    "id": 1458,
+    "kind": 2,
+    "module": [
+      2,
+      3
+    ],
+    "pointer": "0xa0291c280",
+    "pools": [
+      11,
+      9
+    ],
+    "ready": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "returns": 9,
+    "root": "0xa1710d7e0",
+    "rows": [
+      32757,
+      32755
+    ],
+    "scroll": 0,
+    "selected": 1,
+    "stride": 8,
+    "ui": {
+      "actions": 3,
+      "arena_bytes": 7313402,
+      "back": 6,
+      "close": 9,
+      "consumed": 3,
+      "control": 2,
+      "counter": 3,
+      "delivered": 3,
+      "event": 1,
+      "hello_enter": 3,
+      "hello_open": 3,
+      "labels": 4,
+      "languages": 29,
+      "last_page": 1458,
+      "last_route": 0,
+      "last_seq": 9,
+      "magic": 894781766,
+      "main_open": 7,
+      "module_stage": 2,
+      "paint_error": 0,
+      "publication": 5,
+      "queued": 3,
+      "reason": 0,
+      "rejected": 0,
+      "repaint": 3,
+      "revision": 2,
+      "serial": 3,
+      "setup_enter": 4,
+      "stage_offset": 14320,
+      "stock": 51,
+      "task_error": 0,
+      "version": 1
+    }
+  }
+}
