@@ -146,7 +146,13 @@ static inline uint32_t count_event(volatile uint32_t *counter) {
     return 1;
 }
 static uint32_t closed(void *p) { (void)p; return count_event(&z5_ui->close); }
-static uint32_t enter_main(void *p) { (void)p; return count_event(&z5_ui->setup_enter); }
+static uint32_t enter_main(void *p) {
+    (void)p;
+#ifdef Z5_M2_SD
+    if (!z5_aborted() && !atomic_load(&cancelled)) refresh_power();
+#endif
+    return count_event(&z5_ui->setup_enter);
+}
 static uint32_t enter_hello(void *p) { (void)p; return count_event(&z5_ui->hello_enter); }
 static uint32_t go_back(void *p) { (void)p; return count_event(&z5_ui->back); }
 

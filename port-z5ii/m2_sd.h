@@ -25,8 +25,11 @@ static inline FxResult power_resource(uint32_t op, uint64_t *cookie, const FxSer
 
 static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s) {
     const char prefix[] = "Hello | ";
-    bool valid = s && s->abi == Z5_POWER_ABI && s->bytes == sizeof *s && s->valid == 1 &&
-                 s->battery_status == Z5_BATT_OK && s->active_slot < (s->grip_attached == 1 ? 3 : 1) &&
+    bool status_ok = s && (s->battery_status == Z5_BATT_OK ||
+                           (s->battery_status == Z5_BATT_NONE &&
+                            s->active_slot == Z5_BODY && s->usb_charge_state != 0));
+    bool valid = status_ok && s->abi == Z5_POWER_ABI && s->bytes == sizeof *s && s->valid == 1 &&
+                 s->active_slot < (s->grip_attached == 1 ? 3 : 1) &&
                  s->slot[s->active_slot].valid == 1 && s->slot[s->active_slot].charge_pct <= 100;
     if (!cap) return;
     size_t n = valid ? sizeof prefix - 1 : 5;

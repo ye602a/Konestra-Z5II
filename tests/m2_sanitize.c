@@ -92,7 +92,9 @@ int main(void) {
     CHECK(z5_slim_text_init(&ui->power, halves, 40) && update_power(NULL));
     CHECK(z5_slim_text_init(&ui->action, actions, 40) && z5_slim_text_update(&ui->action,"Press 3"));
     raw.valid = 1;
-    raw.slot[0] = (Z5RawPowerSlot40){.info_valid=1,.auth_valid=1,.charge_pct=87,.shots=12345};
+    /* Real Z5II C 1.20 BatteryCheckService writes 0 to slot[0].auth_valid on body battery. */
+    raw.usb_charge_state = 1;
+    raw.slot[0] = (Z5RawPowerSlot40){.info_valid=0,.auth_valid=0,.charge_pct=87,.shots=12345};
     status = Z5_BATT_OK; measured = true; degrees = 32;
     CHECK(z5_power_poll_task_update(&z5_power_cache, &src));
     CHECK(power_resource(FX_RESOURCE_CALL, &cookie, &q, &a) == FX_OK && a.bytes == 48);
@@ -100,8 +102,21 @@ int main(void) {
     CHECK(s.abi==1 && s.bytes==48 && s.slot[0].shots==12345 && s.slot[0].charge_pct==87);
     power_title(title, 40, &s);
     CHECK(!strcmp(title, "Hello | Body 87% 32C"));
-    raw.grip_attached=1; raw.active_slot=1; raw.slot[1]=raw.slot[0];
-    raw.slot[1].charge_pct=100; raw.usb_charge_state=4; raw.ac_power=1; degrees=-128;
+    /* Also verify body fallback when status==0 with live usb_charge_state==1, and error rejection. */
+    status = Z5_BATT_NONE;
+    CHECK(z5_power_poll_task_update(&z5_power_cache, &src));
+    CHECK(z5_power_hud_read_snapshot(&z5_power_cache, &s) && s.slot[0].valid == 1);
+    power_title(title, 40, &s);
+    CHECK(!strcmp(title, "Hello | Body 87% 32C"));
+    status = Z5_BATT_ERROR;
+    CHECK(z5_power_poll_task_update(&z5_power_cache, &src));
+    CHECK(z5_power_hud_read_snapshot(&z5_power_cache, &s) && !s.slot[0].valid);
+    power_title(title, 40, &s);
+    CHECK(!strcmp(title, "Hello"));
+    status = Z5_BATT_OK;
+    raw.grip_attached=1; raw.active_slot=1;
+    raw.slot[1] = (Z5RawPowerSlot40){.info_valid=1,.auth_valid=1,.charge_pct=100,.shots=12345};
+    raw.usb_charge_state=4; raw.ac_power=1; degrees=-128;
     CHECK(z5_power_poll_task_update(&z5_power_cache, &src));
     CHECK(z5_power_hud_read_snapshot(&z5_power_cache, &s));
     CHECK(memcmp(&s,a.data,48) && a.data[25]==87 && !a.data[5]);

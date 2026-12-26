@@ -34,16 +34,26 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
         s.usb_charge_state = raw.usb_charge_state;
         s.ac_power = raw.ac_power;
         unsigned count = s.grip_attached ? 3 : 1;
-        if (raw.active_slot < count)
-            s.active_slot = (uint8_t)raw.active_slot;
-        if (status == Z5_BATT_OK) {
+        if (s.grip_attached)
+            s.active_slot = raw.active_slot < 3 ? (uint8_t)raw.active_slot : Z5_BODY;
+        else
+            s.active_slot = Z5_BODY;
+        /* Body UI (0x405ae87c) reads slot[0] directly; BatteryCheckService
+         * (0x40e867e0) writes 0 to slot[0]+0x08 (auth_valid) on normal body
+         * batteries, whereas Grip UI (0x405adfe8) requires auth_valid == 1
+         * and status == 1 on Grip slots 1..2. */
+        bool body_ok = (status == Z5_BATT_OK) ||
+                       (status == Z5_BATT_NONE && raw.usb_charge_state != 0);
+        if (body_ok) {
             for (unsigned i = 0; i < count; ++i) {
                 const Z5RawPowerSlot40 *r = &raw.slot[i];
-                if (r->present_or_error == 1 || r->auth_valid != 1 || !r->info_valid ||
-                    r->charge_pct > 100 || r->coarse_bar > 5 || r->age > 4)
+                if (i > 0 && (status != Z5_BATT_OK || r->auth_valid != 1))
                     continue;
+                if (r->present_or_error == 1 || r->charge_pct > 100 || r->coarse_bar > 5)
+                    continue;
+                uint8_t age = r->age <= 4 ? (uint8_t)r->age : 0;
                 s.slot[i] = (Z5PowerSlotV1){1, (uint8_t)r->charge_pct,
-                    (uint8_t)r->coarse_bar, (uint8_t)r->age, r->shots};
+                    (uint8_t)r->coarse_bar, age, r->shots};
             }
             if (measured && s.active_slot != Z5_NO_SLOT && temp >= -128 && temp <= 127) {
                 s.temp_valid = 1;
@@ -115,10 +125,12 @@ size_t z5_power_format_hud(const Z5PowerSnapshotV1 *s, char *out, size_t cap)
     Text t = {out, out ? cap : 0, 0};
     bool wire = s && s->abi == Z5_POWER_ABI && s->bytes == sizeof *s;
     bool valid = wire && s->valid == 1;
+    bool body_ok = valid && (s->battery_status == Z5_BATT_OK ||
+                             (s->battery_status == Z5_BATT_NONE &&
+                              s->active_slot == Z5_BODY && s->usb_charge_state != 0));
     if (wire && s->battery_status == Z5_BATT_ERROR) {
         append(&t, "BAT ERR");
-    } else if (!valid || s->battery_status != Z5_BATT_OK ||
-               s->active_slot >= (s->grip_attached == 1 ? 3 : 1)) {
+    } else if (!body_ok || s->active_slot >= (s->grip_attached == 1 ? 3 : 1)) {
         append(&t, "BAT --");
     } else {
         const Z5PowerSlotV1 *slot = &s->slot[s->active_slot];
