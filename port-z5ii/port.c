@@ -48,6 +48,14 @@ static _Atomic uint32_t active;
 static volatile Trace *trace;
 static _Atomic uint32_t *gate;
 static const FxCardPayloadBoot *borrowed;
+#ifdef Z5_M1
+int z5_aborted(void) {
+    return !!(atomic_load(gate) & FX_BOOT_GATE_ABORT);
+}
+void z5_trace_epoch(uint32_t delta) {
+    atomic_fetch_add((_Atomic uint32_t *)((uintptr_t)gate + 0x684), delta);
+}
+#endif
 
 static int equal(const char *a, const char *b) {
     if (!a || !b) return 0;
@@ -106,7 +114,11 @@ static FxResult discover(void) {
         char name[64];
         err = ((Next)(uintptr_t)Z5_DIR_NEXT)(fd, data);
         if (err == UINT32_C(0x80000030)) {
+#ifdef Z5_M1
+            result = (trace->seen & 1u) ? FX_OK : FX_EMPTY;
+#else
             result = trace->seen == MASK ? FX_OK : FX_EMPTY;
+#endif
             break;
         }
         if (err) { trace->native_error = err; result = FX_IO; break; }
@@ -163,6 +175,9 @@ static FxResult load_all(void) {
     if (r != FX_OK) return r;
     trace->phase = 3;
     for (unsigned i = 0; i < COUNT; ++i) {
+#ifdef Z5_M1
+        if (!(trace->seen & (1u << i))) continue;
+#endif
         trace->current = i;
         if (atomic_load(gate) & FX_BOOT_GATE_ABORT) return FX_INTERRUPTED;
         char path[64] = "A:\\FENESTRA\\";
@@ -177,9 +192,16 @@ static FxResult load_all(void) {
                               25u, 5000u, accept_package, &i);
         if (r != FX_OK) return r;
     }
+#ifdef Z5_M1
+    if (trace->inspected != trace->seen) return FX_STATE;
+#else
     if (trace->inspected != MASK) return FX_STATE;
+#endif
     trace->phase = 4;
     for (unsigned i = 0; i < COUNT; ++i) {
+#ifdef Z5_M1
+        if (!(trace->seen & (1u << i))) continue;
+#endif
         trace->current = i;
         volatile SessionTrace *log = (volatile SessionTrace *)(borrowed->alias_address + 512u + i * 512u);
         if (atomic_load(gate) & (FX_BOOT_GATE_ABORT | FX_BOOT_GATE_BARRIER_EXPIRED))

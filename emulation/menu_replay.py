@@ -239,7 +239,8 @@ def evaluate(d, manifest, folder, scanout):
             need(set(ui) == set(UI_FIELDS) and ui["magic"] == 0x35554946 and ui["version"] == 1 and
                  ui["stage_offset"] == 0x37f0 and ui["module_stage"] == 2 and ui["revision"] == 2 and
                  ui["stock"] == 51 and ui["languages"] == 29 and ui["labels"] == 4 and
-                 6812136 < ui["arena_bytes"] < 8*1024*1024, name + " resource trace")
+                 (0 < ui["arena_bytes"] < 150000 if manifest.get("m1_profile") == "m1-menu"
+                  else 6812136 < ui["arena_bytes"] < 8*1024*1024), name + " resource trace")
             need(not any(ui[x] for x in ("reason", "rejected", "paint_error", "last_route", "task_error")),
                  name + " UI error")
             need(s["module"] == [2, n] and s["returns"] == ui["last_seq"] == 3 + 2*n and

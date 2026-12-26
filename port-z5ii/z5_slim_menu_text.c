@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_slim_menu_text.h"
+#include <stddef.h>
+
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error UTF-16LE requires a little-endian target
+#endif
+
+uint64_t z5_slim_text_budget_bytes(uint32_t n, uint32_t chars, uint32_t dynamic)
+{
+    if (dynamic > n || n > INT32_MAX - Z5_STOCK_TEXT_COUNT + 1u ||
+        chars >= UINT32_MAX / 2u)
+        return UINT64_MAX;
+    return sizeof(z5_slim_text_table) + (uint64_t)n * sizeof(z5_slim_text_slot)
+         + (uint64_t)dynamic * (sizeof(z5_dynamic_text) + 4ull * (chars + 1u));
+}
+
+uint32_t z5_ascii_utf16(uint16_t *dst, uint32_t cap, const char *s)
+{
+    if (!dst || !s || !cap || cap > UINT32_MAX / 2u)
+        return 0;
+    uint32_t i = 0;
+    while (i < cap - 1u && s[i]) {
+        unsigned char c = (unsigned char)s[i];
+        dst[i++] = c < 128 ? c : '?';
+    }
+    dst[i] = 0;
+    return 2u * i;
+}
+
+bool z5_slim_text_init(z5_dynamic_text *d, uint16_t *storage, uint32_t cap)
+{
+    if (!d || !storage || !cap || cap > UINT32_MAX / 2u)
+        return false;
+    d->capacity = cap;
+    for (unsigned i = 0; i < 2; ++i) {
+        d->buf[i] = storage + i * cap;
+        d->buf[i][0] = 0;
+        d->bytes[i] = 0;
+        atomic_init(&d->readers[i], 0);
+    }
+    atomic_init(&d->active, 0);
+    return true;
+}
+
+bool z5_slim_text_update(z5_dynamic_text *d, const char *s)
+{
+    if (!d || !s)
+        return false;
+    unsigned next = atomic_load_explicit(&d->active, memory_order_relaxed) ^ 1u;
+    if (atomic_load(&d->readers[next]))
+        return false;
+    d->bytes[next] = z5_ascii_utf16(d->buf[next], d->capacity, s);
+    atomic_store(&d->active, next);
+    return true;
+}
+
+void z5_slim_text_release(z5_dynamic_text *d, const uint16_t *ptr)
+{
+    atomic_fetch_sub(&d->readers[ptr == d->buf[1]], 1);
+}
+
+z5_text_result z5_slim_text_resolve(const z5_slim_text_table *tbl, int32_t lang,
+                                    int32_t id, const uint16_t **ptr,
+                                    uint32_t *bytes, z5_stock_text_get_fn stock,
+                                    void *ctx)
+{
+    static const uint16_t empty_u16[] = {0};
+    if (!ptr || !bytes)
+        return Z5_TEXT_FALLBACK;
+    *ptr = empty_u16;
+    *bytes = 0;
+    if (id < 0)
+        return Z5_TEXT_FALLBACK;
+    if (id < Z5_STOCK_TEXT_COUNT) {
+        if (!stock)
+            return Z5_TEXT_FALLBACK;
+        stock(lang, id, ptr, bytes, ctx);
+        return Z5_TEXT_STOCK;
+    }
+    uint32_t index = (uint32_t)id - Z5_STOCK_TEXT_COUNT;
+    if (!tbl || !tbl->attached || !tbl->slots || index >= tbl->capacity)
+        return Z5_TEXT_FALLBACK;
+
+    const z5_slim_text_slot *slot = &tbl->slots[index];
+    z5_dynamic_text *d = slot->dynamic;
+    if (!d) {
+        if (!slot->label || !slot->bytes || (slot->bytes & 1u) || !slot->label[0])
+            return Z5_TEXT_FALLBACK;
+        *ptr = slot->label;
+        *bytes = slot->bytes;
+        return Z5_TEXT_STATIC;
+    }
+    /* Sequential consistency orders pin/recheck against flip/reuse across
+       distinct atomics. A losing reader never touches the unpublished data. */
+    for (;;) {
+        unsigned i = atomic_load(&d->active);
+        atomic_fetch_add(&d->readers[i], 1);
+        if (i == atomic_load(&d->active)) {
+            if (d->bytes[i]) {
+                *ptr = d->buf[i];
+                *bytes = d->bytes[i];
+                return Z5_TEXT_BORROWED;
+            }
+            atomic_fetch_sub(&d->readers[i], 1);
+            return Z5_TEXT_FALLBACK;
+        }
+        atomic_fetch_sub(&d->readers[i], 1);
+    }
+}

@@ -6,6 +6,11 @@
 #include "fenestra_native_font.h"
 #include "bindings.h"
 #include "menu.h"
+#ifdef Z5_SLIM_MENU
+#include "session.h"
+#include "z5_slim_menu_text.h"
+static _Atomic uintptr_t *callback;
+#endif
 
 #define READ(a) (*(volatile uintptr_t *)(uintptr_t)(a))
 #define CALL(a, ret, ...) ((ret (*)(__VA_ARGS__))(uintptr_t)(a))
@@ -24,10 +29,17 @@ typedef struct {
     FxNativeEvent nav[FX_NATIVE_EVENTS], entry[FX_NATIVE_EVENTS];
     FxNativeMenu main, hello;
     FxNativeTextBank *bank;
+#ifdef Z5_SLIM_MENU
+    z5_slim_text_table texts;
+    z5_slim_text_slot slots[4];
+    z5_dynamic_text action;
+    uint16_t halves[2*TITLE_MAX], labels[3][TITLE_MAX], rendered[TITLE_MAX];
+#else
     uintptr_t pools[L], offsets[L];
     uint16_t *action[L];
     uint32_t index[L][LABEL_END+1];
     uint8_t pool[ZUI_TEXT_BYTES + L * (LABEL_END-N) * 2 * TITLE_MAX];
+#endif
 } Resources;
 _Static_assert(sizeof(FxNativePage)==96 && sizeof(FxNativeEvent)==32, "wrong native ABI");
 _Static_assert(sizeof(Resources) < 8u * 1024u * 1024u, "menu memory budget");
@@ -40,6 +52,9 @@ static uint32_t released(void *);
 volatile Z5MenuLog *z5_ui;
 
 void z5_menu_init(uintptr_t address) {
+#ifdef Z5_SLIM_MENU
+    callback = (_Atomic uintptr_t *)(address + sizeof(Z5MenuLog));
+#endif
     z5_ui = (volatile Z5MenuLog *)address;
     *z5_ui = (Z5MenuLog){.magic=0x35554946u, .version=1u, .stage_offset=ZUI_STAGE};
 }
@@ -83,7 +98,12 @@ FxResult z5_menu_snapshot(FxPlatformOwner *o, const FxUiControl *controls, uint3
     return FX_OK;
 }
 
-void z5_menu_cancel(void) { atomic_store(&cancelled, 1u); }
+void z5_menu_cancel(void) {
+    atomic_store(&cancelled, 1u);
+#ifdef Z5_SLIM_MENU
+    atomic_store(callback, 0);
+#endif
+}
 
 int z5_menu_pending(void) {
     if (atomic_load(&cancelled)) return -1;
@@ -92,19 +112,39 @@ int z5_menu_pending(void) {
 
 static uint32_t idle(void *p) { (void)p; return 1; }
 static uint32_t opened(void *p) {
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(1);
+#endif
     if (p == SLOT(ZUI_MAIN)) ++z5_ui->main_open;
     if (p == SLOT(ZUI_HELLO)) ++z5_ui->hello_open;
     if (p == SLOT(ZUI_MAIN) || p == SLOT(ZUI_HELLO))
         z5_ui->last_page = ((FxNativePage *)p)->identity >> 16;
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(255);
+#endif
     return 1;
 }
-static uint32_t closed(void *p) { (void)p; ++z5_ui->close; return 1; }
-static uint32_t enter_main(void *p) { (void)p; ++z5_ui->setup_enter; return 1; }
-static uint32_t enter_hello(void *p) { (void)p; ++z5_ui->hello_enter; return 1; }
-static uint32_t go_back(void *p) { (void)p; ++z5_ui->back; return 1; }
+static inline uint32_t count_event(volatile uint32_t *counter) {
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(1);
+#endif
+    ++*counter;
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(255);
+#endif
+    return 1;
+}
+static uint32_t closed(void *p) { (void)p; return count_event(&z5_ui->close); }
+static uint32_t enter_main(void *p) { (void)p; return count_event(&z5_ui->setup_enter); }
+static uint32_t enter_hello(void *p) { (void)p; return count_event(&z5_ui->hello_enter); }
+static uint32_t go_back(void *p) { (void)p; return count_event(&z5_ui->back); }
 
 static uint32_t activate(void *context) {
     (void)context;
+#ifdef Z5_SLIM_MENU
+    if (z5_aborted()) return 1;
+    z5_trace_epoch(1);
+#endif
     ++z5_ui->actions;
     FxNativePage *page = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
     FxResult r = FX_STATE;
@@ -115,9 +155,41 @@ static uint32_t activate(void *context) {
     z5_ui->last_route = r;
     if (r == FX_OK) atomic_fetch_add_explicit(&z5_ui->queued, 1u, memory_order_release);
     else ++z5_ui->rejected;
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(255);
+#endif
     return 1;
 }
 
+#ifdef Z5_SLIM_MENU
+/* Native rows retain the pointer across redraws without a release callback.
+ * Do not export a borrowed half. The GUI task owns one stable render copy. */
+static void z5_slim_text_hook(int32_t lang, int32_t id, const uint16_t **ptr, uint32_t *bytes) {
+    if (z5_slim_text_resolve(&ui->texts, lang, id, ptr, bytes, NULL, NULL)==Z5_TEXT_BORROWED) {
+        z5_slim_text_release(&ui->action,*ptr);
+        *ptr=ui->rendered;
+    }
+}
+
+static int update_count(unsigned count) {
+    char text[TITLE_MAX] = {0};
+    unsigned n=0;
+    while (button.label[n]) { text[n]=button.label[n]; ++n; }
+    text[n++]=' ';
+    for (unsigned i=5; i; --i) {
+        text[n+i-1]=(char)((!count && i!=5) ? ' ' : '0'+count%10);
+        count/=10;
+    }
+    const uint16_t *src;
+    uint32_t bytes;
+    if (!z5_slim_text_update(&ui->action,text) ||
+        z5_slim_text_resolve(&ui->texts,0,LABEL_ACTION,&src,&bytes,NULL,NULL)!=Z5_TEXT_BORROWED)
+        return 0;
+    memcpy(ui->rendered,src,bytes+2u);
+    z5_slim_text_release(&ui->action,src);
+    return 1;
+}
+#else
 static void format_count(uint16_t *dst, unsigned count) {
     for (unsigned i=5; i; --i) {
         dst[i-1] = (uint16_t)((!count && i != 5) ? ' ' : '0' + count % 10);
@@ -125,14 +197,32 @@ static void format_count(uint16_t *dst, unsigned count) {
     }
 }
 
+#endif
+
 /* Copy stock data inside volatile guest RAM, appending four UTF-16 strings
  * to each language. Offsets, sizes and the active language remain native. */
 static FxResult text_resources(void) {
+#ifndef Z5_SLIM_MENU
     const uintptr_t *pools = (const uintptr_t *)ZUI_OLD_POOLS;
     const uintptr_t *offsets = (const uintptr_t *)ZUI_OLD_OFFSETS;
+#endif
     const uintptr_t *attrs = (const uintptr_t *)ZUI_OLD_ATTRS;
     const uint8_t *font = (const uint8_t *)ZUI_OLD_FONTS;
     const char *labels[] = {"Fenestra", title.label, button.label, "Back"};
+#ifdef Z5_SLIM_MENU
+    _Static_assert((unsigned)N == Z5_STOCK_TEXT_COUNT, "text threshold");
+    ui->texts=(z5_slim_text_table){ui->slots,4,true};
+    for (unsigned i=0,j=0; i<4; ++i) {
+        if (i==2) {
+            ui->slots[i].dynamic=&ui->action;
+            if (!z5_slim_text_init(&ui->action,ui->halves,TITLE_MAX) || !update_count(0))
+                return FX_STATE;
+        } else {
+            ui->slots[i].label=ui->labels[j];
+            ui->slots[i].bytes=z5_ascii_utf16(ui->labels[j++],TITLE_MAX,labels[i]);
+        }
+    }
+#else
     uint32_t used=0, original=0;
     for (unsigned l=0; l<L; ++l) {
         uint32_t *index = ui->index[l];
@@ -160,6 +250,7 @@ static FxResult text_resources(void) {
         used += bytes;
     }
     if (original != ZUI_TEXT_BYTES) return FX_INTEGRITY;
+#endif
     z5_ui->languages = L;
     z5_ui->labels = LABEL_END-N;
     return fx_native_text_bank_create((FxIndexMemory){NULL, reserve, drop}, font, attrs,
@@ -266,8 +357,15 @@ FxResult z5_menu_publish(void) {
     z5_ui->publication = 1;
     if (!owner || atomic_load(&cancelled)) return FX_STATE;
     for (unsigned i=0; !roots_ok(); ++i) {
+#ifdef Z5_SLIM_MENU
+        if (z5_aborted() || atomic_load(&cancelled)) return FX_INTERRUPTED;
+#endif
         if (i == 500u) return FX_TIMEOUT;
+#ifdef Z5_SLIM_MENU
+        if (CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1)) return FX_IO;
+#else
         CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1);
+#endif
     }
     ui = reserve(0, sizeof(*ui));
     if (!ui) return FX_BUDGET;
@@ -278,10 +376,17 @@ FxResult z5_menu_publish(void) {
         z5_ui->publication = 3;
         r = text_resources();
     }
+#ifdef Z5_SLIM_MENU
+    if (r == FX_OK && ui->bank->bytes >= 150000u-sizeof(*ui)) r=FX_BUDGET;
+#endif
     if (r == FX_OK) {
         z5_ui->publication = 4;
         lock();
         FxNativePage *setup = SLOT(ZUI_SETUP_PAGE_ID);
+#ifdef Z5_SLIM_MENU
+        if (z5_aborted() || atomic_load(&cancelled)) r=FX_INTERRUPTED;
+        else
+#endif
         if (!roots_ok() || !free_slot(SLOT(ZUI_MAIN)) || !free_slot(SLOT(ZUI_HELLO)) ||
             setup->content || setup->surface || CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)()) {
             r = FX_BUSY;
@@ -289,8 +394,12 @@ FxResult z5_menu_publish(void) {
             z5_ui->arena_bytes = sizeof(*ui) + ui->bank->bytes;
             READ(ZUI_FONT_MAP_ROOT) = (uintptr_t)ui->bank->fonts;
             READ(ZUI_TEXT_ATTR_ROOT) = (uintptr_t)ui->bank->attributes;
+#ifdef Z5_SLIM_MENU
+            atomic_store_explicit(callback,(uintptr_t)z5_slim_text_hook,memory_order_release);
+#else
             READ(ZUI_TEXT_POOL_ROOT) = (uintptr_t)ui->pools;
             READ(ZUI_TEXT_OFFSETS_ROOT) = (uintptr_t)ui->offsets;
+#endif
             *SLOT(ZUI_MAIN) = ui->main.page;
             *SLOT(ZUI_HELLO) = ui->hello.page;
             atomic_thread_fence(memory_order_release);
@@ -323,9 +432,17 @@ static uint32_t released(void *arg) {
         CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1u);
         presses = atomic_load_explicit(&pending_counter, memory_order_acquire);
     }
+#ifdef Z5_SLIM_MENU
+    if (atomic_load(&cancelled) || z5_aborted()) return 1;
+    z5_trace_epoch(1);
+#endif
     if (presses != wanted) ++z5_ui->paint_error;
-    if (presses == painted_counter) return 1;
+    if (presses == painted_counter) goto done;
+#ifdef Z5_SLIM_MENU
+    if (!update_count(presses)) { ++z5_ui->paint_error; goto done; }
+#else
     for (unsigned i=0; i<L; ++i) format_count(ui->action[i], presses);
+#endif
     FxNativePage *page = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
     if (page == SLOT(ZUI_HELLO) && page->content) {
         void *row = CALL(ZUI_GUI_FIND_ROW, void *, uint32_t, void *)(ID_ACTION, (void *)page->content);
@@ -338,5 +455,9 @@ static uint32_t released(void *arg) {
             ++z5_ui->repaint;
         } else ++z5_ui->paint_error;
     }
+done:
+#ifdef Z5_SLIM_MENU
+    z5_trace_epoch(255);
+#endif
     return 1;
 }

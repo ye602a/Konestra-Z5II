@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#ifndef Z5_DMA_CARD_H
+#define Z5_DMA_CARD_H
+#include <stdint.h>
+#include <stdatomic.h>
+
+enum { Z5_CHUNK = 2048 };
+
+#ifndef Z5_DMA_TEST
+static inline int z5_mounted(void) {
+    uint32_t drive = ((uint32_t (*)(const char *))0x408d14c8)("A:");
+    return drive <= 1 && !((uint32_t (*)(uint32_t))0x408d1468)(drive);
+}
+static inline int z5_media_ready(void) {
+    return !(atomic_load((const _Atomic uint32_t *)0x401ff004) & 4u) && z5_mounted();
+}
+static inline void z5_sync(uint8_t *p, int before) {
+    uint64_t ctr;
+    __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    unsigned stride = 4u << ((ctr >> 16) & 15u);
+    if (stride > 64u) stride = 64u;
+    for (unsigned i = 0; i < Z5_CHUNK; i += stride) {
+        if (before) __asm__ volatile("dc civac, %0" :: "r"(p+i) : "memory");
+        else __asm__ volatile("dc ivac, %0" :: "r"(p+i) : "memory");
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+#define Z5_NATIVE_READ ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))0x402e6bd4)
+#endif
+
+/* Private to this invocation, including both boundary cache lines. */
+static inline uint32_t z5_dma_read(int32_t fd, void *dst, uint32_t n, uint32_t *actual) {
+    _Alignas(64) uint8_t bounce[Z5_CHUNK];
+    if (!actual) return 1;
+    *actual = 0;
+    if (fd < 0 || !dst || (uintptr_t)dst > UINTPTR_MAX - n) return 1;
+    uint8_t *out = dst;
+    for (uint32_t done = 0; done < n;) {
+        if (!z5_media_ready()) return 1;
+        uint32_t want = n-done < Z5_CHUNK ? n-done : Z5_CHUNK, got = 0;
+        z5_sync(bounce, 1);
+        uint32_t rc = Z5_NATIVE_READ(fd, bounce, want, &got);
+        z5_sync(bounce, 0);
+        if (rc) return rc;
+        if (got > want || !z5_media_ready()) return 1;
+        for (uint32_t j = 0; j < got; ++j) out[done+j] = bounce[j];
+        done += got;
+        *actual = done;
+        if (got != want) break;
+    }
+    return 0;
+}
+#endif

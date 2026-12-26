@@ -63,7 +63,7 @@ def modules_build(tmp, sdk):
     return modules
 
 
-def boot_fragment(tmp, p, eg):
+def boot_fragment(tmp, p, eg, m1=None):
     """Leave a hole for the runtime-only displaced word and never package a MAIN."""
     import build_card_loader as loader
     cfg = dict(p)
@@ -101,11 +101,19 @@ def boot_fragment(tmp, p, eg):
     text = text.replace("is_non_card_boot_stage(event)", "event == FX_BOOT_CARD_MOUNT")
     text = text.replace("FX_CARD_BOOT_FLAG_EARLY_BARRIER | ", "")
     ensure(text.count("event == FX_BOOT_CARD_MOUNT") == 1, "missing mount predicate")
+    native = source.with_name("card_boot_native.c")
+    if m1:
+        import m1_build
+        saved = native.read_bytes()
+        text, code = m1_build.adapt(text, saved.decode())
+        native.write_text(code)
     try:
         source.write_text(text)
         image = loader.link_loader(out, trampoline, site + 4)
     finally:
         source.write_bytes(original)
+        if m1:
+            native.write_bytes(saved)
     symbols = loader.run("llvm-nm", "--defined-only", out / "bootstrap.elf").splitlines()
     pos = next(int(s.split()[0], 16) for s in symbols if s.endswith(" fx_card_boot_original"))
     off = pos - loader.LOADER
@@ -114,6 +122,8 @@ def boot_fragment(tmp, p, eg):
     recipe = dict(schema="fenestra-z5ii.qemu-fragment/v1", firmware=p["sha256"],
                   origin=hex(loader.LOADER), site=hex(site), missing_word_offset=off,
                   control=hex(loader.CONTROL), fragment_sha256=sha(image), policy="mount-event-25")
+    if m1:
+        return m1_build.companion(out, image, recipe, m1)
     return image, recipe
 
 POC_SHA = "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
@@ -148,7 +158,7 @@ def bindings(out, p, core, hello):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-def port_build(out, p, core, hello, *, ui=None):
+def port_build(out, p, core, hello, *, ui=None, m1=None):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
     bindings(out, p, core, hello)
@@ -162,6 +172,11 @@ def port_build(out, p, core, hello, *, ui=None):
               "port_module_session.c", "private_call.S", "user_call.S")
     sources = [PORT / "port.c", PORT / "session.c", *("src/platform/common/" + f for f in common)]
     defines = ["FX_CARD_PORT_INPUTS=1"]
+    if m1:
+        defines.append("Z5_M1=1")
+        if ui:
+            sources.append(PORT / "z5_slim_menu_text.c")
+            defines.append("Z5_SLIM_MENU=1")
     if ui:
         sources.append(PORT / "menu.c")
         defines.append("Z5_UI=1")
@@ -207,7 +222,7 @@ def publish(out, files):
 
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None):
-    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui)
+    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"))
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
              "FENESTRA/hello.wlm": mods["hello"], "examples/demo.wlm": mods["demo"],
              "qemu/loader.fragment": frag, "qemu/recipe.json": as_json(recipe)}
@@ -217,23 +232,26 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None):
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
+    if "profile" in recipe:
+        manifest["m1_profile"] = recipe["profile"]
+        manifest["build_tag"] = recipe["build_tag"]
     if ui:
         manifest["native_menu"] = ui
     files["manifest.json"] = as_json(manifest)
     return files
 
 
-def build(p0, *, menu=False):
+def build(p0, *, menu=False, m1=None):
     with private_build() as tmp:
         sdk = prepare(tmp)
         eg = verify.read_eg(p0)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
-        frag, recipe = boot_fragment(tmp, p, eg)
+        frag, recipe = boot_fragment(tmp, p, eg, m1)
         mods = modules_build(tmp, sdk)
         core, boot = core_build(tmp)
         ui = None
-        if menu:
+        if menu or m1 == "m1-menu":
             import menu_profile
             (tmp / "port").mkdir(exist_ok=True)
             ui = menu_profile.write(tmp / "port", p, eg, tmp / "hello" / "module.elf")
@@ -243,12 +261,26 @@ def build(p0, *, menu=False):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--p0", type=Path, required=True)
-    cli.add_argument("--out", type=Path, default=OUT)
+    cli.add_argument("--out", type=Path)
     cli.add_argument("--menu", action="store_true", help="build the separate native-menu Port under build/ui")
+    cli.add_argument("--m1", action="store_true")
+    cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu"))
     args = cli.parse_args()
+    if args.m1:
+        if args.menu:
+            cli.error("--menu and --m1 are separate builds")
+        args.m1_profile = args.m1_profile or "m1-menu"
+        if args.out is None:
+            args.out = OUT / "m1"
+        if args.out.resolve() == OUT.resolve() or args.out.resolve().is_relative_to((OUT / "ui").resolve()):
+            cli.error("M1 requires a separate output directory")
+    elif args.m1_profile:
+        cli.error("--m1-profile requires --m1")
+    elif args.out is None:
+        args.out = OUT
     if args.menu and args.out.resolve() == OUT.resolve():
         args.out = OUT / "ui"
     ensure(args.out.resolve().is_relative_to(OUT.resolve()), "outputs must stay under build/")
-    artifacts = build(args.p0, menu=args.menu)
+    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile)
     publish(args.out, artifacts)
     print(artifacts["manifest.json"].decode())

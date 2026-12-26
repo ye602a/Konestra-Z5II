@@ -1,6 +1,6 @@
 # fenestra-z5ii
 
-Nikon Z5II C 1.20 的 **QEMU 专用** Fenestra v1.0 移植。它从虚拟 Slot 1 的 FAT32 分区读取通用 Core、机型 Port 和两个指定的 portable EL0 模块。没有相机写入器、升级包生成器、固件镜像、模型或设备标识。
+Nikon Z5II C 1.20 的 **QEMU 专用** Fenestra v1.0 移植。它从虚拟 Slot 1 的 FAT32 分区读取通用 Core、机型 Port 和两个指定的 portable EL0 模块。M1 另有离线差分打包及 FX10 诊断工具。仓库不含相机写入器、固件镜像、模型或设备标识。
 
 | 接口 | 值 | 验证范围 |
 |---|---:|---|
@@ -9,6 +9,26 @@ Nikon Z5II C 1.20 的 **QEMU 专用** Fenestra v1.0 移植。它从虚拟 Slot 1
 | WLM | v2 | portable 身份，完整包 SHA-256，单独检查能力和大小 |
 | EL0 Service | ABI 1 | 原生任务、私有地址空间、受限服务、返回及中断恢复 |
 | 虚拟存储 | FAT32 | 1 GiB 与 4 GiB 稀疏卡，MBR 分区起始扇区 8192，每簇 8 扇区 |
+
+## Gate 1　M1 独立构建与验证
+
+沿用[复现实验](docs/reproduce.md)和[菜单实验](docs/native-menu.md)的私有输入、LLVM 21、FAT 工具和带 scanout 的 Phase 5 实验目录。下列命令在仓库根运行，P0、LI、LAB、POC 指向本地输入，POC 采用基线固定的 7,540 字节外部样例。M1 的最小卡只需 BOOT、对应 Port 和 hello.wlm。
+
+```sh
+python3 -B host/build.py --p0 "$P0" --m1
+python3 -B host/build.py --p0 "$P0" --m1 --m1-profile m1-core --out build/m1-core
+Z5II_P0="$P0" python3 -OB -m unittest discover -s tests -p 'test_*.py'
+python3 -B tests/m1_arm64.py --p0 "$P0" build/m1-core build/m1
+python3 -B emulation/m1.py --lab "$LAB" --p0 "$P0" --li "$LI" --poc "$POC" --build build/m1
+for mode in full no-card safe-flg safe omit-poc; do
+  python3 -B emulation/m1.py --lab "$LAB" --p0 "$P0" --li "$LI" --poc "$POC" --build build/m1-core --mode "$mode" || exit 1
+done
+python3 -B host/fx10_diag.py --demo
+```
+
+默认 M1 输出为 `build/m1`，默认配置为 `m1-menu`。两种配置共享静态 PTP 尾和异步加载器，只有菜单配置接入扩展文本。加载器按启动槽位响应卸载事件。保护文件优先用 `SAFE.FLG`，同时核查 `SAFE.FLAG`。固件拒绝长扩展名时，目录核验遇到无法排除的 .FLA 短名也会停机。两个工作槽均只使用一次，栈常驻至关机。
+
+`host/build_m1_zplugin.py` 只对本地原始 P0 和匹配的 M1 构建进行离线打包与回放。构建中的片段保留零占位。QEMU 和打包器在内存中按原始镜像补齐跳板。既有 R105、R106 命令及输出目录不变。真机写入、恢复、USB 传输与 exFAT 均未验收。
 
 ## Phase 5　原生菜单与交互
 

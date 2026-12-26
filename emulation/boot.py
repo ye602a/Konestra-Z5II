@@ -59,6 +59,10 @@ def guest_images(args, files):
     if args.mode != "stock":
         recipe = json.loads(files[card.RECIPE], object_pairs_hook=verify.unique)
         frag = bytearray(files[card.FRAG])
+        if recipe.get("schema") == "fenestra-z5ii.m1-fragment/v1":
+            from build_m1_zplugin import materialize
+            eg = materialize(eg, frag, recipe, args.m1_profile)
+            return {"loader": loader, "eg": eg, "snor": snor, "stock": stock, "li": li}
         origin, site = int(recipe["origin"], 16), int(recipe["site"], 16)
         off = recipe["missing_word_offset"]
         ensure(recipe["firmware"] == verify.EG_SHA and recipe["fragment_sha256"] == sha(frag)
@@ -267,7 +271,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.umask(0o077)
     exe = args.lab / "qemu" / "build" / "qemu-system-aarch64"
-    root = OUT / "ui" if display else OUT
+    root = getattr(args, "m1_build", None) or (OUT / "ui" if display else OUT)
     manifest = (root / "manifest.json").read_bytes()
     profile_id = verify.digest(verify.DEFAULT.read_bytes())
     files = card.inputs(args.poc, root)
@@ -281,6 +285,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
         if display:
             display.stage(images, json.loads(manifest, object_pairs_hook=verify.unique))
         paths, fds = sealed_files(stack, images)
+        loader_digest = sha(images["loader"])
         del images
         qmp_path = tmp / "qmp.sock"
         machine = (f"nikon-z63,loader={paths['loader']},snor-user={paths['snor']},"
@@ -362,6 +367,8 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
             if child.poll() is None:
                 qmp.call("stop")
                 state = collect(qmp)
+                if getattr(args, "m1_build", None):
+                    state["m1_state"] = qmp.words(CTRL + 0x688, 8)
                 pc = [qmp.pc(i) for i in range(4)]
                 qmp.call("quit")
                 completed = True
@@ -382,8 +389,8 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
                   "plugin": sha(observer.read_bytes()) if args.observe else None,
                   "firmware": verify.EG_SHA, "profile": profile_id,
                   "manifest": sha(manifest), "sdk": LOCK["wl"]["revision"],
-                  "inputs": {"li": LI_SHA, "loader": sha(images["loader"]),
-                             "loader_code": LOADER_CODE_SHA, "poc": sha(files[card.POC])},
+                  "inputs": {"li": LI_SHA, "loader": loader_digest,
+                             "poc": sha(files[card.POC])},
                   "li_units": units, "single": args.single, "wall_seconds": round(time.monotonic() - start, 2),
                   "qemu": sha(exe.read_bytes()), "revision": LOCK["qemu"]["pr2"],
                   "code": child.returncode, "slot1": stats.attached, "dma_log_samples": stats.dma,
@@ -398,6 +405,8 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
         build = json.loads(manifest, object_pairs_hook=verify.unique)
         if display:
             return display.finish(result, stats, build)
+        if getattr(args, "m1_build", None):
+            return result
         result["problems"] = verdict.check(result, build)
         print(json.dumps(result, sort_keys=True), flush=True)
         return result

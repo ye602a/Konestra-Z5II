@@ -5,6 +5,9 @@
 #include "fenestra_resources.h"
 #include "session.h"
 #include "bindings.h"
+#ifdef Z5_M1
+#include "dma_card.h"
+#endif
 #ifdef Z5_UI
 #include "menu.h"
 #endif
@@ -17,6 +20,10 @@ typedef struct {
     FxPlatformOwner owner;
     FxPlatform platform;
     _Atomic uint32_t finished;
+#ifdef Z5_M1
+    _Atomic uint32_t generation, entered, cancel;
+    uint32_t owner_id;
+#endif
     unsigned index;
     uint32_t length, caps;
     uint8_t pin[32];
@@ -24,6 +31,18 @@ typedef struct {
     volatile SessionTrace *log;
 } Worker;
 static Worker workers[2];
+#ifdef Z5_M1
+/* One claim per slot per boot. Neither completion nor RTOS dormancy gives
+ * another CPU permission to reuse kernel-stack storage. */
+static int cancelled(Worker *w) {
+    return w->owner_id != w->index+1u || atomic_load(&w->generation) != 1 ||
+           atomic_load(&w->cancel) || z5_aborted();
+}
+static _Noreturn void exit_task(void) {
+    ((int32_t (*)(void))0x40185d98)();
+    for (;;) (void)fx_port_task_delay_ticks(1000);
+}
+#endif
 static const char *const native_names[] = {"A:\\FENESTRA\\hello.wlm", "A:\\FENESTRA\\furrykon_fenestra_poc.wlm"};
 static const char *const logical_names[] = {"FENESTRA/hello.wlm", "FENESTRA/furrykon_fenestra_poc.wlm"};
 static int use_alias;
@@ -49,9 +68,14 @@ static int32_t catalog_open(void *ctx, const char *name, uint32_t mode) {
 static uint32_t catalog_read(void *ctx, int32_t fd, void *dst, uint32_t n, uint32_t *got) {
     FxPortCardScope *scope = ctx;
     if (fd < 0 || scope->fd != fd || scope->uncertain || !dst || !n || n > 65536 || !got) return 1;
+#ifdef Z5_M1
+    uint32_t err = z5_dma_read(fd, dst, n, got);
+    if (err) scope->uncertain = 1;
+#else
     typedef uint32_t (*Read)(int32_t, void *, uint32_t, uint32_t *);
     *got = 0;
     uint32_t err = ((Read)(uintptr_t)Z5_READ)(fd, dst, n, got);
+#endif
     if (*got > n) { scope->uncertain = 1; return 1; }
     return err;
 }
@@ -79,15 +103,27 @@ static int32_t readonly_open(const char *path, uint32_t mode, uint32_t flags) {
         "A:\\SAFE.FLAG", "A:\\FWEXT\\SAFE.FLAG", "A:\\FENESTRA\\SAFE.FLAG", "A:\\FURRYKON\\SAFE.FLAG",
         "A:\\FWEXT\\FK754.RLE", "A:\\FWEXT\\PCNNP754.BIN"
     };
+#ifndef Z5_M1
     static const char *const short_flags[] = {
         "A:\\SAFE~1.FLA", "A:\\FWEXT\\SAFE~1.FLA", "A:\\FENESTRA\\SAFE~1.FLA", "A:\\FURRYKON\\SAFE~1.FLA"
     };
+#endif
     for (unsigned i = 0; i < sizeof names / sizeof *names; ++i) {
         if (!same(path, names[i])) continue;
         /* The second worker is the only one granted FX_SDK_FILES. */
         if (!workers[1].log) return -1;
         workers[1].log->path_mask |= 1u << i;
+#ifndef Z5_M1
         if (i < sizeof short_flags / sizeof *short_flags) path = short_flags[i];
+#else
+        if (!z5_media_ready()) return -1;
+        /* The common loader preflight also checks SFN-only volumes. */
+        if (i<4) {
+            uintptr_t alias=*(const volatile uintptr_t *)0x401ff028;
+            if (!((int (*)(uintptr_t))0x401f8008)(alias)) return -1;
+            return (int32_t)0x80000010u;
+        }
+#endif
         return ((Open)(uintptr_t)Z5_OPEN)(path, 0, 0);
     }
     return -1;
@@ -98,7 +134,11 @@ static const FxNamedBinding named[] = {
     INTERNAL("rtos.memory.allocate", Z5_ALLOC),
     INTERNAL("rtos.memory.release", Z5_FREE),
     INTERNAL("camera.card.open", (uintptr_t)readonly_open),
+#ifdef Z5_M1
+    INTERNAL("camera.card.read", (uintptr_t)z5_dma_read),
+#else
     INTERNAL("camera.card.read", Z5_READ),
+#endif
     INTERNAL("camera.card.close", Z5_CLOSE),
     {"card.files", FX_BIND_DEVICE, FX_CALL_DEVICE, 1, 0, FX_SDK_FILES, 0, 1, {0}}
 };
@@ -202,11 +242,21 @@ static FxResult wait_for_input(Worker *w, const FxServiceReply *reply, FxResult 
         t->stage = 6;
         atomic_store_explicit(&w->finished, 2u, memory_order_release);
     }
+#ifdef Z5_M1
+    z5_trace_epoch(255);
+#endif
     for (;;) {
         int state = z5_menu_pending();
+#ifdef Z5_M1
+        if (cancelled(w)) state = -1;
+        if (state) z5_trace_epoch(1);
+#endif
         if (state < 0) return FX_INTERRUPTED;
         if (state > 0) return FX_OK;
         FxResult r = fx_port_task_delay_ticks(5);
+#ifdef Z5_M1
+        if (r != FX_OK) z5_trace_epoch(1);
+#endif
         if (r != FX_OK) return r;
     }
 }
@@ -236,6 +286,9 @@ static FxResult process(Worker *w) {
     FxServiceModule *api = w->buf.api;
     FxServiceExchange *exchange = w->buf.exchange;
     for (unsigned n = 0; n < 128; ++n) {
+#ifdef Z5_M1
+        if (cancelled(w)) return FX_INTERRUPTED;
+#endif
         if (!fx_port_session_pending(w->session)) {
             uint64_t now = clock_ms();
             w->service.time_ms = now;
@@ -318,7 +371,13 @@ static FxResult process(Worker *w) {
 static void entry(void *ctx) {
     Worker *w = ctx;
     volatile SessionTrace *t = w->log;
+#ifdef Z5_M1
+    if (atomic_exchange(&w->entered,1u)) exit_task();
+    z5_trace_epoch(1);
+    FxResult r = cancelled(w) ? FX_INTERRUPTED : process(w);
+#else
     FxResult r = process(w);
+#endif
 #ifdef Z5_UI
     if (!w->index) { z5_ui->task_error = (uint32_t)r; z5_menu_cancel(); }
 #endif
@@ -342,6 +401,10 @@ static void entry(void *ctx) {
     if (r == FX_OK) r = closed;
     t->status = (uint32_t)r;
     atomic_store_explicit(&w->finished, 1, memory_order_release);
+#ifdef Z5_M1
+    z5_trace_epoch(255);
+    exit_task();
+#endif
     /* Session storage includes this stack. Keep it until VM teardown. */
 }
 
@@ -349,6 +412,11 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
                 const FxModule *module, int short_name, volatile SessionTrace *trace) {
     if (index >= 2 || !module || !pin || !trace) return FX_ARGUMENT;
     Worker *w = &workers[index];
+#ifdef Z5_M1
+    uint32_t fresh = 0;
+    if (!atomic_compare_exchange_strong(&w->generation,&fresh,1u)) return FX_BUSY;
+    w->owner_id = index+1u;
+#endif
     if (w->session || w->allocation) return FX_BUSY;
     *trace = (SessionTrace){.stage=1};
     w->index = index;
@@ -376,9 +444,21 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
     trace->task_id = (uint32_t)w->task.id;
     if (r != FX_OK) return r;
     for (unsigned n = 0; n < 3000; ++n) {
+#ifdef Z5_M1
+        if (cancelled(w)) {
+            atomic_store(&w->cancel,1u);
+            return FX_INTERRUPTED;
+        }
+#endif
         if (atomic_load_explicit(&w->finished, memory_order_acquire)) return (FxResult)trace->status;
         r = fx_port_task_delay_ticks(1);
+#ifdef Z5_M1
+        if (r != FX_OK) atomic_store(&w->cancel,1u);
+#endif
         if (r != FX_OK) return r;
     }
+#ifdef Z5_M1
+    atomic_store(&w->cancel,1u);
+#endif
     return FX_TIMEOUT;
 }
