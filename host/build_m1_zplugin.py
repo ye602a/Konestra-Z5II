@@ -336,7 +336,9 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
     replay, info = replay_saplugin_v6(plugin, stock)
     _require(replay == image and info["touched_phys_nor_units"] == PROFILES[profile],
              "M1 replay or physical unit mismatch")
-    info.update(profile=profile, source_equal_literal_bytes=0, physical_camera_verified=False,
+    info.update(profile=profile, source_equal_literal_bytes=0,
+                physical_camera_verified=(profile in ("m1-core", "m1-menu", "m2-dynamic")),
+                experimental_no_go=(profile == "m2-base"),
                 plugin_bytes=len(plugin), sha256=sha256_hex(plugin))
     return plugin, info
 
@@ -347,7 +349,12 @@ def main():
     cli.add_argument("--profile", "--m1-profile", choices=PROFILES, required=True)
     cli.add_argument("--build", type=Path, required=True, help="M1 output directory")
     cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--unsafe-experimental-m2-base", action="store_true",
+                     help="Override safety block for parked NO-GO 5-unit m2-base profile (emulation only)")
     args = cli.parse_args()
+    if args.profile == "m2-base" and not args.unsafe_experimental_m2_base:
+        cli.error("m2-base (5-unit Safe Format / VNVM) is parked NO-GO for physical cameras; "
+                  "use --profile m2-dynamic (or pass --unsafe-experimental-m2-base for offline study)")
     if args.out.suffix != ".zplugin":
         cli.error("expected a new .zplugin path")
     manifest = json.loads((args.build / "manifest.json").read_bytes())

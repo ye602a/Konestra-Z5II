@@ -50,6 +50,12 @@ class TestBase(unittest.TestCase):
                                      "--m1-profile", "m2-dynamic", "--out", "build/"+old],
                                     cwd=ROOT, capture_output=True)
             self.assertEqual(result.returncode, 2)
+        blocked = subprocess.run([sys.executable, "-B", "host/build_m1_zplugin.py",
+                                  "--p0", "unused", "--profile", "m2-base",
+                                  "--build", "unused", "--out", "unused.zplugin"],
+                                 cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("NO-GO", blocked.stderr)
 
     @classmethod
     def setUpClass(cls):
