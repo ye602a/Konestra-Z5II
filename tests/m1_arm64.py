@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Run the final M1 branch sites in Unicorn against local C 1.20 EG."""
 import argparse
 import ctypes
@@ -154,16 +155,23 @@ def run(root, stock):
     require(probes and services==[alloc,create,resume] and u.mem_read(ctrl,4)==struct.pack("<I",1)
             and not any(u.mem_read(ctrl+0x6a0,4)),"slot 0 did not claim boot")
     u.mem_write(alias+0x680,b"Y"*8)
+    if recipe["profile"] == "m2-dynamic":
+        dispatch(24, 1)
+        require(u.mem_read(ctrl+0x680,8)==b"Y"*8 and not u.mem_read(ctrl+4,1)[0]&4,
+                "other card removal aborted boot")
     dispatch(27,1)
     require(u.mem_read(ctrl+0x680,8)==b"Y"*8 and not u.mem_read(ctrl+4,1)[0]&4
             and u.mem_read(ctrl,4)==struct.pack("<I",1),"other slot aborted boot")
     dispatch(27,0)
     require(not any(u.mem_read(ctrl+0x680,8)) and u.mem_read(ctrl+4,1)[0]&4
             and u.mem_read(ctrl,4)==struct.pack("<I",2),"boot slot did not abort")
-    for event in (8,11,26,28):
+    events = [8, 11, 26, 28]
+    if recipe["profile"] == "m2-dynamic":
+        events.append(24)
+    for event in events:
         u.mem_write(alias+4,struct.pack("<I",42))
         u.mem_write(alias+0x680,b"Y"*8)
-        dispatch(event,int(event<26))
+        dispatch(event,int(event in (8,11)))
         require(u.mem_read(alias+4,1)[0]&4 and not any(u.mem_read(alias+0x680,8)),"abort gate")
     if "text" in recipe["hooks"]:
         # Use the real C 1.20 ROM tables. Observe the continuation and
@@ -183,11 +191,12 @@ def run(root, stock):
             return struct.unpack("<QI",u.mem_read(req,12))
         first = text_result(0)
         require(first[1]>0 and text_result(65535)==first,"stock sentinel fallback")
-        for index in range(3015,3019):
+        limit = 3271 if recipe["profile"] in ("m2-base", "m2-dynamic") else 3019
+        for index in range(3015,limit):
             ptr,n=text_result(index)
             require(not n and not any(u.mem_read(ptr,2)),"empty extended text")
         require(stock_path==[0,65535],"unexpected stock text path")
-        print("PASS stock sentinel 65535 -> ID 0, extended 3015..3018")
+        print(f"PASS stock sentinel 65535 -> ID 0, extended 3015..{limit-1}")
     print("PASS",recipe["profile"],len(ops),"stock descriptors, DAIF/PAR, slot 1 first, slot 0 owner, power/slot aborts, revoked/mapped/unmapped FX10",len(data[0]),snap["build_tag"])
 
 

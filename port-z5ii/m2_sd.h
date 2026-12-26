@@ -18,12 +18,19 @@ static inline FxResult power_resource(uint32_t op, uint64_t *cookie, const FxSer
         return FX_ARGUMENT;
     Z5PowerSnapshotV1 s;
     if (!z5_power_hud_read_snapshot(&z5_power_cache, &s)) return FX_EMPTY;
+#ifdef Z5_DYNAMIC
+    memset(s.reserved, 0, sizeof s.reserved);
+#endif
     memcpy(a->data, &s, sizeof s);
     a->bytes = sizeof s;
     return FX_OK;
 }
 
-static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s) {
+static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s
+#ifdef Z5_DYNAMIC
+                               , Z5External ext
+#endif
+                               ) {
     const char prefix[] = "Hello | ";
     bool status_ok = s && (s->battery_status == Z5_BATT_OK ||
                            (s->battery_status == Z5_BATT_NONE &&
@@ -36,6 +43,13 @@ static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s
     if (n >= cap) n = cap - 1;
     memcpy(out, prefix, n);
     out[n] = 0;
+#ifdef Z5_DYNAMIC
+    if (valid) {
+        n += z5_power_format_hud(s, out + n, cap - n);
+        if (ext.known && ext.active && n + 5 <= cap) memcpy(out+n, " EXT", 5);
+    }
+#else
     if (valid) z5_power_format_hud(s, out + n, cap - n);
+#endif
 }
 #endif

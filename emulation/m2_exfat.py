@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Private exFAT test image. No block device, mount, or host filesystem driver."""
 import struct
 import subprocess
@@ -35,6 +36,8 @@ def make(tmp, volumes, mode):
         out.truncate(size)
     subprocess.run(["mkfs.exfat", "-c", "32K", partition], check=True)
     folders = {"": 4, "FENESTRA": 5, "FENESTRA/PORTS": 6, "FWEXT": 7, "FURRYKON": 8}
+    if any(k.startswith("FENESTRA/PLUGINS/") for k in volumes):
+        folders["FENESTRA/PLUGINS"] = 9
     locations = {}
     with partition.open("r+b") as disk:
         boot = disk.read(512)
@@ -53,7 +56,7 @@ def make(tmp, volumes, mode):
                 directories[parent].extend(entry(name, cluster, CLUSTER, True))
                 disk.seek(2048 * 512 + cluster * 4)
                 disk.write(bytes([255]) * 4)
-        first = 9
+        first = max(folders.values()) + 1
         for path, data in volumes.items():
             parent, _, name = path.rpartition("/")
             directories[parent].extend(entry(name, first, len(data), False))

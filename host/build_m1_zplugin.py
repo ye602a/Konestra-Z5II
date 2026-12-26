@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Offline Z5II C 1.20 SAPLUGIN v6 packager with local P0 preimage and replay checks."""
 from __future__ import annotations
 
 import argparse
+import m2_sites
 import hashlib
 import json
 import struct
@@ -30,7 +32,9 @@ CONTROL_PAGE_END = 0x40200000
 DISPATCH_SITE_VA = 0x40D63C94
 PTP_TAIL_SITE_VA = 0x40803F68
 TEXT_SITE_VA = 0x40339564
-PROFILES = {"m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214]}
+PROFILES = {"m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
+            "m2-dynamic": [31, 51, 128, 214],
+            "m2-base": [31, 46, 51, 128, 214]}
 
 # SAPLUGIN v6 wire constants (compatible with AnyZcam ZFlashCore / ZFlashKit / ZFlashCli)
 ZPLUGIN_MAGIC = b"ZPLUGIN\0"
@@ -262,12 +266,40 @@ def replay_saplugin_v6(plugin_bytes: bytes, stock_eg: bytes) -> tuple[bytes, dic
     }
 
 
+# Outgoing BL edges and DataService caller edges distinguish matching
+# prologues. Unconditional tail transfers are validated separately.
+CALLS = {
+    0x402e34a4: 0x402e73b0, 0x402e3638: 0x402ec668,
+    0x40d6f55c: 0x40d6f578, 0x40d6f69c: 0x40d6f17c,
+    0x40d6f934: 0x40d7367c, 0x40d6fa08: 0x40d72d6c,
+    0x40d6fa98: 0x40d73904, 0x40d6fac0: 0x40d738ac,
+    0x40fe6990: 0x40d6f870, 0x40fe6ab8: 0x40d6f958,
+    0x40fe69cc: 0x40d6e3cc, 0x40fe6adc: 0x40d6f484,
+}
+TAILS = {0x40d6e3dc: 0x40d6f634, 0x40d6e3f0: 0x40d6f484, 0x40d6e404: 0x40d6fa2c}
+
+
+def check_sites(eg):
+    for name, (site, short, long) in m2_sites.SITES.items():
+        offset = site - EG_BASE_VA
+        for n, digest in ((16, short), (64, long)):
+            _require(sha256_hex(eg[offset:offset+n]) == digest, f"{name}: wrong {n}B prefix")
+
+    for table, link in ((CALLS, 1 << 31), (TAILS, 0)):
+        for site, dest in table.items():
+            word, = struct.unpack_from("<I", eg, site-EG_BASE_VA)
+            _require(word == (encode_arm64_b(site, dest) | link), f"call chain at {site:#x}")
+
+
 def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes:
     """Shared QEMU and offline packager relocation. All offsets relative to U31+0x8000."""
     origin = DEFAULT_LOADER_ORIGIN
     expected = {"dispatch": [DISPATCH_SITE_VA, 0x401fd000, 0x5004],
                 "ptp": [PTP_TAIL_SITE_VA, origin, 24]}
-    if profile == "m1-menu":
+    if profile == "m2-base":
+        for name, site, offset in m2_sites.guards():
+            expected[name] = [site, origin + offset, offset + 112]
+    if profile in ("m1-menu", "m2-base", "m2-dynamic"):
         expected["text"] = [TEXT_SITE_VA, origin+40, 52]
     _require(profile in PROFILES and recipe.get("profile")==profile and
              recipe.get("schema")=="fenestra-z5ii.m1-fragment/v1" and
@@ -279,6 +311,8 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
              recipe.get("fragment_sha256")==sha256_hex(fragment), "bad fragment")
     start = origin-EG_BASE_VA
     _require(not any(eg[UNIT31_VA_MIN-EG_BASE_VA:CONTROL_PAGE_END-EG_BASE_VA]), "dirty Unit 31")
+    if profile in ("m2-base", "m2-dynamic"):
+        check_sites(eg)
     image = bytearray(eg)
     image[start:start+len(fragment)] = fragment
     for name, (site, entry, slot) in expected.items():
@@ -310,7 +344,7 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--p0", required=True, type=Path)
-    cli.add_argument("--profile", choices=PROFILES, required=True)
+    cli.add_argument("--profile", "--m1-profile", choices=PROFILES, required=True)
     cli.add_argument("--build", type=Path, required=True, help="M1 output directory")
     cli.add_argument("--out", type=Path, required=True)
     args = cli.parse_args()
@@ -325,6 +359,13 @@ def main():
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
+    if args.profile in ("m2-base", "m2-dynamic"):
+        for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
+            if name.endswith("fk754.wlm") and name not in manifest["files"]:
+                continue
+            data = (args.build/name).read_bytes()
+            _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
+                     "manifest mismatch: " + name)
     recipe = json.loads(files["qemu/recipe.json"])
     _require(recipe["build_tag"] == manifest["build_tag"], "mismatched build tag")
     plugin, info = build_m1_loader_zplugin(load_stock_eg(args.p0), files["qemu/loader.fragment"],

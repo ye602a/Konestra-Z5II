@@ -70,12 +70,23 @@ typedef struct {
     void (*info)(void *, Z5RawPowerInfo140 *);
     void (*status)(void *, uint32_t *);
     bool (*temperature)(void *, int32_t *);
+#ifdef Z5_DYNAMIC
+    uint32_t (*property)(void *, uint32_t);
+#endif
 } Z5PowerSource;
 
 typedef struct {
     atomic_ullong sequence;
     atomic_uchar data[sizeof(Z5PowerSnapshotV1)];
+#ifdef Z5_DYNAMIC
+    atomic_uchar external;
+#endif
 } Z5PowerCache;
+
+#ifdef Z5_DYNAMIC
+typedef struct { bool known, active; } Z5External;
+bool z5_power_read_local(const Z5PowerCache *, Z5PowerSnapshotV1 *, Z5External *);
+#endif
 
 /* Initialize before publication. Exactly one normal task may poll. */
 void z5_power_cache_init(Z5PowerCache *cache);

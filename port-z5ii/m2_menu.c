@@ -1,0 +1,594 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+/* Two verified dormant native page slots. Rebuild the child only while the
+ * parent is active. All projected labels have GUI-owned stable storage. */
+#include "m2_base.h"
+#include "fenestra_memory.h"
+#include "fenestra_native_menu.h"
+#include "fenestra_native_font.h"
+#include "bindings.h"
+#include "menu.h"
+#include "m2_sd.h"
+static void refresh_power(void);
+#include "session.h"
+#include "z5_slim_menu_text.h"
+static _Atomic uintptr_t *callback;
+
+#define READ(a) (*(volatile uintptr_t *)(uintptr_t)(a))
+#define CALL(a, ret, ...) ((ret (*)(__VA_ARGS__))(uintptr_t)(a))
+#define SLOT(id) ((FxNativePage *)(uintptr_t)(ZUI_ROOT + sizeof(FxNativePage) * (id)))
+
+enum {
+    N = ZUI_STOCK_TEXT_COUNT, L = ZUI_STOCK_LANGUAGE_COUNT, S = ZUI_SETUP_STOCK_ROW_COUNT,
+    LABEL_MAIN=N, LABEL_BACK, LABEL_FIRST, LABEL_ROW=LABEL_FIRST+Z5_MODULES,
+    ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
+    TITLE_MAX=48
+};
+typedef struct {
+    FxPlatformOwner *owner;
+    unsigned index, root;
+    _Atomic unsigned presses;
+#ifdef Z5_DYNAMIC
+    _Atomic unsigned queued, consumed;
+#endif
+    uint64_t focus;
+} App;
+typedef struct {
+    FxNativeDescriptor setup;
+    FxNativeRow rows[S+1];
+    uintptr_t events[S+1];
+    FxNativeEvent nav[FX_NATIVE_EVENTS],entry[FX_NATIVE_EVENTS];
+    FxNativeMenu main,child;
+    FxNativeMenuProfile profile;
+    FxNativeTextBank *bank;
+    z5_slim_text_table texts;
+    z5_slim_text_slot slots[Z5_SLOTS];
+#ifdef Z5_DYNAMIC
+    /* Only these IDs have publishers. The remaining reserved slots resolve
+     * to the slim table's empty string until a page uses them. */
+    z5_dynamic_text dynamic[LABEL_ROW-N+FX_NATIVE_ROWS];
+    uint16_t halves[LABEL_ROW-N+FX_NATIVE_ROWS][2*TITLE_MAX];
+    uint16_t rendered[LABEL_ROW-N+FX_NATIVE_ROWS][TITLE_MAX];
+    unsigned physical_rows;
+#else
+    uint16_t labels[Z5_SLOTS][TITLE_MAX];
+#endif
+    FxUiControl controls[Z5_CONTROLS];
+    uint32_t map[Z5_CONTROLS], count,revision,selected;
+    unsigned terminal;
+    bool scene;
+} Resources;
+static Resources *ui;
+static App apps[Z5_MODULES];
+static unsigned app_count;
+#ifdef Z5_DYNAMIC
+static struct { FxPlatformOwner *owner; unsigned root,revision; } pending[Z5_MODULES];
+static _Atomic unsigned power_owner;
+#endif
+char z5_hud[TITLE_MAX];
+static _Atomic unsigned wake[Z5_MODULES];
+bool z5_wake(unsigned index) { return atomic_exchange(&wake[index],0)!=0; }
+static _Atomic uint32_t cancelled;
+volatile Z5MenuLog *z5_ui;
+/* Per-owner scalars for the isolated QMP harness, outside the FX10 page. */
+_Atomic uint32_t z5_metrics[Z5_MODULES][4];
+
+void z5_menu_init(uintptr_t address) {
+    callback = (_Atomic uintptr_t *)(address + sizeof(Z5MenuLog));
+    z5_ui = (volatile Z5MenuLog *)address;
+    *z5_ui = (Z5MenuLog){.magic=0x35554946u, .version=1u, .stage_offset=ZUI_STAGE};
+}
+
+static void *reserve(void *ctx, uint32_t bytes) {
+    (void)ctx;
+    return CALL(Z5_ALLOC, void *, uint32_t, uint32_t)(bytes, 0u);
+}
+
+static void drop(void *ctx, void *block) {
+    (void)ctx;
+    if (block) CALL(Z5_FREE, void, void *)(block);
+}
+
+static void lock(void) {
+    CALL(ZUI_GUI_LOCK_FN, void, void *)((void *)(uintptr_t)ZUI_GUI_MUTEX);
+}
+
+static void unlock(void) {
+    CALL(ZUI_GUI_UNLOCK_FN, void, void *)((void *)(uintptr_t)ZUI_GUI_MUTEX);
+}
+
+void z5_menu_cancel(void) {
+    atomic_store(&cancelled, 1u);
+    atomic_store(callback, 0);
+}
+
+int z5_menu_pending(void) { return atomic_load(&cancelled) ? -1 : 0; }
+static bool stopped(void) { return atomic_load(&cancelled) || z5_aborted(); }
+
+FxResult z5_register(unsigned i,FxPlatformOwner *owner,unsigned *count) {
+#ifdef Z5_DYNAMIC
+    if (i>=Z5_MODULES || !owner || !count) return FX_ARGUMENT;
+#else
+    if (app_count>=Z5_MODULES || i>=Z5_MODULES || !owner || !count) return FX_ARGUMENT;
+#endif
+    FxUiControl snapshot[Z5_CONTROLS];
+    uint32_t revision=0;
+    FxResult r=fx_ui_snapshot(owner,snapshot,Z5_CONTROLS,count,&revision);
+    if (r!=FX_OK) return r;
+    for (unsigned k=0;k<*count;++k) {
+        FxUiControl *c=&snapshot[k];
+        if (c->kind!=FX_UI_PAGE || c->parent || !(c->flags&FX_UI_VISIBLE)) continue;
+#ifdef Z5_DYNAMIC
+        pending[i].owner=owner;
+        pending[i].root=c->id;
+        pending[i].revision=revision;
+#else
+        apps[app_count++]=(App){.owner=owner,.index=i,.root=c->id};
+        z5_ui->revision=revision;
+#endif
+        return FX_OK;
+    }
+    return FX_EMPTY;
+}
+
+/* Registration is serialized before the next worker starts. A headless
+ * package can precede the first resident UI task in directory order. */
+#ifdef Z5_DYNAMIC
+/* Only the loader appends to the publication list, never a late worker. */
+void z5_adopt(unsigned i) {
+    if (i>=Z5_MODULES || app_count>=Z5_MODULES || !pending[i].root) return;
+    apps[app_count++]=(App){.owner=pending[i].owner,.index=i,.root=pending[i].root};
+    z5_ui->revision=pending[i].revision;
+    if (app_count==1) atomic_store(&power_owner,i+1);
+}
+bool z5_power_owner(unsigned i) { return atomic_load(&power_owner)==i+1; }
+#else
+bool z5_power_owner(unsigned i) { return apps[0].index==i; }
+#endif
+
+void z5_scene_frame(unsigned i,unsigned commands) {
+    atomic_store(&z5_metrics[i][1],commands);
+    atomic_fetch_add(&z5_metrics[i][0],1);
+}
+
+void z5_input_consumed(unsigned i) {
+    for (unsigned j=0;j<app_count;++j) if (apps[j].index==i) {
+        unsigned presses=atomic_fetch_add(&apps[j].presses,1)+1;
+        z5_ui->counter=presses;
+#ifdef Z5_DYNAMIC
+        atomic_fetch_add(&apps[j].consumed,1);
+        __atomic_fetch_add(&z5_ui->consumed,1,__ATOMIC_RELAXED);
+#else
+        z5_ui->consumed++;
+#endif
+        break;
+    }
+}
+
+static void label(unsigned id,const char *s) {
+    unsigned i=id-N;
+    if (i>=Z5_SLOTS) return;
+#ifdef Z5_DYNAMIC
+    if (i>=sizeof ui->dynamic/sizeof *ui->dynamic) return;
+    z5_dynamic_text *d=&ui->dynamic[i];
+    if (!ui->slots[i].dynamic) {
+        if (!z5_slim_text_init(d,ui->halves[i],TITLE_MAX)) return;
+        ui->slots[i].dynamic=d;
+    }
+    const uint16_t *src;
+    uint32_t bytes;
+    if (!z5_slim_text_update(d,s) ||
+        z5_slim_text_resolve(&ui->texts,0,(int32_t)id,&src,&bytes,NULL,NULL)!=Z5_TEXT_BORROWED) return;
+    /* Only pre-publication or GUI callbacks write this native render copy.
+     * Workers publish scalar metrics, never a native pointer or string. */
+    memcpy(ui->rendered[i],src,bytes+2u);
+    z5_slim_text_release(d,src);
+#else
+    ui->slots[i].label=ui->labels[i];
+    ui->slots[i].bytes=z5_ascii_utf16(ui->labels[i],TITLE_MAX,s);
+#endif
+}
+
+static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
+#ifdef Z5_DYNAMIC
+    if (z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL)==Z5_TEXT_BORROWED) {
+        unsigned i=(unsigned)id-N;
+        z5_slim_text_release(ui->slots[i].dynamic,*p);
+        *p=ui->rendered[i];
+    }
+#else
+    (void)z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL);
+#endif
+}
+
+static unsigned append(char *dst,unsigned pos,const char *s) {
+    while (*s && pos<TITLE_MAX-1) {
+        unsigned char c=(unsigned char)*s++;
+        dst[pos++]=(c<32 || c>126) ? '?' : (char)c;
+    }
+    dst[pos]=0;
+    return pos;
+}
+static void number(char *dst,unsigned pos,unsigned value) {
+    char digits[11]={0};
+    unsigned j=10;
+    do { digits[--j]=(char)('0'+value%10); value/=10; } while (value);
+    append(dst,pos,digits+j);
+}
+static void refresh_power(void) {
+    for (unsigned j=0;j<app_count;++j) {
+        char name[TITLE_MAX];
+        unsigned n=append(name,0,z5_packages[apps[j].index].id);
+        if (name[0]>='a' && name[0]<='z') name[0]-=32;
+        Z5PowerSnapshotV1 s;
+#ifdef Z5_DYNAMIC
+        Z5External ext;
+        if (!j && z5_power_read_local(&z5_power_cache,&s,&ext)) {
+            char title[48];
+            power_title(title,sizeof title,&s,ext);
+#else
+        if (!j && z5_power_hud_read_snapshot(&z5_power_cache,&s)) {
+            char title[48];
+            power_title(title,sizeof title,&s);
+#endif
+            if (title[5]) append(name,n,title+5);
+        }
+        if (!j) append(z5_hud,0,name);
+        label(LABEL_FIRST+j,name);
+    }
+}
+static FxResult text_resources(void) {
+    const uintptr_t *attrs=(const uintptr_t *)ZUI_OLD_ATTRS;
+    const uint8_t *font=(const uint8_t *)ZUI_OLD_FONTS;
+    ui->texts=(z5_slim_text_table){ui->slots,Z5_SLOTS,true};
+    label(LABEL_MAIN,"Fenestra");
+    label(LABEL_BACK,"Back");
+    refresh_power();
+    z5_ui->languages=L;
+    z5_ui->labels=Z5_SLOTS;
+    return fx_native_text_bank_create((FxIndexMemory){NULL,reserve,drop},font,attrs,
+            N,L,N+Z5_SLOTS,font[ZUI_SETUP_TEMPLATE_TEXT_ID],
+            ((const uint8_t *)attrs[1])[ZUI_SETUP_FIRST_TEXT_ID],&ui->bank);
+}
+
+static uint32_t idle(void *p) { (void)p; return 1; }
+static uint32_t opened(void *p) {
+    if (stopped()) return 1;
+    refresh_power();
+    if (p==SLOT(ZUI_MAIN)) ++z5_ui->main_open;
+    if (p==SLOT(ZUI_HELLO)) ++z5_ui->hello_open;
+    return 1;
+}
+static void blur(App *app) {
+    if (app->focus) {
+        (void)fx_ui_focus_close(app->owner,app->focus);
+        app->focus=0;
+        atomic_store(&wake[app->index],1);
+    }
+}
+static uint32_t closed(void *p) {
+    if (p==SLOT(ZUI_HELLO) && !stopped()) blur(&apps[ui->selected]);
+    ++z5_ui->close;
+    return 1;
+}
+static uint32_t enter_main(void *p) {
+    (void)p;
+    if (!stopped()) refresh_power();
+    ++z5_ui->setup_enter;
+    return 1;
+}
+static uint32_t go_back(void *p) {
+    (void)p;
+    if (!stopped() && app_count) blur(&apps[ui->selected]);
+    ++z5_ui->back;
+    return 1;
+}
+static uint32_t released(void *);
+static uint32_t activate(void *);
+static const uintptr_t callbacks[]={(uintptr_t)opened,(uintptr_t)closed,(uintptr_t)idle,
+                                    (uintptr_t)idle,(uintptr_t)idle};
+static void navigation(FxNativeMenu *m,unsigned back,bool child) {
+    unsigned n=ui->terminal;
+    for (unsigned row=0;row<m->descriptor.count;++row) {
+        FxNativeEvent *events=m->handlers[row];
+        if (child) {
+            events[n+1]=events[n];
+            events[n]=(FxNativeEvent){677,(uintptr_t)released,0,ZUI_MENU_STAY_SELECTOR};
+        }
+        for (unsigned i=0;i<n;++i) {
+            FxNativeEvent *e=&events[i];
+            if (e->event==682 || e->event==689 || e->event==716) {
+                e->condition=0;
+                e->callback=(uintptr_t)go_back;
+                e->next=back;
+            }
+        }
+    }
+}
+static void row_label(App *app,unsigned row,const FxUiControl *c) {
+    char buf[TITLE_MAX];
+    unsigned n=append(buf,0,c->label);
+    if (c->kind==FX_UI_SWITCH) append(buf,n,c->value ? " On" : " Off");
+    else if (c->kind==FX_UI_CHOICE && c->value<FX_UI_OPTIONS && c->value<c->option_count)
+        append(buf,append(buf,n," "),c->options[c->value]);
+    else if (c->text[0]) append(buf,append(buf,n," "),c->text);
+    else if (c->kind==FX_UI_ACTION && app->index<z5_count &&
+             !memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_HELLO_DIGEST,32))
+        number(buf,append(buf,n," "),atomic_load(&app->presses));
+    label(LABEL_ROW+row,buf);
+}
+static void scene_label(App *app) {
+    char buf[TITLE_MAX];
+    unsigned frames=atomic_load(&z5_metrics[app->index][0]);
+    unsigned n=append(buf,0,app->focus ? "Pause" : "Play");
+    if (frames) number(buf,append(buf,n," | Frames "),frames);
+    label(LABEL_ROW,buf);
+}
+static FxResult project(App *app,bool build) {
+    unsigned count=0,rev=0;
+    FxResult r=fx_ui_snapshot(app->owner,ui->controls,Z5_CONTROLS,&count,&rev);
+    if (r!=FX_OK) return r;
+    unsigned n=0;
+    for (unsigned i=0;i<count;++i) {
+        FxUiControl *c=&ui->controls[i];
+        if (!(c->flags&FX_UI_VISIBLE) || c->parent!=app->root) continue;
+        if (n>=FX_NATIVE_ROWS-1) return FX_BOUNDS;
+#ifndef Z5_DYNAMIC
+        if (!build && (n>=ui->count || c->id!=ui->map[n])) return FX_STALE;
+#endif
+        ui->map[n]=c->id;
+        row_label(app,n++,c);
+    }
+#ifdef Z5_DYNAMIC
+    /* The current surface still owns its original number of rows. Rebind
+     * visible rows now, retire deleted rows, rebuild geometry on re-entry. */
+    if (build) ui->physical_rows=n ? n : 1;
+    else {
+        for (unsigned j=n;j<ui->physical_rows;++j) label(LABEL_ROW+j,"-");
+        if (n>ui->physical_rows) {
+            n=ui->physical_rows;
+            label(LABEL_FIRST+(unsigned)(app-apps),"Updated | Reopen for more");
+        }
+    }
+#else
+    if (!build && n!=ui->count) return FX_STALE;
+#endif
+    ui->revision=rev;
+    ui->count=n;
+    ui->scene=!n;
+    if (!n) scene_label(app);
+    return FX_OK;
+}
+static FxResult child_page(unsigned index) {
+    if (index>=app_count) return FX_BOUNDS;
+    App *app=&apps[index];
+    ui->selected=index;
+    FxResult r=project(app,true);
+    if (r!=FX_OK) return r;
+    FxNativeEntry entries[FX_NATIVE_ROWS];
+    unsigned n=ui->count ? ui->count : 1;
+    for (unsigned j=0;j<n;++j)
+        entries[j]=(FxNativeEntry){LABEL_ROW+j,ID_ACTION+j,0,0,(uintptr_t)activate,ZUI_MENU_STAY_SELECTOR};
+    entries[n]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
+    memset(&ui->child,0,sizeof ui->child);
+    r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_FIRST+index,entries,n+1,callbacks);
+    if (r==FX_OK) navigation(&ui->child,ZUI_MAIN,true);
+    return r;
+}
+static uint32_t enter_child(void *p) {
+    (void)p;
+    if (stopped()) return 0;
+    unsigned index=fx_native_page_row_index(SLOT(ZUI_MAIN));
+    FxResult r=child_page(index);
+    z5_ui->last_route=r;
+    if (r!=FX_OK) { ++z5_ui->rejected; return 0; }
+    *SLOT(ZUI_HELLO)=ui->child.page;
+    ++z5_ui->hello_enter;
+    atomic_fetch_add(&z5_metrics[apps[index].index][2],1);
+    return 1;
+}
+static FxResult route(App *app,unsigned row) {
+#ifdef Z5_DYNAMIC
+    if (!z5_slot_online(app->index)) return FX_STATE;
+#endif
+    if (ui->scene && !row) {
+        if (app->focus) { blur(app); return FX_OK; }
+        return fx_ui_focus_open(app->owner,app->root,&app->focus);
+    }
+    if (row>=ui->count) return FX_BOUNDS;
+    FxUiControl c;
+    FxResult r=fx_ui_get_control_v2(app->owner,ui->map[row],&c);
+    if (r!=FX_OK) return r;
+    if (c.parent!=app->root || !(c.flags&FX_UI_ENABLED)) return FX_STALE;
+    unsigned event=FX_INPUT_ACTIVATE,value=0;
+    if (c.kind==FX_UI_SWITCH || c.kind==FX_UI_CHOICE) {
+        unsigned options=c.kind==FX_UI_SWITCH ? 2 : c.option_count;
+        if (!options) return FX_BOUNDS;
+        event=FX_INPUT_CHANGE;
+        value=(c.value+1)%options;
+    } else if (c.kind!=FX_UI_ACTION) return FX_CAPABILITY;
+    return fx_ui_route_observed(app->owner,&c,ui->revision,event,value);
+}
+static uint32_t activate(void *p) {
+    (void)p;
+    if (stopped()) return 1;
+    App *app=&apps[ui->selected];
+    unsigned row=fx_native_page_row_index(SLOT(ZUI_HELLO));
+    FxResult r=route(app,row);
+    z5_ui->last_route=r;
+    if (r==FX_OK) {
+        atomic_fetch_add(&z5_metrics[app->index][3],1);
+#ifdef Z5_DYNAMIC
+        if (!ui->scene) atomic_fetch_add(&app->queued,1);
+#endif
+        atomic_store(&wake[app->index],1);
+        if (!ui->scene) { ++z5_ui->actions; atomic_fetch_add(&z5_ui->queued,1); }
+    } else ++z5_ui->rejected;
+    return 1;
+}
+static uint32_t released(void *arg) {
+    (void)arg;
+    if (stopped()) return 1;
+    App *app=&apps[ui->selected];
+#ifdef Z5_DYNAMIC
+    unsigned wanted=atomic_load(&app->queued);
+    for (unsigned i=0;i<12 && wanted!=atomic_load(&app->consumed);++i)
+#else
+    unsigned wanted=atomic_load(&z5_ui->queued);
+    for (unsigned i=0;i<12 && wanted!=z5_ui->consumed;++i)
+#endif
+        CALL(Z5_TASK_DELAY,int32_t,uint32_t)(1);
+    if (stopped() || project(app,false)!=FX_OK) return 1;
+    FxNativePage *page=SLOT(ZUI_HELLO);
+    if (!page->content) return 1;
+#ifdef Z5_DYNAMIC
+    for (unsigned i=0;i<ui->physical_rows;++i) {
+#else
+    for (unsigned i=0;i<(ui->count ? ui->count : 1);++i) {
+#endif
+        void *row=CALL(ZUI_GUI_FIND_ROW,void *,uint32_t,void *)(ID_ACTION+i,(void *)page->content);
+        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW)
+            CALL(ZUI_GUI_MARK_DIRTY,void,void *,uint32_t)(row,1);
+    }
+    CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
+    CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);
+    if (!ui->scene) z5_ui->repaint=z5_ui->consumed;
+    return 1;
+}
+
+static int roots_ok(void) {
+    return READ(ZUI_PAGE_ROOTS + 16u) == ZUI_ROOT &&
+        READ(ZUI_TEXT_POOL_ROOT) == ZUI_OLD_POOLS && READ(ZUI_TEXT_OFFSETS_ROOT) == ZUI_OLD_OFFSETS &&
+        READ(ZUI_FONT_MAP_ROOT) == ZUI_OLD_FONTS && READ(ZUI_TEXT_ATTR_ROOT) == ZUI_OLD_ATTRS &&
+        *(volatile uint32_t *)(uintptr_t)ZUI_TEXT_COUNT_ADDR == 65535u &&
+        SLOT(ZUI_SETUP_PAGE_ID)->identity == ((ZUI_SETUP_PAGE_ID<<16)|2u) &&
+        SLOT(ZUI_SETUP_PAGE_ID)->descriptor == ZUI_SETUP_DESCRIPTOR;
+}
+
+static int free_slot(FxNativePage *p) {
+    const volatile unsigned char *s = (const volatile unsigned char *)p;
+    for (unsigned i=0; i<sizeof(*p); ++i) if (s[i]) return 0;
+    return 1;
+}
+
+static FxResult build_pages(void) {
+    const FxNativeDescriptor *d = (const FxNativeDescriptor *)ZUI_SETUP_DESCRIPTOR;
+    if (d->count != S || d->header != ZUI_SETUP_HEADER || d->rows != ZUI_SETUP_ROWS ||
+        d->events != ZUI_SETUP_EVENTS) return FX_INTEGRITY;
+    const FxNativeRow *rows = (const FxNativeRow *)d->rows;
+    const FxNativeRow *tmpl = rows + ZUI_SETUP_TEMPLATE_ROW_INDEX;
+    const uintptr_t *events = (const uintptr_t *)d->events;
+    if (rows[0].word[0] != ZUI_SETUP_FIRST_TEXT_ID || tmpl->word[0] != ZUI_SETUP_TEMPLATE_TEXT_ID ||
+        events[ZUI_SETUP_TEMPLATE_ROW_INDEX] != ZUI_MENU_NAV_TABLE) return FX_INTEGRITY;
+    const FxNativeEvent *nav = (const FxNativeEvent *)ZUI_MENU_NAV_TABLE;
+    static const unsigned prefix[] = ZUI_PREFIX;
+    unsigned n = 0;
+    for (; n<sizeof(prefix)/sizeof(*prefix); ++n) {
+        if (nav[n].event != prefix[n]) return FX_INTEGRITY;
+        ui->nav[n] = nav[n];
+    }
+    if (nav[ZUI_TERM].event != 1015u) return FX_INTEGRITY;
+    ui->nav[n] = nav[ZUI_TERM];
+    FxNativeMenuProfile profile = {
+        .page=SLOT(ZUI_SETUP_PAGE_ID), .row=tmpl, .navigation=ui->nav, .terminal=1015u,
+        .back_event=689, .select_events={690,695,715,730}, .stay=ZUI_MENU_STAY_SELECTOR,
+        .back=ZUI_SETUP_PAGE_ID
+    };
+    if (n+1>=FX_NATIVE_EVENTS) return FX_BOUNDS;
+    ui->terminal=n;
+    FxNativeEntry entries[Z5_MODULES+1];
+    for (unsigned j=0;j<app_count;++j)
+        entries[j]=(FxNativeEntry){LABEL_FIRST+j,ID_MODULE+j,1,0,(uintptr_t)enter_child,ZUI_HELLO};
+    entries[app_count]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_SETUP_PAGE_ID};
+    FxResult r=fx_native_menu_build(&ui->main,&profile,ZUI_MAIN,LABEL_MAIN,entries,app_count+1,callbacks);
+    if (r!=FX_OK) return r;
+    navigation(&ui->main,ZUI_SETUP_PAGE_ID,false);
+    ui->profile=profile;
+    ui->profile.back=ZUI_MAIN;
+    if (app_count && (r=child_page(0))!=FX_OK) return r;
+    r = fx_native_menu_link(ui->entry, ui->nav, profile.terminal, profile.select_events,
+                             (uintptr_t)enter_main, ZUI_MAIN);
+    if (r != FX_OK) return r;
+    ui->setup = *d;
+    memcpy(ui->rows+1, rows, S*sizeof(*rows));
+    memcpy(ui->events+1, events, S*sizeof(*events));
+    ui->rows[0] = *tmpl;
+    ui->rows[0].word[0] = LABEL_MAIN;
+    ui->rows[0].word[2] = 65535u;
+    ui->rows[0].word[6] = ID_ENTRY;
+    ui->events[0] = (uintptr_t)ui->entry;
+    ui->setup.rows = (uintptr_t)ui->rows;
+    ui->setup.events = (uintptr_t)ui->events;
+    ui->setup.count = S+1;
+    z5_ui->stock = S;
+    return FX_OK;
+}
+
+/* Publish only while the setup page is dormant, on an otherwise empty GUI
+ * stack. Previous stock indices resolve to identical bytes on either side of
+ * the swap. Publish the expanded descriptor last. */
+FxResult z5_menu_publish(void) {
+    z5_ui->publication = 1;
+    if (atomic_load(&cancelled)) return FX_STATE;
+    for (unsigned i=0; !roots_ok(); ++i) {
+        if (z5_aborted() || atomic_load(&cancelled)) return FX_INTERRUPTED;
+        if (i == 500u) return FX_TIMEOUT;
+        if (CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1)) return FX_IO;
+    }
+    ui = reserve(0, sizeof(*ui));
+    if (!ui) return FX_BUDGET;
+    memset(ui, 0, sizeof(*ui));
+    z5_ui->publication = 2;
+#ifdef Z5_DYNAMIC
+    ui->texts=(z5_slim_text_table){ui->slots,Z5_SLOTS,true};
+#endif
+    FxResult r = build_pages();
+    if (r == FX_OK) {
+        z5_ui->publication = 3;
+        r = text_resources();
+    }
+    const size_t arena=sizeof(*ui)+sizeof apps+sizeof z5_metrics+sizeof wake+sizeof z5_hud
+#ifdef Z5_DYNAMIC
+        +sizeof pending+sizeof power_owner
+#endif
+        ;
+    if (r==FX_OK && arena+ui->bank->bytes>=250000u) r=FX_BUDGET;
+    if (r == FX_OK) {
+        z5_ui->publication = 4;
+        lock();
+        FxNativePage *setup = SLOT(ZUI_SETUP_PAGE_ID);
+        FxNativePage *cur = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+        uint32_t busy_mask = (!roots_ok() ? 1u : 0u) |
+                             (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
+                             (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
+                             (setup->content ? 8u : 0u) |
+                             (setup->surface ? 16u : 0u) |
+                             ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
+        if (z5_aborted() || atomic_load(&cancelled)) r=FX_INTERRUPTED;
+        else if (busy_mask) {
+            /* Physical Z5II boots straight into LiveView page 1590 (stack depth 1).
+             * Only reject when Setup/Fenestra/Hello itself is active or roots/slots are dirty. */
+            z5_ui->last_route = busy_mask;
+            z5_ui->last_page = cur ? (cur->identity >> 16) : 0u;
+            r = FX_BUSY;
+        } else {
+            z5_ui->last_page = cur ? (cur->identity >> 16) : 0u;
+            z5_ui->arena_bytes = (uint32_t)arena + ui->bank->bytes;
+            READ(ZUI_FONT_MAP_ROOT) = (uintptr_t)ui->bank->fonts;
+            READ(ZUI_TEXT_ATTR_ROOT) = (uintptr_t)ui->bank->attributes;
+            atomic_store_explicit(callback,(uintptr_t)text,memory_order_release);
+            *SLOT(ZUI_MAIN) = ui->main.page;
+            if (app_count) *SLOT(ZUI_HELLO) = ui->child.page;
+            atomic_thread_fence(memory_order_release);
+            *(volatile uintptr_t *)&setup->descriptor = (uintptr_t)&ui->setup;
+            z5_ui->publication = 5;
+        }
+        unlock();
+    }
+    if (r != FX_OK) {
+        if (ui->bank) fx_native_text_bank_destroy((FxIndexMemory){0,reserve,drop}, ui->bank);
+        drop(0, ui);
+        ui = 0;
+        z5_ui->reason = r;
+    }
+    return r;
+}

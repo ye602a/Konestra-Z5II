@@ -7,6 +7,9 @@ _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2 && ATOMIC_CHAR_LOCK_FREE == 2,
 void z5_power_cache_init(Z5PowerCache *cache)
 {
     atomic_init(&cache->sequence, 0);
+#ifdef Z5_DYNAMIC
+    atomic_init(&cache->external, 0);
+#endif
     for (size_t i = 0; i < sizeof cache->data / sizeof cache->data[0]; ++i)
         atomic_init(&cache->data[i], 0);
 }
@@ -21,6 +24,10 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
     uint32_t status;
     int32_t temp;
     src->info(src->context, &raw);
+#ifdef Z5_DYNAMIC
+    uint32_t p4 = src->property ? src->property(src->context, 0x4f00) : UINT32_MAX;
+    uint32_t p5 = src->property ? src->property(src->context, 0x5a00) : UINT32_MAX;
+#endif
     src->status(src->context, &status);
     bool measured = src->temperature(src->context, &temp);
 
@@ -69,11 +76,23 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
     const unsigned char *bytes = (const unsigned char *)&s;
     for (size_t i = 0; i < sizeof s; ++i)
         atomic_store(&cache->data[i], bytes[i]);
+#ifdef Z5_DYNAMIC
+    bool known = s.valid && p4 <= 2 && p5 <= 1;
+    atomic_store(&cache->external, known ? 1u + (p4 == 1 || p5 == 1) : 0u);
+#endif
     atomic_store(&cache->sequence, seq + 2);
     return true;
 }
 
+#ifdef Z5_DYNAMIC
 bool z5_power_hud_read_snapshot(const Z5PowerCache *cache, Z5PowerSnapshotV1 *out)
+{
+    return z5_power_read_local(cache, out, NULL);
+}
+bool z5_power_read_local(const Z5PowerCache *cache, Z5PowerSnapshotV1 *out, Z5External *ext)
+#else
+bool z5_power_hud_read_snapshot(const Z5PowerCache *cache, Z5PowerSnapshotV1 *out)
+#endif
 {
     if (!cache || !out)
         return false;
@@ -85,7 +104,13 @@ bool z5_power_hud_read_snapshot(const Z5PowerCache *cache, Z5PowerSnapshotV1 *ou
         unsigned char *bytes = (unsigned char *)&copy;
         for (size_t i = 0; i < sizeof copy; ++i)
             bytes[i] = atomic_load(&cache->data[i]);
+#ifdef Z5_DYNAMIC
+        unsigned power = atomic_load(&cache->external);
+#endif
         if (before == atomic_load(&cache->sequence) && copy.abi == Z5_POWER_ABI) {
+#ifdef Z5_DYNAMIC
+            if (ext) *ext = (Z5External){power != 0, power == 2};
+#endif
             *out = copy;
             return true;
         }
@@ -150,10 +175,12 @@ size_t z5_power_format_hud(const Z5PowerSnapshotV1 *s, char *out, size_t cap)
             put(&t, 'C');
         }
     }
+#ifndef Z5_DYNAMIC
     if (valid && (s->usb_charge_state == 3 || s->usb_charge_state == 4))
         append(&t, " USB-PD");
     if (valid && s->ac_power)
         append(&t, " AC");
+#endif
     if (t.cap)
         t.out[t.used < t.cap ? t.used : t.cap - 1] = '\0';
     return t.used;

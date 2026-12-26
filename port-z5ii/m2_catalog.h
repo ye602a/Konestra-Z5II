@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+/* Private to port.c. A portable module's name never grants authority. */
+static FxResult inspect(void *ctx, const void *data, uint32_t n) {
+    Z5Package *p = ctx;
+    const uint8_t *file = data;
+    const unsigned ui_caps = FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING;
+    const unsigned files = FX_SDK_FILES | FX_SDK_QUERY | FX_SDK_BINDING;
+    if (n != p->package_size || n < 128 || file[8] != 2 || file[9] || file[10] || file[11] ||
+        !same32(file+24, portable) || fx_module_header_entry(file,n) != FX_MODULE_ENTRY_SERVICES)
+        return FX_INTEGRITY;
+    FxModule *m = &catalog[z5_count];
+    FxResult r = fx_module_inspect_digest(file, n, identity, ui_caps | files, 256*1024, m, p->digest);
+    if (r != FX_OK) return r;
+    if (m->prepared || m->entry_abi != FX_MODULE_ENTRY_SERVICES ||
+        m->optional_capabilities || m->init_array_count) return FX_CAPABILITY;
+    for (unsigned j=0; j<m->segment_count; ++j)
+        if (m->segments[j].flags & FX_SEG_NOR_DECL) return FX_CAPABILITY;
+    if (m->required_capabilities & FX_SDK_FILES) {
+        static const uint8_t trusted[32] = Z5_FK_DIGEST;
+        if (!equal(p->id,"fk754") || !same32(p->digest,trusted) ||
+            m->required_capabilities != files) return FX_CAPABILITY;
+    } else if (m->required_capabilities & ~((uint64_t)ui_caps)) return FX_CAPABILITY;
+    /* v2 embeds body SHA-256, not a CRC field. Bind the complete second
+     * read (including its header) to this independent CRC and SHA-256. */
+    p->crc = fx_card_payload_crc32(file,n);
+    p->allowed = (uint32_t)m->required_capabilities;
+    return FX_OK;
+}
+
+static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
+    *p = (Z5Package){.native="A:\\FENESTRA\\", .logical="FENESTRA/"};
+    fx_port_decode_module_dirent_name(data, p->name, sizeof p->name);
+    unsigned n=0;
+    while (p->name[n]) ++n;
+    if (n < 5 || !equal(p->name+n-4, ".wlm")) return 0;
+    for (unsigned k=0; k<n-4; ++k) {
+        char c=p->name[k];
+        if (!(c>='a' && c<='z') && !(c>='0' && c<='9') && c!='-' && c!='_') return 0;
+        p->id[k]=c;
+    }
+    for (unsigned k=0; k<z5_count; ++k)
+        if (equal(z5_packages[k].id,p->id)) return 0;
+    uint64_t size=0;
+    for (unsigned k=0;k<8;++k) size |= (uint64_t)data[0x218+k] << (8*k);
+    if (size<128 || size>65536) return 0;
+    p->package_size=(uint32_t)size;
+    /* The pinned SDK stages flat logical paths. Resolve a nested file only
+     * at our private VFS boundary, and recheck its observed digest on load. */
+    memcpy(p->logical+9,p->name,n+1);
+    memcpy(p->native+12,p->name,n+1);
+    memcpy(p->actual,p->native,12);
+    if (plugins) memcpy(p->actual+12,"PLUGINS\\",8);
+    memcpy(p->actual+(plugins?20:12),p->name,n+1);
+    return 1;
+}
+
+#ifdef Z5_DYNAMIC
+/* Rejected packages do not consume one of the eight executable slots.
+ * Keep bounded scalar evidence by directory ordinal, never path pointers. */
+struct { uint32_t count, ordinal, status, nested; } z5_rejected;
+#endif
+static FxResult scan(int plugins) {
+    int32_t fd=-1;
+    uint32_t err=((uint32_t (*)(const char *,int32_t *))Z5_DIR_OPEN)(
+        plugins ? "A:\\FENESTRA\\PLUGINS" : "A:\\FENESTRA", &fd);
+    if (plugins && err==0x80000010u) return FX_OK;
+    if (err || fd<0) { trace->native_error=err; return FX_IO; }
+    FxResult result=FX_OK;
+    for (unsigned j=0; z5_count<Z5_MODULES; ++j) {
+        if (z5_aborted()) { result=FX_INTERRUPTED; break; }
+        if (j==512) { result=FX_BOUNDS; break; }
+        _Alignas(8) uint8_t data[0x220]={0};
+        err=((uint32_t (*)(int32_t,void *))Z5_DIR_NEXT)(fd,data);
+        if (err==0x80000030u) break;
+        if (err) { trace->native_error=err; result=FX_IO; break; }
+        ++trace->dir_count;
+        Z5Package *p=&z5_packages[z5_count];
+        if ((data[0x20e]&0x18) || !candidate(p,data,plugins)) continue;
+        FxResult r=fx_card_boot_read(borrowed->io,p->actual,128,p->package_size,25,5000,inspect,p);
+        if (r==FX_OK) {
+            trace->seen |= 1u<<z5_count++;
+            trace->inspected=trace->seen;
+#ifdef Z5_DYNAMIC
+        } else {
+            z5_rejected.count++;
+            z5_rejected.ordinal=j;
+            z5_rejected.status=(uint32_t)r;
+            z5_rejected.nested=(unsigned)plugins;
+            /* A failed close leaves VFS ownership uncertain. A bad file
+             * alone never aborts a mounted, otherwise healthy card. */
+            if (r==FX_CLOSE || z5_aborted() ||
+                borrowed->io->mount_state(borrowed->io->context)!=FX_CARD_MOUNT_READY) {
+                result=r;
+                break;
+            }
+        }
+#else
+        } else if (r==FX_INTERRUPTED || r==FX_CLOSE || r==FX_IO) { result=r; break; }
+#endif
+    }
+    return ((uint32_t (*)(int32_t))Z5_DIR_CLOSE)(fd) ? FX_CLOSE : result;
+}
+
+static FxResult load_all(void) {
+    trace->phase=2;
+    FxResult r=scan(0);
+    if (r==FX_OK && z5_count<Z5_MODULES) r=scan(1);
+    if (r!=FX_OK) return r;
+    trace->phase=3;
+#ifndef Z5_DYNAMIC
+    r=z5_guard_start(borrowed->alias_address);
+    if (r!=FX_OK) return r;
+#endif
+    trace->phase=4;
+    for (unsigned i=0;i<z5_count;++i) {
+        Z5Package *p=&z5_packages[i];
+        trace->current=i;
+        volatile SessionTrace *log=i<2 ?
+            (volatile SessionTrace *)(borrowed->alias_address+512+512*i) : &z5_extra[i-2];
+        atomic_fetch_or(&active,1u<<i);
+        r=z5_run(i,p->package_size,p->allowed,p->digest,&catalog[i],0,log);
+#ifdef Z5_DYNAMIC
+        if (z5_aborted()) return FX_INTERRUPTED;
+        if (isolate_slot(&active,i,r,&log->status)) continue;
+        if (log->ui_count) z5_adopt(i);
+#else
+        if (r!=FX_OK) return r;
+#endif
+        if (log->app_phase==FX_OWNER_FINISHED) atomic_fetch_and(&active,~(1u<<i));
+        if (i<2) {
+            trace->item[i].size=p->package_size;
+            trace->item[i].image=catalog[i].bytes;
+            trace->item[i].entry=catalog[i].entry_offset;
+            trace->item[i].entry_kind=catalog[i].entry_abi;
+            trace->item[i].caps=p->allowed;
+            trace->item[i].base=log->base;
+            trace->item[i].prepared=1;
+        }
+        trace->prepared |= 1u<<i;
+    }
+    trace->phase=5;
+    return FX_OK;
+}

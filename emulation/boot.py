@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Launch a fresh, isolated QEMU guest. No writable firmware files or device I/O."""
 import argparse
 from collections import Counter, deque
@@ -279,7 +280,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
     ensure(manifest == (root / "manifest.json").read_bytes(), "build changed during staging")
     stats = stats_class()
     with ExitStack() as stack:
-        tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/tmp", prefix="fenestra-card-")))
+        tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=getattr(args, "scratch", "/tmp"), prefix="fenestra-card-")))
         volumes = ({k: v for k, v in files.items() if not k.startswith("qemu/")}
                    if m2 else card.layout(files, args.mode))
         sd, extents = make_card(tmp, volumes, args.mode)
@@ -378,6 +379,8 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
                         state["power_polls"] = (power[0] | power[1] << 32) // 2
                         state["power_snapshot"] = power[2:]
                     state["nor_fragment"] = sha(files[card.FRAG])
+                if hasattr(args, "readback"):
+                    args.readback(qmp, state)
                 pc = [qmp.pc(i) for i in range(4)]
                 qmp.call("quit")
                 completed = True

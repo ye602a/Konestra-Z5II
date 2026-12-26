@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#ifndef Z5_M2_BASE_H
+#define Z5_M2_BASE_H
+#include <stdbool.h>
+#include "fenestra_platform.h"
+#include "session.h"
+#ifdef Z5_DYNAMIC
+#include "dynamic_policy.h"
+uint32_t z5_pool_remaining(void);
+void z5_slot_stopped(unsigned index);
+void z5_adopt(unsigned index);
+bool z5_slot_online(unsigned index);
+#endif
+
+enum { Z5_MODULES=8, Z5_CONTROLS=34, Z5_SLOTS=256 };
+typedef struct {
+    char name[64], id[64], native[80], logical[80], actual[96];
+    uint32_t package_size, allowed, crc;
+    uint8_t digest[32];
+} Z5Package;
+extern Z5Package z5_packages[Z5_MODULES];
+extern unsigned z5_count;
+FxResult z5_guard_start(uintptr_t alias);
+FxResult z5_register(unsigned index, FxPlatformOwner *owner, unsigned *count);
+bool z5_wake(unsigned index);
+bool z5_power_owner(unsigned index);
+void z5_input_consumed(unsigned index);
+void z5_scene_frame(unsigned index, unsigned commands);
+#endif

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Stage pinned external inputs in a private temporary directory."""
 import json
 import os
@@ -29,7 +30,10 @@ def stage(name, rev, destination):
 @contextmanager
 def private_build():
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="fenestra-build-") as tmp:
+    directory = Path(tempfile.gettempdir())
+    if not directory.resolve().is_relative_to((ROOT / "build").resolve()):
+        directory = Path("/tmp")
+    with tempfile.TemporaryDirectory(dir=directory, prefix="fenestra-build-") as tmp:
         base = Path(tmp)
         stage("wl", "revision", base / "sdk")
         yield base

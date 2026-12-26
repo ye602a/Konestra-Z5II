@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <stdio.h>
+#include <string.h>
+#include "fenestra_port_card_shim.h"
+#include "fenestra_card_payload.h"
+#include "fenestra_sha256.h"
+#include "m2_base.h"
+#include "fenestra_core_runtime.h"
+#include "menu.h"
+#include "fenestra_native_menu.h"
+#include "fenestra_native_font.h"
+#include "z5_slim_menu_text.h"
+#define CHECK(c) do { if (!(c)) { fprintf(stderr,"line %d: %s\n",__LINE__,#c); return 1; } } while (0)
+
+static const uint8_t portable[32]=FX_MODULE_PORTABLE_IDENTITY_INIT, identity[32]={0};
+static FxModule catalog[8];
+Z5Package z5_packages[8];
+unsigned z5_count;
+#include "base_functions.h"
+#ifdef Z5_DYNAMIC
+static _Atomic uint32_t active;
+bool z5_slot_online(unsigned i) { return (atomic_load(&active)&(1u<<i))!=0; }
+#endif
+
+static FxResult put(FxPlatformOwner *o,unsigned kind,unsigned id) {
+    FxUiControl c={.abi=1,.bytes=sizeof c,.id=id,.parent=id==1 ? 0 : 1,.kind=kind,
+                   .flags=FX_UI_VISIBLE|FX_UI_ENABLED,.label="Control"};
+    FxServiceRequest q={.operation=FX_S_UI,.arg={FX_UI_PUT},.bytes=sizeof c};
+    FxServiceReply a={0};
+    memcpy(q.data,&c,sizeof c);
+    return fx_platform_dispatch(o,&q,&a);
+}
+static void word(uint8_t *p,uint32_t v) { memcpy(p,&v,4); }
+static int packages(void) {
+    uint8_t pkg[156]="FENESTRA";
+    word(pkg+8,2); word(pkg+12,128); word(pkg+16,1); word(pkg+20,1);
+    memcpy(pkg+24,portable,32);
+    word(pkg+88,sizeof pkg); word(pkg+92,4); word(pkg+100,1);
+    word(pkg+108,FX_SDK_MENU); word(pkg+116,1);
+    word(pkg+132,152); word(pkg+136,4); word(pkg+140,4);
+    word(pkg+144,FX_READ|FX_EXECUTE); word(pkg+148,4);
+    fx_sha256(pkg+128,28,pkg+56);
+    uint8_t data[0x220]={0};
+    word(data+0x218,sizeof pkg);
+    for (;z5_count<Z5_MODULES;++z5_count) {
+        Z5Package *p=&z5_packages[z5_count];
+        snprintf((char *)data,14,"UI%u.WLM",z5_count);
+        CHECK(candidate(p,data,z5_count%2));
+        CHECK((strstr(p->actual,"PLUGINS")!=NULL)==(z5_count%2));
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_OK);
+        CHECK(p->allowed==FX_SDK_MENU && p->crc==fx_card_payload_crc32(pkg,sizeof pkg));
+        pkg[152]^=1;
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_INTEGRITY);
+        pkg[152]^=1;
+        word(pkg+116,2);
+        CHECK(inspect(p,pkg,sizeof pkg)!=FX_OK);
+        word(pkg+116,1);
+        word(pkg+108,FX_SDK_NATIVE);
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+        word(pkg+108,FX_SDK_FILES);
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+        word(pkg+108,FX_SDK_MENU);
+        word(pkg+92,1);
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_BOUNDS);
+        word(pkg+92,4);
+    }
+    Z5Package other;
+    CHECK(!candidate(&other,data,1));
+    memcpy(data,"../x.wlm",9);
+    CHECK(!candidate(&other,data,0));
+    return 0;
+}
+int main(void) {
+    CHECK(!packages());
+    static Resources storage;
+    static Z5MenuLog log;
+    ui=&storage;
+    z5_ui=&log;
+    ui->texts=(z5_slim_text_table){ui->slots,Z5_SLOTS,true};
+#ifdef Z5_DYNAMIC
+    active=7;
+    volatile uint32_t status=0;
+    CHECK(isolate_slot(&active,2,FX_TIMEOUT,&status) && status==FX_TIMEOUT && active==3);
+    CHECK(isolate_slot(&active,1,FX_INTEGRITY,&status) && status==FX_INTEGRITY && active==1);
+    CHECK(!isolate_slot(&active,0,FX_OK,&status) && active==1);
+    _Atomic unsigned claim=STARTING;
+    CHECK(claim_start(&claim,TIMED_OUT) && !claim_start(&claim,REGISTERING));
+    claim=STARTING;
+    CHECK(claim_start(&claim,REGISTERING) && !claim_start(&claim,TIMED_OUT));
+    CHECK(!admit_session(Z5_FLOOR,1,1) && !admit_session(UINT32_MAX,UINT32_MAX,65536));
+    CHECK(admit_session(10000000,250000,2000));
+    active=255;
+    label(LABEL_ROW,"One");
+    const uint16_t *pin,*native;
+    unsigned size=0;
+    CHECK(z5_slim_text_resolve(&ui->texts,0,LABEL_ROW,&pin,&size,NULL,NULL)==Z5_TEXT_BORROWED);
+    label(LABEL_ROW,"Two");
+    text(0,LABEL_ROW,&native,&size);
+    CHECK(native==ui->rendered[LABEL_ROW-N] && native[0]=='T' && pin[0]=='O' && size==6);
+    z5_slim_text_release(ui->slots[LABEL_ROW-N].dynamic,pin);
+#else
+    label(3270,"Last");
+    const uint16_t *ptr=NULL;
+    unsigned bytes=0;
+    CHECK(z5_slim_text_resolve(&ui->texts,0,3270,&ptr,&bytes,NULL,NULL)==Z5_TEXT_STATIC && bytes==8);
+    CHECK(z5_slim_text_resolve(&ui->texts,0,3271,&ptr,&bytes,NULL,NULL)==Z5_TEXT_FALLBACK);
+#endif
+    static FxPlatformOwner owners[8];
+    FxNamedBinding b={.name="example",.kind=FX_BIND_DEVICE,.version=1,.address=1};
+    FxPlatform platform={.abi=FX_PLATFORM_ABI,.count=1,.bindings=&b};
+    for (unsigned i=0;i<8;++i) {
+        CHECK(fx_platform_init(&owners[i],&platform,i+1,1,FX_SDK_MENU)==FX_OK);
+        CHECK(put(&owners[i],FX_UI_PAGE,1)==FX_OK);
+        CHECK(put(&owners[i],FX_UI_ACTION,7)==FX_OK);
+        CHECK(put(&owners[i],FX_UI_SWITCH,8)==FX_OK);
+        unsigned n=0;
+        CHECK(z5_register(i,&owners[i],&n)==FX_OK && n==3);
+#ifdef Z5_DYNAMIC
+        z5_adopt(i);
+#endif
+    }
+    for (unsigned i=0;i<8;++i) {
+        CHECK(z5_power_owner(i)==(i==0));
+        CHECK(project(&apps[i],true)==FX_OK && ui->count==2);
+        CHECK(route(&apps[i],0)==FX_OK && route(&apps[i],1)==FX_OK);
+        CHECK(project(&apps[i],false)==FX_OK && ui->controls[2].value==1);
+        FxUiEvent e;
+        CHECK(fx_ui_poll_event(&owners[(i+1)%8],&e)==FX_EMPTY);
+        CHECK(fx_ui_poll_event(&owners[i],&e)==FX_OK && e.control==7 && e.event==FX_INPUT_ACTIVATE);
+        CHECK(fx_ui_poll_event(&owners[i],&e)==FX_OK && e.control==8 && e.event==FX_INPUT_CHANGE && e.value==1);
+        CHECK(route(&apps[i],2)==FX_BOUNDS);
+    }
+#ifdef Z5_DYNAMIC
+    apps[0].queued=3;
+    apps[1].queued=1;
+    z5_input_consumed(1);
+    CHECK(apps[0].consumed==0 && apps[1].queued==apps[1].consumed);
+    CHECK(put(&owners[7],FX_UI_ACTION,9)==FX_OK);
+    CHECK(project(&apps[7],false)==FX_OK && ui->count==2 && ui->physical_rows==2);
+    CHECK(project(&apps[7],true)==FX_OK && ui->count==3 && ui->physical_rows==3);
+    active=127;
+    CHECK(route(&apps[7],0)==FX_STATE);
+#endif
+    for (unsigned i=0;i<8;++i) fx_platform_destroy(&owners[i]);
+    return 0;
+}

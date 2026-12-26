@@ -1,5 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """M1-only transformations on the locked, disposable SDK export."""
 import hashlib
+import m2_sites
 from pathlib import Path
 import subprocess
 
@@ -13,7 +15,7 @@ def cut(text, start, stop, replacement=""):
     return text[:text.index(start)] + replacement + text[text.index(stop):]
 
 
-def adapt(text, native):
+def adapt(text, native, dynamic=False):
     # M1 accepts PIE only. Do not allow flat images to overwrite the companion.
     text = cut(text, "    if (!data || !bytes", "\n}\n\ntypedef struct {\n    FxCardPayloadHeader",
                "    (void)offset; (void)data; (void)bytes; return FX_CAPABILITY;")
@@ -56,6 +58,13 @@ static void start(uint32_t slot)""")
     native = native.replace("    return NATIVE(FX_BOOT_OPEN,", """
     if (!NATIVE(0x401f8008,int (*)(uintptr_t))(fx_card_boot_active_alias())) return -1;
     return NATIVE(FX_BOOT_OPEN,""").replace("NATIVE(FX_BOOT_READ,", "NATIVE(0x401f8004,")
+    if dynamic:
+        text = text.replace("event == 11 ||", "event == 11 || event == 24 ||")
+        text = text.replace("if (event>=26 && event<=28)",
+                            "if (event==24 || (event>=26 && event<=28))")
+        text = text.replace("if (owner<=1 &&", "if (event==24 && slot!=0) return fx_card_boot_original(message,synchronous);\n                if (owner<=1 &&")
+        if text.count("event==24") != 2 or text.count("event == 24") != 1:
+            raise ValueError("CardRemove policy drift")
     dispatch = text[text.index("static void start(uint32_t slot)"):]
     if any(call in dispatch for call in ("fx_card_boot_mount_state(", "fx_card_boot_wait_ms(",
                                          "fx_card_boot_read(", "barrier_wait(", "request_abort(")):
@@ -67,12 +76,25 @@ static void start(uint32_t slot)""")
 
 
 def companion(out, loader, recipe, profile):
-    menu = profile == "m1-menu"
+    menu = profile in ("m1-menu", "m2-base", "m2-dynamic")
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
+    source_tag = tag
+    # Preserve the two released M1 identities. The old tag hashed unrelated
+    # SD sources too, so even a power-only change invalidated an M1 rebuild.
+    legacy = {"m2-base": "m1-7668a4ed", "m1-menu": "m1-9f9e9f87", "m1-core": "m1-0d3318eb"}
+    if profile in legacy and hashlib.sha256(loader).hexdigest() == (
+            "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"):
+        tag = legacy[profile]
+    extra = []
     flags = ["--target=aarch64-none-elf", "-Oz", "-Wall", "-Wextra", "-Werror", "-fPIC",
              "-ffreestanding", "-fno-builtin", "-mgeneral-regs-only", "-mstrict-align",
              "-fno-stack-protector", "-fvisibility=hidden", "-DZ5_M1=1", f'-DZ5_BUILD_TAG="{tag}"']
+    if profile == "m2-base":
+        flags.append("-DZ5_M2_BASE=1")
+        extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.guards()]
+    if profile == "m2-dynamic":
+        flags.append("-DZ5_DYNAMIC=1")
     if menu:
         flags.append("-DZ5_SLIM_MENU=1")
 
@@ -93,7 +115,7 @@ SECTIONS {
   /DISCARD/ : { *(.comment) *(.eh_frame*) *(.note*) }
 }
 """)
-    run("ld.lld", "-T", "tail.ld", "--no-undefined", "--defsym=ptp_continue=0x40803f6c",
+    run("ld.lld", *extra, "-T", "tail.ld", "--no-undefined", "--defsym=ptp_continue=0x40803f6c",
         "--defsym=text_continue=0x40339568", "m1_static_tail.S.o", "m1_fx10.c.o", "-o", "tail.elf")
     if run("llvm-nm", "-u", "tail.elf").strip() or "no relocations" not in run("llvm-readelf", "-r", "tail.elf"):
         raise ValueError("non-static companion")
@@ -101,6 +123,8 @@ SECTIONS {
                 if (parts := line.split()) and parts[0].startswith(".")}
     symbols = {name: int(addr, 16) for addr, _, name in
                (line.split() for line in run("llvm-nm", "--defined-only", "tail.elf").splitlines())}
+    if profile == "m2-dynamic" and any(k.startswith("m2_") for k in symbols):
+        raise ValueError("unexpected storage vector in dynamic tail")
     if [symbols[k] for k in ("m1_lookup", "m1_dma", "m1_safe")] != [ORIGIN, ORIGIN+4, ORIGIN+8]:
         raise ValueError("tail vector moved")
     run("llvm-objcopy", "-O", "binary", "tail.elf", "tail.bin")
@@ -109,7 +133,18 @@ SECTIONS {
              "ptp": [0x40803f68, ORIGIN, symbols["m1_ptp_word"]-ORIGIN]}
     if menu:
         hooks["text"] = [0x40339564, symbols["m1_text"], symbols["m1_text_word"]-ORIGIN]
+    if profile == "m2-base":
+        for name, site, offset in m2_sites.guards():
+            hooks[name] = [site, symbols["m2_" + name], offset + 112]
     image = tail.ljust(0x5000, b"\0") + loader
+    released = {"m2-base": "3d002519ad953206651da7cdc04d17d1a0d78fed1c5ae08248e86cd4d8b44df0",
+                "m1-menu": "3617cfbee1dec263a88d50e36cf73e75fc02bcb9bccaf1281155b27f74d5270e",
+                "m1-core": "64468570b9a842a842de985541a83fc815e6ee8d898d2abb9c53b49b72f32404"}
+    if tag != source_tag and hashlib.sha256(image).hexdigest() != released[profile]:
+        if image.count(tag.encode()) != 1:
+            raise ValueError("ambiguous M1 tag")
+        image = image.replace(tag.encode(), source_tag.encode())
+        tag = source_tag
     if any(image[k:k+4] != bytes(4) for _, _, k in hooks.values()):
         raise ValueError("non-zero displaced instruction")
     return image, dict(schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,

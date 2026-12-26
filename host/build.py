@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Build an emulation-only card and a non-standalone QEMU loader fragment."""
 import argparse
 import hashlib
@@ -49,13 +50,13 @@ def core_build(tmp):
     return b.read_core(tmp / "core")
 
 
-def modules_build(tmp, sdk):
+def modules_build(tmp, sdk, base=False):
     modules = {}
     for name, source in (("hello", "examples/hello/module.c"), ("demo", "modules/demo/sdk.c")):
         dst = tmp / name
         subprocess.run([sys.executable, "-B", sdk / "host/build_sdk_module.py",
                         sdk / source, "--id", name, "--output-dir", dst,
-                        "--portable", "--required", "0x100000" if name == "hello" else "0x370000"], cwd=sdk, check=True, stdout=subprocess.DEVNULL)
+                        "--portable", "--required", "0x100000" if name == "hello" else ("0x310000" if base else "0x370000")], cwd=sdk, check=True, stdout=subprocess.DEVNULL)
         pkg = (dst / (name + ".wlm")).read_bytes()
         ensure(struct.unpack_from("<I", pkg, 8)[0] == 2 and
                struct.unpack_from("<I", pkg, 116)[0] == 1, "expected portable WLM v2")
@@ -88,7 +89,8 @@ def boot_fragment(tmp, p, eg, m1=None):
     # becomes readable at event 25. Blocking CREATE_2ND stalls the app
     # sequence until shutdown. Keep the v3 wire layout and clear EARLY_BARRIER.
     source = loader.ROOT / "src" / "card_boot_entry.c"
-    ensure(source.resolve().is_relative_to("/tmp") or source.resolve().is_relative_to("/var/tmp"),
+    ensure(source.resolve().is_relative_to("/tmp") or source.resolve().is_relative_to("/var/tmp") or
+           (tmp.parent.resolve().is_relative_to(OUT.resolve()) and source.resolve().is_relative_to(tmp.resolve() / "sdk")),
            "temporary SDK archive required")
     original = source.read_bytes()
     text = original.decode()
@@ -105,7 +107,7 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode())
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic")
         native.write_text(code)
     try:
         source.write_text(text)
@@ -133,6 +135,7 @@ FK_SHA = "7fd58c75c3a997d62ba598d18dbeb59395c53d438c0612e9555fb051b1ca06d1"
 M1_CORE_SHA = "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e"
 M1_HELLO_SHA = "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
 POWER_PREIMAGES = {
+    0x406af528: "3aa3de555e7a85e85818a7a4323db84cdb1578283e04fa6dcf2bc879bde62a39",
     0x40e87d68: "b36d8a169ec43a1525904e65872b314e060e00805018d22dd426d7806c4dc30e",
     0x40e87d4c: "f73add6c7e9f256fe5da29a88c76c53a0cc5d3474a2f7777b8e75ebbdec9c415",
     0x40e87e24: "4c7fef609a8d1110a559739b9e41a7dc6defe26a231d478f771282b6d9b842da",
@@ -159,13 +162,18 @@ def initializer(digest):
     return "{" + ",".join(str(v) for v in bytes.fromhex(digest)) + "}"
 
 
-def bindings(out, p, core, hello, m2=False):
+def bindings(out, p, core, hello, m2=False, base=False):
     fields = {"ALLOC": "rtos.memory.allocate", "FREE": "rtos.memory.release",
               **{op.upper(): "camera.card." + op for op in ("open", "read", "close")},
               **{"TASK_" + op.upper(): "rtos.task." + op for op in ("create", "resume", "delay")},
               **{"DIR_" + op.upper(): "camera.card.directory." + op
                  for op in ("open", "next", "close")}}
     lines = []
+    if base:
+        for key in ("unlink","rmdir","mkdir","write"):
+            section = "functions" if key == "write" else "extensions"
+            name = "camera.card.write" if key == "write" else "card." + key
+            lines.append(f"#define Z5_{key.upper()} UINT64_C({p[section][name]})")
     for macro, key in fields.items():
         ensure(p["evidence"][key]["level"] in ("LIVE_VERIFIED", "STATIC_HIGH"),
                f"unsafe or unverified binding: {key}")
@@ -182,22 +190,41 @@ def bindings(out, p, core, hello, m2=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
+MULTI = ("m2-base", "m2-dynamic")
+
+
 def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
-    bindings(out, p, core, hello, m2)
+    bindings(out, p, core, hello, m2, m1 == "m2-base")
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
             '#define FX_PORT_HEAP_ALLOCATE Z5_ALLOC', '#define FX_PORT_HEAP_RELEASE Z5_FREE',
             *(f'#define FX_PORT_TASK_{op} Z5_TASK_{op}' for op in ('CREATE', 'RESUME', 'DELAY')),
             *(f'#define FX_PORT_DDR_{kind} UINT64_C({v})'
               for kind, v in zip(('MIN', 'MAX'), p['ddr_range'], strict=True))]
+    if m1 == "m2-dynamic":
+        # The SDK requests pool 1 for temporary package reads. Redirect only
+        # that private adapter. Every other Port allocation requires pool 0.
+        conf[2] = "#define FX_PORT_HEAP_ALLOCATE z5_package_temp"
+        with (out / "bindings.h").open("a", encoding="ascii") as header:
+            header.write("#undef Z5_ALLOC\n#define Z5_ALLOC ((uintptr_t)z5_general)\n"
+                         "void *z5_general(unsigned,unsigned);\n"
+                         "void *z5_package_temp(unsigned,unsigned);\n"
+                         f"#define Z5_POOL_ALLOC UINT64_C({p['functions']['rtos.memory.allocate']})\n")
     (out / "platform_port_profile.h").write_text("\n".join(conf) + "\n", encoding="ascii")
     common = ("port_task.c", "port_address_space.c", "port_exec_context.c", "port_module_stage.c",
               "port_module_session.c", "private_call.S", "user_call.S")
     sources = [PORT / "port.c", PORT / "session.c", *("src/platform/common/" + f for f in common)]
     defines = ["FX_CARD_PORT_INPUTS=1"]
+    if m1 in MULTI:
+        defines.append("Z5_M2_BASE=1")
+        sources[sources.index("src/platform/common/port_module_session.c")] = PORT / "m2_session.c"
+        if m1 == "m2-dynamic":
+            defines.append("Z5_DYNAMIC=1")
+        else:
+            sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
     if m2:
-        ensure(m1 == "m1-menu" and ui, "M2 requires Slim-Menu")
+        ensure(m1 in ("m1-menu", *MULTI) and ui, "M2 requires Slim-Menu")
         defines.append("Z5_M2_SD=1")
         sources.append(PORT / "z5_power_status.c")
     if m1:
@@ -206,7 +233,7 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
             sources.append(PORT / "z5_slim_menu_text.c")
             defines.append("Z5_SLIM_MENU=1")
     if ui:
-        sources.append(PORT / "menu.c")
+        sources.append(PORT / ("m2_menu.c" if m1 in MULTI else "menu.c"))
         defines.append("Z5_UI=1")
     objs = b.compile_pie_sources(out, "port", sources, defines=tuple(defines))
     iat, imports = b.build_port_iat_source(out, core["exports"], objs)
@@ -234,6 +261,14 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
                 relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
     if m2:
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
+    if m1 in MULTI:
+        if m1 == "m2-dynamic":
+            ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
+                   "storage hooks in dynamic Port")
+            meta["pools_offset"] = syms["z5_pools"][0]
+            meta["rejected_offset"] = syms["z5_rejected"][0]
+        meta.update(extra_offset=syms["z5_extra"][0], metrics_offset=syms["z5_metrics"][0],
+                    hud_offset=syms["z5_hud"][0])
     return bytes(data), meta
 
 
@@ -254,10 +289,27 @@ def publish(out, files):
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None):
     port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2)
+    dynamic = recipe.get("profile") == "m2-dynamic"
+    if dynamic:
+        # The locked SDK exports every function by default. Relink only the
+        # verified Port imports so section GC can discard unused subsystems.
+        import build_card_fenestra as b
+        original = b.defined_object_functions
+        try:
+            b.defined_object_functions = lambda objs: set(original(objs)).intersection(meta["imports"])
+            b.build_core(tmp / "compact")
+            core, boot = b.read_core(tmp / "compact")
+        finally:
+            b.defined_object_functions = original
+        ensure(set(core["exports"]) == set(meta["imports"]) and
+               core["core_abi_sha256"] == CORE_ABI, "compact Core ABI or import drift")
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
              "FENESTRA/hello.wlm": mods["hello"]}
     if m2:
-        ensure(sha(boot) == M1_CORE_SHA and sha(mods["hello"]) == M1_HELLO_SHA, "M1 Core/hello drift")
+        ensure((dynamic or sha(boot) == M1_CORE_SHA) and sha(mods["hello"]) == M1_HELLO_SHA, "M1 Core/hello drift")
+        if recipe["profile"] in MULTI:
+            files.update({"FENESTRA/demo.wlm": mods["demo"], "qemu/loader.fragment": frag,
+                          "qemu/recipe.json": as_json(recipe)})
         if fk754 is not None:
             files["FENESTRA/fk754.wlm"] = read_fk(fk754)
     else:
@@ -269,7 +321,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=FK_SHA if m2 else POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
-    if m2:
+    if recipe.get("profile") == "m2-base":
+        manifest.update(sd_only=False, nor_units=[31, 46, 51, 128, 214])
+    elif recipe.get("profile") == "m2-dynamic":
+        manifest.update(sd_only=False, nor_units=[31, 51, 128, 214])
+    elif m2:
         manifest.update(sd_only=True, nor_units=[31, 51, 128, 214])
     if "profile" in recipe:
         manifest["m1_profile"] = recipe["profile"]
@@ -281,25 +337,30 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
 
 
 def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
+    base = m1 in MULTI
     with private_build() as tmp:
         sdk = prepare(tmp)
         eg = verify.read_eg(p0)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
+        if base:
+            from build_m1_zplugin import check_sites
+            check_sites(eg)
+            check_power(eg)
         if m2:
             check_power(eg)
             m1 = "m1-menu"
             frag, recipe = None, dict(profile=m1, build_tag="m1-164b5e99")
         else:
             frag, recipe = boot_fragment(tmp, p, eg, m1)
-        mods = modules_build(tmp, sdk)
+        mods = modules_build(tmp, sdk, base)
         core, boot = core_build(tmp)
         ui = None
-        if menu or m1 == "m1-menu":
+        if menu or m1 in ("m1-menu", *MULTI):
             import menu_profile
             (tmp / "port").mkdir(exist_ok=True)
             ui = menu_profile.write(tmp / "port", p, eg, tmp / "hello" / "module.elf")
-        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2, fk754=fk754)
+        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754)
 
 
 if __name__ == "__main__":
@@ -308,11 +369,18 @@ if __name__ == "__main__":
     cli.add_argument("--out", type=Path)
     cli.add_argument("--menu", action="store_true", help="build the separate native-menu Port under build/ui")
     cli.add_argument("--m1", action="store_true")
-    cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu"))
+    cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu", *MULTI))
     cli.add_argument("--m2-sd", action="store_true", help="SD only, existing m1-menu NOR")
     cli.add_argument("--fk754", type=Path, help="include the pinned optional fk754.wlm in the SD tree")
     args = cli.parse_args()
-    if args.fk754 and not args.m2_sd:
+    if args.m1_profile in MULTI:
+        args.m1 = True
+        args.out = args.out or OUT / args.m1_profile
+        if not args.out.resolve().is_relative_to(OUT.resolve() / args.m1_profile):
+            cli.error(f"outputs must stay under build/{args.m1_profile}")
+        if not args.fk754 and (args.out / "FENESTRA/fk754.wlm").exists():
+            args.fk754 = args.out / "FENESTRA/fk754.wlm"
+    elif args.fk754 and not args.m2_sd:
         cli.error("--fk754 requires --m2-sd")
     if args.m2_sd:
         if args.menu or args.m1 or args.m1_profile:
