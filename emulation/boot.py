@@ -274,12 +274,14 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
     root = getattr(args, "m1_build", None) or (OUT / "ui" if display else OUT)
     manifest = (root / "manifest.json").read_bytes()
     profile_id = verify.digest(verify.DEFAULT.read_bytes())
-    files = card.inputs(args.poc, root)
+    m2 = getattr(args, "m2_inputs", None)
+    files = m2(root) if m2 else card.inputs(args.poc, root)
     ensure(manifest == (root / "manifest.json").read_bytes(), "build changed during staging")
     stats = stats_class()
     with ExitStack() as stack:
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/tmp", prefix="fenestra-card-")))
-        volumes = card.layout(files, args.mode)
+        volumes = ({k: v for k, v in files.items() if not k.startswith("qemu/")}
+                   if m2 else card.layout(files, args.mode))
         sd, extents = make_card(tmp, volumes, args.mode)
         images = guest_images(args, files)
         if display:
@@ -369,6 +371,13 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
                 state = collect(qmp)
                 if getattr(args, "m1_build", None):
                     state["m1_state"] = qmp.words(CTRL + 0x688, 8)
+                if m2:
+                    if state.get("sessions"):
+                        offset = json.loads(manifest)["port"]["power_cache_offset"]
+                        power = qmp.words(int(state["port"]["port"], 16) + offset, 14)
+                        state["power_polls"] = (power[0] | power[1] << 32) // 2
+                        state["power_snapshot"] = power[2:]
+                    state["nor_fragment"] = sha(files[card.FRAG])
                 pc = [qmp.pc(i) for i in range(4)]
                 qmp.call("quit")
                 completed = True
@@ -390,7 +399,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
                   "firmware": verify.EG_SHA, "profile": profile_id,
                   "manifest": sha(manifest), "sdk": LOCK["wl"]["revision"],
                   "inputs": {"li": LI_SHA, "loader": loader_digest,
-                             "poc": sha(files[card.POC])},
+                             "poc": sha(files[card.POC]) if not m2 else args.fk_digest},
                   "li_units": units, "single": args.single, "wall_seconds": round(time.monotonic() - start, 2),
                   "qemu": sha(exe.read_bytes()), "revision": LOCK["qemu"]["pr2"],
                   "code": child.returncode, "slot1": stats.attached, "dma_log_samples": stats.dma,

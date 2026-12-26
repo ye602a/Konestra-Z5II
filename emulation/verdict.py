@@ -112,11 +112,12 @@ def evaluate(d, manifest, *, minimum=8.0, interactive_presses=None, ui_variant=N
     build_bytes = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("ascii")
     require(hashlib.sha256(build_bytes).hexdigest() == d["manifest"], "wrong manifest digest")
     require(d["firmware"] == manifest["firmware"] and d["sdk"] == manifest["sdk"] and
-            d["inputs"]["poc"] == manifest["external_module_sha256"] and
+            d["inputs"]["poc"] == (None if manifest.get("sd_only") else manifest["external_module_sha256"]) and
             manifest["emulation_only"] is True and manifest["abi"] ==
             {"loader": 3, "core_port": 3, "wlm": 2, "el0_service": 1}, "build or input identity")
     require(all(DIGEST.fullmatch(d[k]) for k in ("qemu", "profile", "manifest")), "missing digests")
-    expected = set(NAMES) - {SKIP.get(mode)}
+    m2_hello = manifest.get("sd_only") is True and mode == "full" and interactive_presses is not None
+    expected = set(NAMES[:3]) if m2_hello else set(NAMES) - {SKIP.get(mode)}
     require(set(d["coverage"]) == set(d["files"]) == set(d["file_bytes"]) == expected, "card inventory")
     for name in expected:
         meta = manifest["files"][name] if name != POC else {
@@ -129,9 +130,10 @@ def evaluate(d, manifest, *, minimum=8.0, interactive_presses=None, ui_variant=N
     c, t = d.get("control", {}), d.get("port", {})
     observed = (d["state"], c.get("stage"), c.get("result"), c.get("gate"),
                 t.get("phase"), t.get("seen"), t.get("prepared"))
-    require(observed == END[mode], "unexpected final state")
+    end = (4, 8, 0, 42, 5, 1, 1) if m2_hello else END[mode]
+    require(observed == end, "unexpected final state")
     events = d["events"]
-    require(events and tuple(events[-1][1:]) == END[mode] and events[0][1] == 0 and
+    require(events and tuple(events[-1][1:]) == end and events[0][1] == 0 and
             all(a[0] <= b[0] for a, b in zip(events, events[1:])), "startup sequence")
     require(d["wall_seconds"] - events[-1][0] >= minimum, "short terminal observation")
     if c:
@@ -150,13 +152,18 @@ def evaluate(d, manifest, *, minimum=8.0, interactive_presses=None, ui_variant=N
             require(t["inspected"] == int(mode == "bad-poc"), "inspection boundary")
         return errors
 
-    require(t["inspected"] == 3 and t["short_alias"] == 2 and c["progress"] == 19, "catalog or progress")
+    require((t["inspected"], t["short_alias"], c["progress"]) ==
+            ((1, 0, 18) if m2_hello else (3, 2, 19)), "catalog or progress")
     calls = expected_calls(mode)
     if interactive_presses is not None:
         calls[0].extend([[23, 4, 0, 0], [23, 4, 0, 12]] * interactive_presses)
-    require(len(d["sessions"]) == 2 and svc == sum(map(len, calls)), "EL0 session or SVC count")
+    if m2_hello:
+        calls = calls[:1]
+        require(d["power_polls"] > 1 and d["power_snapshot"][0] == 0x300001 and not d["m1_state"][0] & 255 and
+                d["m1_state"][5:] == [1, 0, 1], "power polling or M1 ownership")
+    require(len(d["sessions"]) == len(calls) and svc == sum(map(len, calls)), "EL0 session or SVC count")
     addresses = {t["core"], t["port"]}
-    for i, key in enumerate(("hello", "furrykon")):
+    for i, key in enumerate(("hello", "furrykon")[:len(calls)]):
         row, obj = d["sessions"][i], t[key]
         addresses.add(row["base"])
         n = len(calls[i])
@@ -171,9 +178,12 @@ def evaluate(d, manifest, *, minimum=8.0, interactive_presses=None, ui_variant=N
         require(row["requests"] == calls[i] and row["app_phase"] == i+1 and
                 row["checks"] >= n+1 and row["sequence"] == row["returns"] == row["entries"] ==
                 row["exits"] == n, key + " service transcript")
-    require(len(addresses) == 4, "image overlap")
-    h, p = d["sessions"]
+    require(len(addresses) == len(calls) + 2, "image overlap")
+    h = d["sessions"][0]
     require(h["ui_count"] == 2 and not h["file_opens"] and not h["path_mask"], "hello controls")
+    if m2_hello:
+        return errors
+    p = d["sessions"][1]
     count = FLAG.get(mode, 6)
     safe = mode in FLAG
     require(p["file_opens"] == count and p["path_mask"] == (1 << count) - 1 and

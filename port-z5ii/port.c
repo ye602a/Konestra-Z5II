@@ -26,10 +26,16 @@ typedef struct {
 } Pin;
 static const Pin pins[COUNT] = {
     {"hello.wlm", "hello", Z5_HELLO_BYTES, FX_SDK_MENU, Z5_HELLO_DIGEST},
+#ifdef Z5_M2_SD
+    {"fk754.wlm", "fk754", Z5_FK_BYTES,
+#else
     {"furrykon_fenestra_poc.wlm", "furrykon_fenestra_poc", Z5_FK_BYTES,
+#endif
         FX_SDK_QUERY | FX_SDK_FILES | FX_SDK_BINDING, Z5_FK_DIGEST}
 };
+#ifndef Z5_M2_SD
 static const char alias_poc[] = "furryk~1.wlm";
+#endif
 static const uint8_t portable[32] = FX_MODULE_PORTABLE_IDENTITY_INIT;
 static const uint8_t identity[32] = Z5_EG;
 typedef struct {
@@ -127,10 +133,14 @@ static FxResult discover(void) {
         fx_port_decode_module_dirent_name(data, name, sizeof name);
         for (unsigned j = 0; j < COUNT; ++j) {
             if (!equal(name, pins[j].name)) {
+#ifdef Z5_M2_SD
+                continue;
+#else
                 /* The virtual card has one fixed 8.3 alias. A match is only
                  * a candidate; the entire file must still match its pin. */
                 if (j != 1 || !equal(name, alias_poc)) continue;
                 trace->short_alias |= 1u << j;
+#endif
             }
             uint64_t n = 0;
             for (unsigned k = 0; k < 8; ++k)
@@ -182,7 +192,10 @@ static FxResult load_all(void) {
         if (atomic_load(gate) & FX_BOOT_GATE_ABORT) return FX_INTERRUPTED;
         char path[64] = "A:\\FENESTRA\\";
         unsigned k = sizeof("A:\\FENESTRA\\") - 1;
-        const char *leaf = trace->short_alias & (1u << i) ? alias_poc : pins[i].name;
+        const char *leaf = pins[i].name;
+#ifndef Z5_M2_SD
+        if (trace->short_alias & (1u << i)) leaf = alias_poc;
+#endif
         for (const char *p = leaf; *p; ++p) {
             if (k >= sizeof(path) - 1u) return FX_BOUNDS;
             path[k++] = *p;

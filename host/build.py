@@ -128,6 +128,29 @@ def boot_fragment(tmp, p, eg, m1=None):
 
 POC_SHA = "fa66e4bdc94269e6c1a2b78307d8c5c9b3ecf077c5fb6547694f9f778dbcdf47"
 POC_SIZE = 7540
+FK_SIZE = 7776
+FK_SHA = "7fd58c75c3a997d62ba598d18dbeb59395c53d438c0612e9555fb051b1ca06d1"
+M1_CORE_SHA = "b83971e9705ef4333b5a9d92894065cdca1173219c3f9a0b92a89c286e1d7f8e"
+M1_HELLO_SHA = "2bc43eb8248bbe1c3a541e257482ecbc36f28c694a47827f4f0e33076733712a"
+POWER_PREIMAGES = {
+    0x40e87d68: "b36d8a169ec43a1525904e65872b314e060e00805018d22dd426d7806c4dc30e",
+    0x40e87d4c: "f73add6c7e9f256fe5da29a88c76c53a0cc5d3474a2f7777b8e75ebbdec9c415",
+    0x40e87e24: "4c7fef609a8d1110a559739b9e41a7dc6defe26a231d478f771282b6d9b842da",
+}
+
+
+def check_power(eg):
+    for va, expected in POWER_PREIMAGES.items():
+        ensure(sha(verify.view(eg, va, 16)) == expected, f"power entry mismatch at {va:#x}")
+
+
+def read_fk(path):
+    ensure(path.is_file() and path.stat().st_size == FK_SIZE, "expected 7776-byte fk754.wlm")
+    data = path.read_bytes()
+    ensure(sha(data) == FK_SHA, "wrong fk754.wlm pin")
+    return data
+
+
 CORE_ABI = "e0ba55d2a0210cccdba54c0a550e85a922d002175381522c68cdbe2e1fdc5cff"
 PORTABLE = hashlib.sha256(b"fenestra.portable-sdk/v1").digest()
 
@@ -136,7 +159,7 @@ def initializer(digest):
     return "{" + ",".join(str(v) for v in bytes.fromhex(digest)) + "}"
 
 
-def bindings(out, p, core, hello):
+def bindings(out, p, core, hello, m2=False):
     fields = {"ALLOC": "rtos.memory.allocate", "FREE": "rtos.memory.release",
               **{op.upper(): "camera.card." + op for op in ("open", "read", "close")},
               **{"TASK_" + op.upper(): "rtos.task." + op for op in ("create", "resume", "delay")},
@@ -153,15 +176,16 @@ def bindings(out, p, core, hello):
     for macro, val in {"TAG": f'"{TAG}"', "EG": initializer(verify.EG_SHA),
                        "CORE_ABI": initializer(CORE_ABI),
                        "HELLO_BYTES": len(hello), "HELLO_DIGEST": initializer(sha(hello)),
-                       "FK_BYTES": POC_SIZE, "FK_DIGEST": initializer(POC_SHA)}.items():
+                       "FK_BYTES": FK_SIZE if m2 else POC_SIZE,
+                       "FK_DIGEST": initializer(FK_SHA if m2 else POC_SHA)}.items():
         lines.append(f"#define Z5_{macro} {val}")
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-def port_build(out, p, core, hello, *, ui=None, m1=None):
+def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
-    bindings(out, p, core, hello)
+    bindings(out, p, core, hello, m2)
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
             '#define FX_PORT_HEAP_ALLOCATE Z5_ALLOC', '#define FX_PORT_HEAP_RELEASE Z5_FREE',
             *(f'#define FX_PORT_TASK_{op} Z5_TASK_{op}' for op in ('CREATE', 'RESUME', 'DELAY')),
@@ -172,6 +196,10 @@ def port_build(out, p, core, hello, *, ui=None, m1=None):
               "port_module_session.c", "private_call.S", "user_call.S")
     sources = [PORT / "port.c", PORT / "session.c", *("src/platform/common/" + f for f in common)]
     defines = ["FX_CARD_PORT_INPUTS=1"]
+    if m2:
+        ensure(m1 == "m1-menu" and ui, "M2 requires Slim-Menu")
+        defines.append("Z5_M2_SD=1")
+        sources.append(PORT / "z5_power_status.c")
     if m1:
         defines.append("Z5_M1=1")
         if ui:
@@ -202,8 +230,11 @@ def port_build(out, p, core, hello, *, ui=None, m1=None):
            and hdr[-4:] == tuple(syms[name][0] for name in ("z5_install", "z5_attach", "z5_dispatch", "services"))
            and all(144 <= addr < pie["rx_bytes"] and not addr % 4 for addr in hdr[-4:]),
            "Port header validation")
-    return bytes(data), dict(imports=imports, rx=pie["rx_bytes"], rw=pie["rw_mem_bytes"],
-                             relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
+    meta = dict(imports=imports, rx=pie["rx_bytes"], rw=pie["rw_mem_bytes"],
+                relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
+    if m2:
+        meta["power_cache_offset"] = syms["z5_power_cache"][0]
+    return bytes(data), meta
 
 
 def as_json(data):
@@ -221,17 +252,25 @@ def publish(out, files):
         temporary.replace(dest)
 
 
-def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None):
-    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"))
+def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None):
+    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2)
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
-             "FENESTRA/hello.wlm": mods["hello"], "examples/demo.wlm": mods["demo"],
-             "qemu/loader.fragment": frag, "qemu/recipe.json": as_json(recipe)}
+             "FENESTRA/hello.wlm": mods["hello"]}
+    if m2:
+        ensure(sha(boot) == M1_CORE_SHA and sha(mods["hello"]) == M1_HELLO_SHA, "M1 Core/hello drift")
+        if fk754 is not None:
+            files["FENESTRA/fk754.wlm"] = read_fk(fk754)
+    else:
+        files.update({"examples/demo.wlm": mods["demo"], "qemu/loader.fragment": frag,
+                      "qemu/recipe.json": as_json(recipe)})
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
                     target=p["target"], firmware=verify.EG_SHA, compiler="clang-21.1.8",
                     sdk=LOCK["wl"]["revision"], abi=p["abi"], port=meta,
                     core_abi=CORE_ABI, core_exports=core["export_count"],
-                    external_module_sha256=POC_SHA,
+                    external_module_sha256=FK_SHA if m2 else POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
+    if m2:
+        manifest.update(sd_only=True, nor_units=[31, 51, 128, 214])
     if "profile" in recipe:
         manifest["m1_profile"] = recipe["profile"]
         manifest["build_tag"] = recipe["build_tag"]
@@ -241,13 +280,18 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None):
     return files
 
 
-def build(p0, *, menu=False, m1=None):
+def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
     with private_build() as tmp:
         sdk = prepare(tmp)
         eg = verify.read_eg(p0)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
-        frag, recipe = boot_fragment(tmp, p, eg, m1)
+        if m2:
+            check_power(eg)
+            m1 = "m1-menu"
+            frag, recipe = None, dict(profile=m1, build_tag="m1-164b5e99")
+        else:
+            frag, recipe = boot_fragment(tmp, p, eg, m1)
         mods = modules_build(tmp, sdk)
         core, boot = core_build(tmp)
         ui = None
@@ -255,7 +299,7 @@ def build(p0, *, menu=False, m1=None):
             import menu_profile
             (tmp / "port").mkdir(exist_ok=True)
             ui = menu_profile.write(tmp / "port", p, eg, tmp / "hello" / "module.elf")
-        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui)
+        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2, fk754=fk754)
 
 
 if __name__ == "__main__":
@@ -265,8 +309,20 @@ if __name__ == "__main__":
     cli.add_argument("--menu", action="store_true", help="build the separate native-menu Port under build/ui")
     cli.add_argument("--m1", action="store_true")
     cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu"))
+    cli.add_argument("--m2-sd", action="store_true", help="SD only, existing m1-menu NOR")
+    cli.add_argument("--fk754", type=Path, help="include the pinned optional fk754.wlm in the SD tree")
     args = cli.parse_args()
-    if args.m1:
+    if args.fk754 and not args.m2_sd:
+        cli.error("--fk754 requires --m2-sd")
+    if args.m2_sd:
+        if args.menu or args.m1 or args.m1_profile:
+            cli.error("--m2-sd is a separate build")
+        args.out = args.out or OUT / "m2-sd"
+        if not args.out.resolve().is_relative_to(OUT.resolve() / "m2-sd"):
+            cli.error("M2 outputs must stay under build/m2-sd")
+        if not args.fk754 and (args.out / "FENESTRA/fk754.wlm").exists():
+            args.fk754 = args.out / "FENESTRA/fk754.wlm"  # retain only after pin validation
+    elif args.m1:
         if args.menu:
             cli.error("--menu and --m1 are separate builds")
         args.m1_profile = args.m1_profile or "m1-menu"
@@ -281,6 +337,6 @@ if __name__ == "__main__":
     if args.menu and args.out.resolve() == OUT.resolve():
         args.out = OUT / "ui"
     ensure(args.out.resolve().is_relative_to(OUT.resolve()), "outputs must stay under build/")
-    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile)
+    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754)
     publish(args.out, artifacts)
     print(artifacts["manifest.json"].decode())

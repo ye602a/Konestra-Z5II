@@ -6,6 +6,10 @@
 #include "fenestra_native_font.h"
 #include "bindings.h"
 #include "menu.h"
+#ifdef Z5_M2_SD
+#include "m2_sd.h"
+static void refresh_power(void);
+#endif
 #ifdef Z5_SLIM_MENU
 #include "session.h"
 #include "z5_slim_menu_text.h"
@@ -32,6 +36,10 @@ typedef struct {
 #ifdef Z5_SLIM_MENU
     z5_slim_text_table texts;
     z5_slim_text_slot slots[4];
+#ifdef Z5_M2_SD
+    z5_dynamic_text power;
+    uint16_t power_halves[2*TITLE_MAX], power_rendered[TITLE_MAX];
+#endif
     z5_dynamic_text action;
     uint16_t halves[2*TITLE_MAX], labels[3][TITLE_MAX], rendered[TITLE_MAX];
 #else
@@ -115,6 +123,9 @@ static uint32_t opened(void *p) {
 #ifdef Z5_SLIM_MENU
     z5_trace_epoch(1);
 #endif
+#ifdef Z5_M2_SD
+    if (!z5_aborted() && !atomic_load(&cancelled)) refresh_power();
+#endif
     if (p == SLOT(ZUI_MAIN)) ++z5_ui->main_open;
     if (p == SLOT(ZUI_HELLO)) ++z5_ui->hello_open;
     if (p == SLOT(ZUI_MAIN) || p == SLOT(ZUI_HELLO))
@@ -166,10 +177,39 @@ static uint32_t activate(void *context) {
  * Do not export a borrowed half. The GUI task owns one stable render copy. */
 static void z5_slim_text_hook(int32_t lang, int32_t id, const uint16_t **ptr, uint32_t *bytes) {
     if (z5_slim_text_resolve(&ui->texts, lang, id, ptr, bytes, NULL, NULL)==Z5_TEXT_BORROWED) {
+#ifdef Z5_M2_SD
+        if (id == LABEL_HELLO) {
+            z5_slim_text_release(&ui->power, *ptr);
+            *ptr = ui->power_rendered;
+            return;
+        }
+#endif
         z5_slim_text_release(&ui->action,*ptr);
         *ptr=ui->rendered;
     }
 }
+
+#ifdef Z5_M2_SD
+/* Once published only opened/released may replace the stable UTF-16 copy. */
+static int update_power(const Z5PowerSnapshotV1 *s) {
+    char text[TITLE_MAX];
+    power_title(text, sizeof text, s);
+    const uint16_t *src;
+    uint32_t bytes;
+    if (!z5_slim_text_update(&ui->power, text) ||
+        z5_slim_text_resolve(&ui->texts, 0, LABEL_HELLO, &src, &bytes, NULL, NULL) != Z5_TEXT_BORROWED)
+        return 0;
+    memcpy(ui->power_rendered, src, bytes + 2u);
+    z5_slim_text_release(&ui->power, src);
+    return 1;
+}
+
+static void refresh_power(void) {
+    Z5PowerSnapshotV1 s;
+    if (z5_power_hud_read_snapshot(&z5_power_cache, &s) && !update_power(&s))
+        ++z5_ui->paint_error;
+}
+#endif
 
 static int update_count(unsigned count) {
     char text[TITLE_MAX] = {0};
@@ -213,6 +253,14 @@ static FxResult text_resources(void) {
     _Static_assert((unsigned)N == Z5_STOCK_TEXT_COUNT, "text threshold");
     ui->texts=(z5_slim_text_table){ui->slots,4,true};
     for (unsigned i=0,j=0; i<4; ++i) {
+#ifdef Z5_M2_SD
+        if (i == 1) {
+            ui->slots[i].dynamic = &ui->power;
+            if (!z5_slim_text_init(&ui->power, ui->power_halves, TITLE_MAX) || !update_power(NULL))
+                return FX_STATE;
+            continue;
+        }
+#endif
         if (i==2) {
             ui->slots[i].dynamic=&ui->action;
             if (!z5_slim_text_init(&ui->action,ui->halves,TITLE_MAX) || !update_count(0))
@@ -450,6 +498,9 @@ static uint32_t released(void *arg) {
 #ifdef Z5_SLIM_MENU
     if (atomic_load(&cancelled) || z5_aborted()) return 1;
     z5_trace_epoch(1);
+#endif
+#ifdef Z5_M2_SD
+    refresh_power();
 #endif
     if (presses != wanted) ++z5_ui->paint_error;
     if (presses == painted_counter) goto done;

@@ -229,7 +229,9 @@ def evaluate(d, manifest, folder, scanout):
             need(s["pools"] == ([11, 9] if pg == MAIN else [10, 9]), name + " row resources")
         anchor = rgb_key(full, pg, row, n, name, landscape)
         if anchor:
-            need(REFERENCES.get(anchor) == f["rgb"], name + " unexpected RGB content")
+            # M2 explicitly shortens the unmeasured battery fallback to "Hello".
+            refs = M2_REFERENCES if manifest.get("sd_only") and pg in (MAIN, HELLO) else REFERENCES
+            need(refs.get(anchor) == f["rgb"], name + " unexpected RGB content")
         if pg in (MAIN, HELLO, SETUP):
             ident = (pg, row, n if pg == HELLO else None)
             need(screens.setdefault(ident, f["rgb"]) == f["rgb"], name + " reentry mismatch")
@@ -308,6 +310,7 @@ SENSOR = {
 # SHA256 of the row-major RGB8 scanouts of independently reviewed reference
 # runs. This file contains no screenshot, glyphs, or framebuffer content.
 REFERENCES = json.loads(Path(__file__).with_name("menu_rgb.json").read_bytes())
+M2_REFERENCES = json.loads(Path(__file__).with_name("m2_rgb.json").read_bytes())
 
 
 MASKS = (0, 17, 18, 3, 19)
@@ -397,7 +400,8 @@ def image_ok(folder, name, frame, scanout):
 def physical(d, manifest):
     errors = []
     model = manifest["native_menu"]
-    if (d["inputs"] != replay.INPUTS or d["revision"] != replay.read(PROJECT / "docs/upstream.lock.json")["qemu"]["pr2"]
+    inputs = dict(replay.INPUTS, poc=None) if manifest.get("sd_only") else replay.INPUTS
+    if (d["inputs"] != inputs or d["revision"] != replay.read(PROJECT / "docs/upstream.lock.json")["qemu"]["pr2"]
             or d["profile"] != hashlib.sha256((PROJECT / "targets/z5ii-c120.json").read_bytes()).hexdigest()
             or model != {"algorithm": "native-ram-pages-v1", "setup": SETUP, "pages": [MAIN, HELLO],
                          "hello_cells": {"stage": 0x37f0, "presses": 0x37f4}, "stock_text_bytes": 6812136}
