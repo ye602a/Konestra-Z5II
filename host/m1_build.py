@@ -15,7 +15,7 @@ def cut(text, start, stop, replacement=""):
     return text[:text.index(start)] + replacement + text[text.index(stop):]
 
 
-def adapt(text, native, dynamic=False):
+def adapt(text, native, dynamic=False, full=False):
     # M1 accepts PIE only. Do not allow flat images to overwrite the companion.
     text = cut(text, "    if (!data || !bytes", "\n}\n\ntypedef struct {\n    FxCardPayloadHeader",
                "    (void)offset; (void)data; (void)bytes; return FX_CAPABILITY;")
@@ -58,6 +58,37 @@ static void start(uint32_t slot)""")
     native = native.replace("    return NATIVE(FX_BOOT_OPEN,", """
     if (!NATIVE(0x401f8008,int (*)(uintptr_t))(fx_card_boot_active_alias())) return -1;
     return NATIVE(FX_BOOT_OPEN,""").replace("NATIVE(FX_BOOT_READ,", "NATIVE(0x401f8004,")
+    if full:
+        text = text.replace("    atomic_store(CTRL_W(alias,0x6a0),slot);", "")
+        text = text.replace("    void *allocation = fx_card_boot_allocate", """
+    /* Only the winner initializes the private control extension. */
+    for (unsigned off=0x680;off<0x700;off+=4) atomic_store(CTRL_W(alias,off),0);
+    atomic_store(CTRL_W(alias,0x6a0),slot);
+    atomic_fetch_add((_Atomic uint16_t *)(alias+0x6ac+2*slot),1);
+    void *allocation = fx_card_boot_allocate""")
+        text = text[:text.index("uint64_t fx_card_boot_dispatch(")] + (
+            PORT / "m2_events.h").read_text()
+        text = text.replace("    FxCardBootDrive drive_ctx", """
+    enum { Z5_SLOT_PENDING = 3 };
+    uint32_t selected=Z5_SLOT_PENDING;
+    for (unsigned attempt=0;attempt<30 && selected==Z5_SLOT_PENDING;++attempt) {
+        (void)fx_card_boot_wait_ms(0,50);
+        selected=NATIVE(0x401f8780,uint32_t (*)(uintptr_t))(alias);
+    }
+    if (selected!='A' && selected!='B') {
+        atomic_store(CTRL_W(alias,24u),FX_INTERRUPTED);
+        atomic_store(CTRL_W(alias,0u),SKIPPED);
+        return;
+    }
+    char payload[]=FX_BOOT_PAYLOAD_PATH;
+    payload[0]=(char)selected;
+    FxCardBootDrive drive_ctx""").replace("&io, FX_BOOT_PAYLOAD_PATH,", "&io, payload,")
+        text = text.replace("(char)FX_BOOT_DRIVE,", "(char)selected,").replace(
+            "(uint32_t)(uint8_t)FX_BOOT_DRIVE", "selected")
+        native = native.replace("(char)FX_BOOT_DRIVE",
+                                "(char)('A'+atomic_load((_Atomic uint32_t *)0x401ff6a0))")
+        text = "#define Z5_M2_FULL 1\n" + text
+        native = "#include <stdatomic.h>\n" + native
     if dynamic:
         text = text.replace("event == 11 ||", "event == 11 || event == 24 ||")
         text = text.replace("if (event>=26 && event<=28)",
@@ -76,7 +107,7 @@ static void start(uint32_t slot)""")
 
 
 def companion(out, loader, recipe, profile):
-    menu = profile in ("m1-menu", "m2-base", "m2-dynamic")
+    menu = profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
     source_tag = tag
@@ -97,7 +128,10 @@ def companion(out, loader, recipe, profile):
     if profile == "m2-base":
         flags.append("-DZ5_M2_BASE=1")
         extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.guards()]
-    if profile == "m2-dynamic":
+    if profile == "m2-full":
+        flags.extend(("-DZ5_M2_FULL=1", "-fno-pic"))
+        extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.full_hooks()]
+    if profile in ("m2-dynamic", "m2-full"):
         flags.append("-DZ5_DYNAMIC=1")
     if menu:
         flags.append("-DZ5_SLIM_MENU=1")
@@ -105,6 +139,9 @@ def companion(out, loader, recipe, profile):
     def run(*args):
         return subprocess.check_output(args, cwd=out, text=True)
 
+    if profile == "m2-full":
+        run("clang", *flags, "-c", PORT / "z5_dual_slot.c", "-o", "slots.o")
+        extra.append("slots.o")
     for name in ("m1_static_tail.S", "m1_fx10.c"):
         run("clang", *flags, "-c", PORT / name, "-o", name+".o")
     (out / "tail.ld").write_text("""ENTRY(m1_lookup)
@@ -137,9 +174,12 @@ SECTIONS {
              "ptp": [0x40803f68, ORIGIN, symbols["m1_ptp_word"]-ORIGIN]}
     if menu:
         hooks["text"] = [0x40339564, symbols["m1_text"], symbols["m1_text_word"]-ORIGIN]
-    if profile == "m2-base":
-        for name, site, offset in m2_sites.guards():
+    if profile in ("m2-base", "m2-full"):
+        for name, site, offset in (m2_sites.full_hooks() if profile == "m2-full" else m2_sites.guards()):
             hooks[name] = [site, symbols["m2_" + name], offset + 112]
+    if profile == "m2-full" and (len(tail) > 0x5000 or len(loader) > 0x2000 or
+                                 run("llvm-nm", "-u", "bootstrap.elf").strip()):
+        raise ValueError("full loader contract")
     image = tail.ljust(0x5000, b"\0") + loader
     released = {"m2-base": "3d002519ad953206651da7cdc04d17d1a0d78fed1c5ae08248e86cd4d8b44df0",
                 "m1-menu": "3617cfbee1dec263a88d50e36cf73e75fc02bcb9bccaf1281155b27f74d5270e",

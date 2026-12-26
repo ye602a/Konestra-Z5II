@@ -29,6 +29,9 @@ static FxResult inspect(void *ctx, const void *data, uint32_t n) {
 
 static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
     *p = (Z5Package){.native="A:\\FENESTRA\\", .logical="FENESTRA/"};
+#ifdef Z5_M2_FULL
+    p->native[0]=z5_drive;
+#endif
     fx_port_decode_module_dirent_name(data, p->name, sizeof p->name);
     unsigned n=0;
     while (p->name[n]) ++n;
@@ -61,8 +64,16 @@ struct { uint32_t count, ordinal, status, nested; } z5_rejected;
 #endif
 static FxResult scan(int plugins) {
     int32_t fd=-1;
+#ifdef Z5_M2_FULL
+    char path[]="A:\\FENESTRA\\PLUGINS";
+    path[0]=z5_drive;
+    if (!plugins) path[11]=0;
+    if (!z5_media_ready()) return FX_INTERRUPTED;
+    uint32_t err=((uint32_t (*)(const char *,int32_t *))Z5_DIR_OPEN)(path,&fd);
+#else
     uint32_t err=((uint32_t (*)(const char *,int32_t *))Z5_DIR_OPEN)(
         plugins ? "A:\\FENESTRA\\PLUGINS" : "A:\\FENESTRA", &fd);
+#endif
     if (plugins && err==0x80000010u) return FX_OK;
     if (err || fd<0) { trace->native_error=err; return FX_IO; }
     FxResult result=FX_OK;
@@ -109,6 +120,11 @@ static FxResult load_all(void) {
     trace->phase=3;
 #ifndef Z5_DYNAMIC
     r=z5_guard_start(borrowed->alias_address);
+    if (r!=FX_OK) return r;
+#endif
+#ifdef Z5_M2_FULL
+    /* Safe Format, language and static icons only. VNVM waits for menu admission. */
+    r=z5_full_start(borrowed->alias_address);
     if (r!=FX_OK) return r;
 #endif
     trace->phase=4;

@@ -107,7 +107,7 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic")
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 == "m2-full")
         native.write_text(code)
     try:
         source.write_text(text)
@@ -190,19 +190,44 @@ def bindings(out, p, core, hello, m2=False, base=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-MULTI = ("m2-base", "m2-dynamic")
+MULTI = ("m2-base", "m2-dynamic", "m2-full")
+
+
+def icon_set(out):
+    """Build original monochrome flight symbols, with no firmware PNG input."""
+    def chunk(name, data):
+        return (struct.pack(">I", len(data)) + name + data +
+                struct.pack(">I", zlib.crc32(name + data)))
+
+    lines = ["// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0"]
+    for i, (w, height) in enumerate(((72, 36), (24, 32), (28, 36), (64, 32))):
+        raw = bytearray()
+        for y in range(height):
+            raw.append(0)
+            v = (y * 32) // height
+            for x in range(w):
+                u = abs(2 * x + 1 - w) * 12 // min(w, height)
+                body = u < 2 and 2 <= v <= 28
+                wing = u <= 10 and 9 + u <= v <= 15 + u // 2
+                tail = u < 6 and 22 + u <= v <= 25 + u
+                raw.append(255 if body or wing or tail else 0)
+        png = (bytes.fromhex("89504e470d0a1a0a") +
+               chunk(b"IHDR", struct.pack(">IIBBBBB", w, height, 8, 0, 0, 0, 0)) +
+               chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+        lines.append(f"static const uint8_t flight{i}[]={{" + ",".join(map(str, png)) + "};")
+    (out / "flight.h").write_text("\n".join(lines) + "\n")
 
 
 def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
-    bindings(out, p, core, hello, m2, m1 == "m2-base")
+    bindings(out, p, core, hello, m2, m1 in ("m2-base", "m2-full"))
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
             '#define FX_PORT_HEAP_ALLOCATE Z5_ALLOC', '#define FX_PORT_HEAP_RELEASE Z5_FREE',
             *(f'#define FX_PORT_TASK_{op} Z5_TASK_{op}' for op in ('CREATE', 'RESUME', 'DELAY')),
             *(f'#define FX_PORT_DDR_{kind} UINT64_C({v})'
               for kind, v in zip(('MIN', 'MAX'), p['ddr_range'], strict=True))]
-    if m1 == "m2-dynamic":
+    if m1 in ("m2-dynamic", "m2-full"):
         # The SDK requests pool 1 for temporary package reads. Redirect only
         # that private adapter. Every other Port allocation requires pool 0.
         conf[2] = "#define FX_PORT_HEAP_ALLOCATE z5_package_temp"
@@ -219,8 +244,14 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     if m1 in MULTI:
         defines.append("Z5_M2_BASE=1")
         sources[sources.index("src/platform/common/port_module_session.c")] = PORT / "m2_session.c"
-        if m1 == "m2-dynamic":
+        if m1 in ("m2-dynamic", "m2-full"):
             defines.append("Z5_DYNAMIC=1")
+            if m1 == "m2-full":
+                icon_set(out)
+                defines.extend(("Z5_M2_FULL=1", "FX_UNIVERSAL_CORE=1"))
+                sources += [PORT / (name + ".c") for name in (
+                    "m2_full", "m2_guard_v2", "z5_safe_format_vnvm_v2", "z5_dual_slot",
+                    "z5_lang_unlock", "z5_icon_host", "z5_icon_override")]
         else:
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
     if m2:
@@ -253,8 +284,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
                      syms["fx_core_import_hashes"][0], syms["fx_core_iat"][0])
     struct.pack_into("<I", data, 12, zlib.crc32(data[16:], zlib.crc32(data[:12])) & 0xffffffff)
     hdr = b.HEADER.unpack_from(data)
+    dispatch = "z5_port_dispatch" if m1 == "m2-full" else "z5_dispatch"
     ensure(hdr[:3] == (b.PORT_MAGIC, 3, 144) and hdr[4:6] == (bytes.fromhex(verify.EG_SHA), bytes.fromhex(CORE_ABI))
-           and hdr[-4:] == tuple(syms[name][0] for name in ("z5_install", "z5_attach", "z5_dispatch", "services"))
+           and hdr[-4:] == tuple(syms[name][0] for name in ("z5_install", "z5_attach", dispatch, "services"))
            and all(144 <= addr < pie["rx_bytes"] and not addr % 4 for addr in hdr[-4:]),
            "Port header validation")
     meta = dict(imports=imports, rx=pie["rx_bytes"], rw=pie["rw_mem_bytes"],
@@ -262,9 +294,14 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     if m2:
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
     if m1 in MULTI:
-        if m1 == "m2-dynamic":
-            ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
-                   "storage hooks in dynamic Port")
+        if m1 in ("m2-dynamic", "m2-full"):
+            if m1 == "m2-full":
+                meta["full_offsets"] = {key: syms[key][0] for key in
+                                        ("z5_full_diag", "z5_guard_entry", "z5_icon_entry",
+                                         "z5_full_start", "z5_full_post_menu", "z5_drive", "z5_icon_resource")}
+            else:
+                ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
+                       "storage hooks in dynamic Port")
             meta["pools_offset"] = syms["z5_pools"][0]
             meta["rejected_offset"] = syms["z5_rejected"][0]
         meta.update(extra_offset=syms["z5_extra"][0], metrics_offset=syms["z5_metrics"][0],
@@ -289,7 +326,7 @@ def publish(out, files):
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None):
     port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2)
-    dynamic = recipe.get("profile") == "m2-dynamic"
+    dynamic = recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
         # The locked SDK exports every function by default. Relink only the
         # verified Port imports so section GC can discard unused subsystems.
@@ -323,6 +360,8 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
     if recipe.get("profile") == "m2-base":
         manifest.update(sd_only=False, nor_units=[31, 46, 51, 128, 214])
+    elif recipe.get("profile") == "m2-full":
+        manifest.update(sd_only=False, nor_units=[31, 46, 47, 51, 128, 214, 215])
     elif recipe.get("profile") == "m2-dynamic":
         manifest.update(sd_only=False, nor_units=[31, 51, 128, 214])
     elif m2:
@@ -345,7 +384,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
         if base:
             from build_m1_zplugin import check_sites
-            check_sites(eg)
+            check_sites(eg, m1 == "m2-full")
             check_power(eg)
         if m2:
             check_power(eg)

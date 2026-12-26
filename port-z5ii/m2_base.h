@@ -6,6 +6,17 @@
 #include "session.h"
 #ifdef Z5_DYNAMIC
 #include "dynamic_policy.h"
+#ifdef Z5_M2_FULL
+#include "z5_icon_override.h"
+extern char z5_drive;
+FxResult z5_full_start(uintptr_t alias);
+void z5_full_post_menu(void);
+bool z5_vnvm_active(void);
+enum { Z5_VNVM_FLOOR=7u*1024u*1024u };
+void *z5_vnvm_alloc(unsigned bytes,unsigned pool);
+FxResult z5_icon_resource(unsigned owner, uint32_t op, uint64_t *cookie,
+                          const FxServiceRequest *q, FxServiceReply *a);
+#endif
 uint32_t z5_pool_remaining(void);
 void z5_slot_stopped(unsigned index);
 void z5_adopt(unsigned index);

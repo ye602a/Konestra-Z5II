@@ -65,6 +65,10 @@ static _Atomic uint32_t *gate;
 static const FxCardPayloadBoot *borrowed;
 #ifdef Z5_M1
 int z5_aborted(void) {
+#ifdef Z5_M2_FULL
+    /* A cancellable drain must not permanently stop WLM workers. */
+    if (atomic_load((const _Atomic uint32_t *)0x401ff6a8)==2) return 1;
+#endif
     return !!(atomic_load(gate) & FX_BOOT_GATE_ABORT);
 }
 void z5_trace_epoch(uint32_t delta) {
@@ -99,8 +103,13 @@ uint32_t z5_pool_remaining(void) {
     while (now<low && !atomic_compare_exchange_weak(&z5_pools[2],&low,now)) {}
     return now;
 }
+#ifdef Z5_M2_FULL
+static void *pool_allocate(unsigned bytes,unsigned pool,unsigned floor) {
+    if (pool || (uint64_t)bytes+floor+128u>z5_pool_remaining()) {
+#else
 void *z5_general(unsigned bytes,unsigned pool) {
     if (pool || (uint64_t)bytes+Z5_FLOOR+128u>z5_pool_remaining()) {
+#endif
         atomic_fetch_add(&z5_pools[6],1);
         return NULL;
     }
@@ -109,6 +118,15 @@ void *z5_general(unsigned bytes,unsigned pool) {
     (void)z5_pool_remaining();
     return ptr;
 }
+#ifdef Z5_M2_FULL
+void *z5_general(unsigned bytes,unsigned pool) {
+    /* The menu still requests its render buffer after publication. */
+    return pool_allocate(bytes,pool,z5_vnvm_active() ? Z5_VNVM_FLOOR : Z5_FLOOR);
+}
+void *z5_vnvm_alloc(unsigned bytes,unsigned pool) {
+    return pool_allocate(bytes,pool,Z5_VNVM_FLOOR);
+}
+#endif
 void *z5_package_temp(unsigned bytes,unsigned requested) {
     if (requested!=1 || bytes>65537) return NULL;
     atomic_fetch_add(&z5_pools[5],bytes);
@@ -158,6 +176,9 @@ static const FxPortServicesV3 services = {
 };
 
 #ifdef Z5_M2_BASE
+#ifdef Z5_M2_FULL
+#include "dma_card.h"
+#endif
 #include "m2_catalog.h"
 #else
 static FxResult discover(void) {
@@ -293,7 +314,14 @@ FxResult z5_install(const FxCardPayloadBoot *b) {
         b->loader_abi != FX_BOOT_LOADER_ABI || !b->alias_address ||
         (b->alias_address & (PAGE - 1u)) || !b->io || !b->application ||
         !same32(b->application, identity) || !equal(b->target, Z5_TAG) ||
+#ifdef Z5_M2_FULL
+        (b->boot_drive != 'A' && b->boot_drive != 'B') ||
+        b->boot_drive != 'A'+atomic_load((_Atomic uint32_t *)(b->alias_address+0x6a0)))
+        return FX_ARGUMENT;
+    z5_drive=(char)b->boot_drive;
+#else
         b->boot_drive != 'A') return FX_ARGUMENT;
+#endif
     FxImageBounds bounds;
     fx_core_image_bounds(&bounds);
     if (!bounds.port_rx_begin || bounds.core_rx_begin != b->image_base) return FX_STATE;
@@ -341,6 +369,9 @@ static FxResult z5_attach(void) {
 #ifdef Z5_DYNAMIC
         for (unsigned tries=0;;++tries) {
             r=z5_menu_publish();
+#ifdef Z5_M2_FULL
+            if (r==FX_OK && !z5_aborted()) z5_full_post_menu();
+#endif
             if (r!=FX_BUSY || z5_aborted()) break;
             if (tries==100) { z5_ui->reason=FX_BUSY; r=FX_OK; break; }
             ((int32_t (*)(uint32_t))Z5_TASK_DELAY)(20);
@@ -370,6 +401,9 @@ static FxResult z5_attach(void) {
 }
 
 /* No firmware event hook is installed. This entry is deliberately dormant. */
+#ifdef Z5_M2_FULL
+#define z5_dispatch z5_port_dispatch
+#endif
 static uint64_t z5_dispatch(void *message, uint32_t sync) {
     (void)message; (void)sync;
     return FX_CAPABILITY;

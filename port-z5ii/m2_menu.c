@@ -47,7 +47,12 @@ typedef struct {
      * to the slim table's empty string until a page uses them. */
     z5_dynamic_text dynamic[LABEL_ROW-N+FX_NATIVE_ROWS];
     uint16_t halves[LABEL_ROW-N+FX_NATIVE_ROWS][2*TITLE_MAX];
+#ifdef Z5_M2_FULL
+    uint16_t titles[Z5_MODULES][TITLE_MAX];
+    _Atomic(const uint16_t *) loan[LABEL_ROW-N+FX_NATIVE_ROWS];
+#else
     uint16_t rendered[LABEL_ROW-N+FX_NATIVE_ROWS][TITLE_MAX];
+#endif
     unsigned physical_rows;
 #else
     uint16_t labels[Z5_SLOTS][TITLE_MAX];
@@ -169,11 +174,27 @@ static void label(unsigned id,const char *s) {
     if (i>=Z5_SLOTS) return;
 #ifdef Z5_DYNAMIC
     if (i>=sizeof ui->dynamic/sizeof *ui->dynamic) return;
+#ifdef Z5_M2_FULL
+    if (id>=LABEL_FIRST && id<LABEL_ROW) {
+        uint16_t *title=ui->titles[id-LABEL_FIRST];
+        ui->slots[i].label=title;
+        ui->slots[i].bytes=z5_ascii_utf16(title,TITLE_MAX,s);
+        return;
+    }
+#endif
     z5_dynamic_text *d=&ui->dynamic[i];
     if (!ui->slots[i].dynamic) {
         if (!z5_slim_text_init(d,ui->halves[i],TITLE_MAX)) return;
         ui->slots[i].dynamic=d;
     }
+#ifdef Z5_M2_FULL
+    /* Skip unchanged projections so an entry key release cannot consume
+     * the only unpinned half before the first real edit. */
+    const uint16_t *current=d->buf[atomic_load(&d->active)];
+    unsigned k=0;
+    while (k<TITLE_MAX-1 && s[k] && current[k]==(unsigned char)s[k]) ++k;
+    if (current[k] || s[k]) (void)z5_slim_text_update(d,s);
+#else
     const uint16_t *src;
     uint32_t bytes;
     if (!z5_slim_text_update(d,s) ||
@@ -182,6 +203,7 @@ static void label(unsigned id,const char *s) {
      * Workers publish scalar metrics, never a native pointer or string. */
     memcpy(ui->rendered[i],src,bytes+2u);
     z5_slim_text_release(d,src);
+#endif
 #else
     ui->slots[i].label=ui->labels[i];
     ui->slots[i].bytes=z5_ascii_utf16(ui->labels[i],TITLE_MAX,s);
@@ -192,8 +214,14 @@ static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 #ifdef Z5_DYNAMIC
     if (z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL)==Z5_TEXT_BORROWED) {
         unsigned i=(unsigned)id-N;
+#ifdef Z5_M2_FULL
+        /* Native UI holds this half until its next resolve of the same ID. */
+        const uint16_t *prev=atomic_exchange(&ui->loan[i],*p);
+        if (prev) z5_slim_text_release(ui->slots[i].dynamic,prev);
+#else
         z5_slim_text_release(ui->slots[i].dynamic,*p);
         *p=ui->rendered[i];
+#endif
     }
 #else
     (void)z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL);
@@ -265,7 +293,18 @@ static void blur(App *app) {
         atomic_store(&wake[app->index],1);
     }
 }
+#ifdef Z5_M2_FULL
+static void release_rows(void) {
+    for (unsigned i=LABEL_ROW-N;i<LABEL_ROW-N+FX_NATIVE_ROWS;++i) {
+        const uint16_t *old=atomic_exchange(&ui->loan[i],NULL);
+        if (old) z5_slim_text_release(ui->slots[i].dynamic,old);
+    }
+}
+#endif
 static uint32_t closed(void *p) {
+#ifdef Z5_M2_FULL
+    if (p==SLOT(ZUI_HELLO)) release_rows();
+#endif
     if (p==SLOT(ZUI_HELLO) && !stopped()) blur(&apps[ui->selected]);
     ++z5_ui->close;
     return 1;
@@ -362,6 +401,9 @@ static FxResult child_page(unsigned index) {
     if (index>=app_count) return FX_BOUNDS;
     App *app=&apps[index];
     ui->selected=index;
+#ifdef Z5_M2_FULL
+    release_rows();
+#endif
     FxResult r=project(app,true);
     if (r!=FX_OK) return r;
     FxNativeEntry entries[FX_NATIVE_ROWS];
@@ -425,6 +467,31 @@ static uint32_t activate(void *p) {
     } else ++z5_ui->rejected;
     return 1;
 }
+#ifdef Z5_M2_FULL
+/* C120 caches the text twice. Only the GUI release callback, between
+ * draws, may move an existing row from its own pinned half to the next. */
+static void refresh_row(void *row,unsigned i) {
+    uintptr_t cache=READ((uintptr_t)row+0x68);
+    unsigned idx=LABEL_ROW-N+i;
+    if (i>=FX_NATIVE_ROWS || (cache&7) || cache<0xa1702b000ull ||
+        cache>0xa17b2b000ull-0x88 || READ(cache)!=(uintptr_t)row) return;
+    z5_dynamic_text *d=ui->slots[idx].dynamic;
+    const uint16_t *old=atomic_load(&ui->loan[idx]);
+    if (!d || !old || (old!=d->buf[0] && old!=d->buf[1]) ||
+        READ(cache+0x28)!=(uintptr_t)old || READ(cache+0x80)!=(uintptr_t)old) return;
+    uint32_t *length=(uint32_t *)(cache+0x30);
+    uint32_t n=d->bytes[old==d->buf[1]];
+    if (length[0]!=n || length[1]!=n) return;
+    const uint16_t *src;
+    if (z5_slim_text_resolve(&ui->texts,0,LABEL_ROW+(int32_t)i,&src,&n,NULL,NULL)
+        !=Z5_TEXT_BORROWED) return;
+    READ(cache+0x28)=(uintptr_t)src;
+    READ(cache+0x80)=(uintptr_t)src;
+    length[0]=length[1]=n;
+    old=atomic_exchange(&ui->loan[idx],src);
+    if (old) z5_slim_text_release(d,old);
+}
+#endif
 static uint32_t released(void *arg) {
     (void)arg;
     if (stopped()) return 1;
@@ -446,8 +513,12 @@ static uint32_t released(void *arg) {
     for (unsigned i=0;i<(ui->count ? ui->count : 1);++i) {
 #endif
         void *row=CALL(ZUI_GUI_FIND_ROW,void *,uint32_t,void *)(ID_ACTION+i,(void *)page->content);
-        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW)
+        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW) {
+#ifdef Z5_M2_FULL
+            refresh_row(row,i);
+#endif
             CALL(ZUI_GUI_MARK_DIRTY,void,void *,uint32_t)(row,1);
+        }
     }
     CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
     CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);

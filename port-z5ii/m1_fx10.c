@@ -99,15 +99,31 @@ static int flag_candidate(const uint8_t *rec) {
     return 0;
 }
 
+#ifdef Z5_M2_FULL
+#include "z5_dual_slot.h"
+static int directory_clear(unsigned index, volatile uint32_t *log, char letter) {
+#else
 static int directory_clear(unsigned index, volatile uint32_t *log) {
+#endif
     static const char dirs[][16]={"A:\\","A:\\FWEXT","A:\\FENESTRA","A:\\FURRYKON"};
     int32_t fd=-1;
+#ifdef Z5_M2_FULL
+    char dir[16];
+    memcpy(dir,dirs[index],sizeof dir);
+    dir[0]=letter;
+    uint32_t rc=((uint32_t (*)(const char *,int32_t *))0x402e7180)(dir,&fd);
+#else
     uint32_t rc=((uint32_t (*)(const char *,int32_t *))0x402e7180)(dirs[index],&fd);
+#endif
     log[2]=rc;
     if (rc==0x80000010u && index) return 1;
     if (rc || fd<0) return 0;
     int clear=0;
+#ifdef Z5_M2_FULL
+    for (unsigned n=0; n<4096 && !(LIVE(uint32_t,0x401ff004)&4); ++n) {
+#else
     for (unsigned n=0; n<1024 && z5_media_ready(); ++n) {
+#endif
         _Alignas(8) uint8_t rec[0x220];
         for (unsigned j=0; j<sizeof rec; ++j) rec[j]=0;
         rc=((uint32_t (*)(int32_t,void *))0x402e7230)(fd,rec);
@@ -125,6 +141,66 @@ static int directory_clear(unsigned index, volatile uint32_t *log) {
 
 /* Checked before opening BOOT, Port and module files. In this VFS 1002
  * denotes pending drive state, not proof of a missing file. */
+#ifdef Z5_M2_FULL
+#define WORD(a,n) ((_Atomic uint32_t *)((a)+(n)))
+static int live(void) {
+    return !(atomic_load(WORD(CONTROL,4)) & 4) && !atomic_load(WORD(CONTROL,0x6a8));
+}
+static bool initialized(unsigned i) {
+    return live() && i < 2 && atomic_load(WORD(CONTROL,28)) == 3;
+}
+static uint32_t probe_file(const char *path, bool allow_dir_fallback) {
+    uintptr_t alias=LIVE(uintptr_t,0x401ff028);
+    volatile uint32_t *log=(volatile uint32_t *)(alias+0x690);
+    if (!live()) return UINT32_MAX;
+    int32_t fd=((int32_t (*)(const char *,uint32_t,uint32_t))0x402e6a04)(path,0,0);
+    unsigned i=path[3]=='S' ? 0 : path[4]=='W' ? 1 : path[4]=='E' ? 2 : 3;
+    log[0]=i+1;
+    log[1]=(uint32_t)fd;
+    if (fd>=0) return ((uint32_t (*)(int32_t))0x402e6a64)(fd) ? UINT32_MAX : 0;
+    if (allow_dir_fallback && (uint32_t)fd==0x80001001u) {
+        if (directory_clear(i,log,path[0])) return Z5_NO_FILE;
+        if (log[2]==1) return 0; /* explicit flag or unsafe alias */
+    }
+    return (uint32_t)fd;
+}
+static bool supported(uint32_t drive) { return drive=='A' || drive=='B'; }
+/* The SDK authenticates the staged package before handoff. This predicate
+ * only accepts a successful probe in the same live mount transaction. */
+static bool candidate(const char *path) { return live() && supported((uint8_t)*path); }
+uint32_t m2_resolve(uintptr_t alias) {
+    Z5DualSlot s;
+    z5_slot_init(&s);
+    uint32_t gen=atomic_load(WORD(alias,0x6ac));
+    uint32_t old=atomic_load(WORD(alias,0x6c8));
+    uint32_t index=atomic_load(WORD(alias,0x6d0));
+    if (index) {
+        atomic_store(&s.drive_char,'A'+atomic_load(WORD(alias,0x6a0)));
+        s.locked_index=index-1;
+        s.accepted[0]=old&65535;
+        s.accepted[1]=old>>16;
+    }
+    atomic_store(&s.slot_gen[0],gen&65535);
+    atomic_store(&s.slot_gen[1],gen>>16);
+    Z5SlotIO io={Z5_SLOT_CB,initialized,Z5_DRIVE_INDEX,Z5_DRIVE_STATUS,probe_file,candidate,supported};
+    Z5SlotResult result=z5_slot_resolve(&s,&io);
+    if (index && !z5_media_ready()) return 0;
+    if (result==Z5_SLOT_PENDING || gen!=atomic_load(WORD(alias,0x6ac)) ||
+        (index && atomic_load(WORD(alias,0x6a8)))) return Z5_SLOT_PENDING;
+    if (result!=Z5_SLOT_READY || !live()) {
+        atomic_fetch_or(WORD(alias,4),4u);
+        return 0;
+    }
+    uint32_t drive=z5_slot_drive(&s);
+    atomic_store(WORD(alias,0x6a0),drive-'A');
+    atomic_store(WORD(alias,0x6d0),s.locked_index+1);
+    atomic_store(WORD(alias,0x6c8),gen);
+    return live() && gen==atomic_load(WORD(alias,0x6ac)) ? drive : Z5_SLOT_PENDING;
+}
+int m1_scan(uintptr_t alias) {
+    return supported(m2_resolve(alias));
+}
+#else
 int m1_scan(uintptr_t alias) {
     static const char flags[][28] = {
         "A:\\SAFE.FLG", "A:\\FWEXT\\SAFE.FLG", "A:\\FENESTRA\\SAFE.FLG", "A:\\FURRYKON\\SAFE.FLG",
@@ -144,6 +220,8 @@ int m1_scan(uintptr_t alias) {
     }
     return z5_media_ready();
 }
+
+#endif
 
 static uint64_t pool_free(void) {
     uintptr_t base=LIVE(uintptr_t,0xa033664f0), handle=LIVE(uintptr_t,0xa033664e0);

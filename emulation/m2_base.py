@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Real LI + isolated P0. QMP reads and MCU keys only."""
+"""Real LI + isolated P0. Q3-vnvm adds an in-memory, guest-only test producer."""
 import argparse
 import json
 from pathlib import Path
 import tempfile
 import struct
+import subprocess
+import zlib
 
 import boot
 import card
@@ -28,6 +30,33 @@ class Display(native_menu.Display):
                 ("back", "ok", proof.MAIN, 1),
                 ("exit", "left", proof.SETUP, 0))]
 
+    def stage(self, images, manifest):
+        super().stage(images, manifest)
+        if self.args.case != "Q3-vnvm":
+            return
+        offsets = manifest["port"]["full_offsets"]
+        delta = offsets["z5_full_diag"] - offsets["z5_guard_entry"]
+        # Replace only the worker's final task-exit call in the anonymous
+        # QEMU EG copy. Production loader, Port and card remain unmodified.
+        entry = 0x401fc000
+        with tempfile.TemporaryDirectory() as folder:
+            blob = Path(folder) / "producer.bin"
+            subprocess.run(["clang-21", "-fuse-ld=lld", "--target=aarch64-none-elf", "-Oz", "-ffreestanding",
+                            "-mgeneral-regs-only", "-nostdlib", f"-DDIAG_DELTA={delta}",
+                            f"-Wl,-Ttext={entry:#x},--oformat=binary,-e,fixture",
+                            Path(__file__).with_name("m2_vnvm_fixture.c"), "-o", blob], check=True)
+            code = blob.read_bytes()
+        eg = bytearray(images["eg"])
+        start = entry - verify.BASE
+        ensure(0 < len(code) <= 4096 and not any(eg[start:start+len(code)]), "producer space")
+        signature = bytes.fromhex("08b38b520803a87200013fd6")  # task_exit via x8
+        low, high = 0x401fd000-verify.BASE, boot.CTRL-verify.BASE
+        ensure(eg.count(signature, low, high) == 1, "worker exit changed")
+        site = eg.index(signature, low, high) + 8
+        struct.pack_into("<I", eg, site, 0x94000000 | (((start-site)//4) & 0x3ffffff))
+        eg[start:start+len(code)] = code
+        images["eg"] = bytes(eg)
+
     def survey(self, qmp, stats, ticks):
         if boot.collect(qmp).get("control", {}).get("result"):
             self.failed = "attach"
@@ -42,6 +71,11 @@ class Display(native_menu.Display):
         return super().frame_ready(frame, step)
 
     def matches(self, state, step):
+        if self.args.profile == "m2-full" and step.page == proof.SETUP:
+            # Language becomes visible in addition to the Fenestra entry.
+            if state.get("count") != 42 or state.get("rows", [])[:3] != [0x7ffe, 14140, 14771]:
+                return False
+            state = dict(state, count=41)
         if step.page == proof.MAIN:
             if state.get("count") != 3:
                 return False
@@ -66,9 +100,47 @@ def failed_module(hello):
     return bytes(package)
 
 
+def vnvm_records(image):
+    """Inspect the actual exFAT directory chain and verify both FNVM payload CRCs."""
+    with image.open("rb") as disk:
+        def read(cluster, length):
+            ensure(2 <= cluster < 32578, "bad exFAT cluster")
+            disk.seek(card.START * 512 + m2_exfat.HEAP + (cluster-2) * m2_exfat.CLUSTER)
+            return disk.read(length)
+
+        def lookup(parent, name):
+            data = read(parent, m2_exfat.CLUSTER)
+            for off in range(0, len(data)-95, 32):
+                if data[off] != 0x85 or data[off+32] != 0xc0 or data[off+64] != 0xc1:
+                    continue
+                end = off + 66 + 2*data[off+35]
+                if data[off+66:end].decode("utf-16le").upper() == name:
+                    return struct.unpack_from("<IQ", data, off+52)
+            raise ValueError("missing " + name)
+
+        folder = 4
+        for sub in ("FENESTRA", "NVM", "D6280B"):
+            folder, _ = lookup(folder, sub)
+        records = {}
+        for ident, size in ((0x10, 99896), (0x57, 202736)):
+            name = f"B_{ident:02X}.0"
+            cluster, length = lookup(folder, name)
+            ensure(length == size+72, name + " length")
+            # Fresh empty fixture allocates both records contiguously.
+            record = read(cluster, length)
+            ensure(record[:4] == b"FNVM" and struct.unpack_from("<II", record, 56) == (ident, size)
+                   and struct.unpack_from("<I", record, 64)[0] == zlib.crc32(record[:64]+record[72:]),
+                   name + " contents")
+            records[name] = length
+        return records
+
+
 def run(args):
     fault = args.case == "Q3-fault"
-    dynamic = args.profile == "m2-dynamic"
+    full = args.profile == "m2-full"
+    vnvm = args.case == "Q3-vnvm"
+    ensure(not vnvm or (full and not args.plugins), "VNVM case requires full root layout")
+    dynamic = full or args.profile == "m2-dynamic"
     ensure(not fault or (dynamic and not args.plugins), "fault case requires dynamic root layout")
     root = OUT / args.profile
     manifest = verify.profile(root / "manifest.json")
@@ -100,12 +172,35 @@ def run(args):
             bad = files[card.HELLO]
             files["FENESTRA/corrupt.wlm"] = bad[:-1] + bytes([bad[-1] ^ 1])
         files[m2_sd.MODEL] = m2_sd.synthetic()
+        if vnvm:
+            files["FENESTRA/VNVM.ON"] = b"1"
         if args.case == "Q2":
             files["SAFE.FLG"] = b"1"
         return files
 
     def readback(qmp, state):
         state["hook"] = any(qmp.words(boot.CTRL+0x6b0, 2))
+        if full:
+            state["full_ctrl"] = qmp.words(boot.CTRL+0x6a0, 14)
+            if vnvm:
+                state["writer_rc"] = qmp.words(boot.CTRL+0x6d4, 1)
+            state["cards"] = [qmp.words(0xa035b14e0 + i*104, 20) for i in range(2)]
+            if state.get("port"):
+                port = int(state["port"]["port"], 16)
+                offsets = manifest["port"]["full_offsets"]
+                state["full"] = qmp.words(port+offsets["z5_full_diag"], 12)
+                count = qmp.words(0xa02bb3180, 1)
+                if count and 0 < count[0] <= 4096:
+                    for i in range(0, count[0], 10):
+                        block = qmp.words(0xa0294e0c8+i*40, min(count[0]-i, 10)*10)
+                        for j in range(0, len(block)-9, 10):
+                            if block[j] == 0x02001b00:
+                                ptr = block[j+4] + (block[j+5] << 32)
+                                if 0xa00000000 <= ptr < 0xa40000000:
+                                    state["whitelist"] = qmp.words(ptr, min(36, block[j+2]))
+                                break
+                        if "whitelist" in state:
+                            break
         if not state.get("sessions"):
             return
         port = int(state["port"]["port"], 16)
@@ -133,9 +228,17 @@ def run(args):
     with tempfile.TemporaryDirectory() as tmp:
         args.out = Path(tmp)
         display = Display(args) if args.case.startswith("Q3") else None
+        def make_card(work, volumes, mode):
+            sd, extents = m2_exfat.make(work, volumes, "full")
+            if vnvm:
+                # Preserve the disposable image through QEMU shutdown for readback.
+                (args.out / "written.img").hardlink_to(sd)
+            return sd, extents
+
         d = boot.run(args, display=display, stats_class=native_menu.Trace if display else boot.Stats,
-                     make_card=lambda work, files, mode: m2_exfat.make(work, files, "full"))
-        print(json.dumps({k: d.get(k) for k in ("control", "port", "sessions", "events", "m1_state",
+                     make_card=make_card)
+        print(json.dumps({k: d.get(k) for k in ("writer_rc", "full", "full_ctrl", "cards", "whitelist", "sectors",
+              "control", "port", "sessions", "events", "m1_state",
               "power_polls", "power_snapshot", "cpu_exceptions", "first_rtos_fault", "coverage", "qemu",
               "wall_seconds", "linux_banner", "shell_banner", "li_units", "data_readback", "stops",
               "monitor_errors", "hook", "metrics", "pools", "rejected", "fk", "ui", "pool_free", "heap_free", "hud")}))
@@ -148,20 +251,33 @@ def run(args):
             ensure(not d["hook"] and not d.get("sessions") and not d.get("port"), "unexpected attach")
             if args.case == "Q2":
                 ensure(d["control"]["gate"] == 4 and d["m1_state"][2] == 1 and
-                       d["coverage"][card.BOOT][0] == 0, "missing SAFE indication")
+                       d["coverage"][card.BOOT][0] == d["coverage"][card.PORT][0] == 0, "missing SAFE indication")
             else:
                 ensure(not d.get("control") and not d["slot1"] and not d["sectors"], "card present")
             return
+        print("menu steps", len(d["menu"]), flush=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete navigation")
         ensure(d["port"]["seen"] == 7 and d["port"]["prepared"] == (3 if fault else 7) and
-               d["control"]["gate"] == 42 and d["hook"] != dynamic, "attach")
+               d["control"]["gate"] == 42 and d["hook"] == (full or not dynamic), "attach")
+        if full:
+            ctrl, diag = d["full_ctrl"], d["full"]
+            ensure(ctrl[2] == 0 and ctrl[6] == 1 and any(ctrl[8:10]), "full publication")
+            ensure(diag[:8] == [3 if vnvm else 1, 0, 1, 1, 1, 1, 3, 6] and diag[8], "full services")
+            ensure(d.get("whitelist") == list(range(36)), "language whitelist")
         if dynamic:
             pools = d["pools"]
             ensure(pools[1] == pools[3] == d["heap_free"] and pools[1] > 0, "Heap delta")
             ensure(pools[5] == (13094 if fault else 20710) and not pools[6], "package allocation")
-            ensure(min(pools[2], d["pool_free"]) >= 8126464, "General floor")
+            floor = 7340032 if vnvm else 8126464
+            ensure(min(pools[2], d["pool_free"]) >= floor, "General floor")
+            if full and not vnvm:
+                ensure(min(pools[7], d["pool_free"]) >= 8400000, "default headroom")
+            if vnvm:
+                ensure(d["writer_rc"] == [257] and not diag[1] and diag[10] >= 2,
+                       "shutdown block persistence")
+                print("FENESTRA/NVM/D6280B", vnvm_records(args.out / "written.img"))
         ensure(d["metrics"][4] and d["metrics"][5] and d["metrics"][6:8] == [1, 2], "demo frames")
-        ensure(7864320 < d["pool_free"] <= 0xb00000, "Pool 0 tail")
+        ensure((7340031 if vnvm else 7864320) < d["pool_free"] <= 0xb00000, "Pool 0 tail")
         ensure(d["hud"] == ("Hello 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
         ensure(d["ui"][4] == 256 and 0 < d["ui"][6] < 250000 and d["ui"][19] == 2 and
                d["power_polls"] > 1 and d["menu"][13]["module"] == [2, 2], "menu")
@@ -186,8 +302,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("p0", "li", "lab"):
         cli.add_argument("--" + arg, type=Path, required=True)
-    cli.add_argument("--profile", choices=("m2-base", "m2-dynamic"), default="m2-base")
-    cli.add_argument("--case", choices=("Q1", "Q2", "Q3", "Q3-fault"), required=True)
+    cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full"), default="m2-base")
+    cli.add_argument("--case", choices=("Q1", "Q2", "Q3", "Q3-fault", "Q3-vnvm"), required=True)
     cli.add_argument("--plugins", action="store_true", help="nested fk754 plus damaged root module")
     options = cli.parse_args()
     run(options)

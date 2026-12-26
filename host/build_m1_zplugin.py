@@ -32,7 +32,8 @@ CONTROL_PAGE_END = 0x40200000
 DISPATCH_SITE_VA = 0x40D63C94
 PTP_TAIL_SITE_VA = 0x40803F68
 TEXT_SITE_VA = 0x40339564
-PROFILES = {"m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
+PROFILES = {"m2-full": [31, 46, 47, 51, 128, 214, 215],
+            "m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
             "m2-dynamic": [31, 51, 128, 214],
             "m2-base": [31, 46, 51, 128, 214]}
 
@@ -279,8 +280,9 @@ CALLS = {
 TAILS = {0x40d6e3dc: 0x40d6f634, 0x40d6e3f0: 0x40d6f484, 0x40d6e404: 0x40d6fa2c}
 
 
-def check_sites(eg):
-    for name, (site, short, long) in m2_sites.SITES.items():
+def check_sites(eg, full=False):
+    sites = m2_sites.SITES | m2_sites.FULL_EXTRA if full else m2_sites.SITES
+    for name, (site, short, long) in sites.items():
         offset = site - EG_BASE_VA
         for n, digest in ((16, short), (64, long)):
             _require(sha256_hex(eg[offset:offset+n]) == digest, f"{name}: wrong {n}B prefix")
@@ -296,10 +298,10 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
     origin = DEFAULT_LOADER_ORIGIN
     expected = {"dispatch": [DISPATCH_SITE_VA, 0x401fd000, 0x5004],
                 "ptp": [PTP_TAIL_SITE_VA, origin, 24]}
-    if profile == "m2-base":
-        for name, site, offset in m2_sites.guards():
+    if profile in ("m2-base", "m2-full"):
+        for name, site, offset in (m2_sites.full_hooks() if profile == "m2-full" else m2_sites.guards()):
             expected[name] = [site, origin + offset, offset + 112]
-    if profile in ("m1-menu", "m2-base", "m2-dynamic"):
+    if profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full"):
         expected["text"] = [TEXT_SITE_VA, origin+40, 52]
     _require(profile in PROFILES and recipe.get("profile")==profile and
              recipe.get("schema")=="fenestra-z5ii.m1-fragment/v1" and
@@ -311,8 +313,8 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
              recipe.get("fragment_sha256")==sha256_hex(fragment), "bad fragment")
     start = origin-EG_BASE_VA
     _require(not any(eg[UNIT31_VA_MIN-EG_BASE_VA:CONTROL_PAGE_END-EG_BASE_VA]), "dirty Unit 31")
-    if profile in ("m2-base", "m2-dynamic"):
-        check_sites(eg)
+    if profile in ("m2-base", "m2-dynamic", "m2-full"):
+        check_sites(eg, profile == "m2-full")
     image = bytearray(eg)
     image[start:start+len(fragment)] = fragment
     for name, (site, entry, slot) in expected.items():
@@ -338,7 +340,7 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
              "M1 replay or physical unit mismatch")
     info.update(profile=profile, source_equal_literal_bytes=0,
                 physical_camera_verified=(profile in ("m1-core", "m1-menu", "m2-dynamic")),
-                experimental_no_go=(profile == "m2-base"),
+                experimental_no_go=(profile in ("m2-base", "m2-full")),
                 plugin_bytes=len(plugin), sha256=sha256_hex(plugin))
     return plugin, info
 
@@ -366,7 +368,7 @@ def main():
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
-    if args.profile in ("m2-base", "m2-dynamic"):
+    if args.profile in ("m2-base", "m2-dynamic", "m2-full"):
         for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
             if name.endswith("fk754.wlm") and name not in manifest["files"]:
                 continue

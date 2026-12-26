@@ -120,6 +120,9 @@ static int32_t catalog_open(void *ctx, const char *name, uint32_t mode) {
     while (i<z5_count && !same(name,z5_packages[i].native)) ++i;
     if (i==z5_count) return -1;
     name=z5_packages[i].actual;
+#ifdef Z5_M2_FULL
+    if (*name!=z5_drive || !z5_media_ready()) return -1;
+#endif
     reads[i].scope=scope;
     reads[i].crc=UINT32_MAX;
 #elif defined(Z5_M2_SD)
@@ -192,7 +195,11 @@ static int32_t readonly_open(const char *path, uint32_t mode, uint32_t flags) {
     };
 #endif
     for (unsigned i = 0; i < sizeof names / sizeof *names; ++i) {
+#ifdef Z5_M2_FULL
+        if (*path!=z5_drive || !same(path+1,names[i]+1)) continue;
+#else
         if (!same(path, names[i])) continue;
+#endif
 #ifdef Z5_M2_BASE
         unsigned j=0;
         while (j<z5_count && !(z5_packages[j].allowed & FX_SDK_FILES)) ++j;
@@ -233,6 +240,10 @@ static const FxNamedBinding named[] = {
 #endif
     INTERNAL("camera.card.close", Z5_CLOSE),
 #ifdef Z5_M2_SD
+#ifdef Z5_M2_FULL
+    {Z5_ICON_SERVICE, FX_BIND_DEVICE, FX_CALL_DEVICE, Z5_ICON_ABI, 0,
+        FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING, 0, 1, {0}},
+#endif
     {Z5_POWER_SERVICE, FX_BIND_DEVICE, FX_CALL_DEVICE, Z5_POWER_ABI, 0,
         FX_SDK_QUERY | FX_SDK_BINDING, 0, 1, {0}},
 #endif
@@ -299,6 +310,14 @@ static FxResult resource(void *ctx, uint32_t op, const FxNamedBinding *b, FxPlat
 #else
     if (!w || !b || owner != &w->owner) return FX_CAPABILITY;
 #ifdef Z5_M2_BASE
+#ifdef Z5_M2_FULL
+    if (same(b->name,Z5_ICON_SERVICE)) {
+        const unsigned mask=FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING;
+        if ((w->caps & mask)!=mask || w->owner_id!=w->index+1 ||
+            !z5_slot_online(w->index) || z5_aborted()) return FX_CAPABILITY;
+        return z5_icon_resource(w->owner_id,op,cookie,req,rep);
+    }
+#endif
     if (same(b->name,"camera.display.scene")) return scene_call(w,op,cookie,req,rep);
     if (same(b->name,"card.files") && !(w->caps & FX_SDK_FILES)) return FX_CAPABILITY;
 #endif
@@ -323,7 +342,11 @@ static FxResult resource(void *ctx, uint32_t op, const FxNamedBinding *b, FxPlat
             memcpy(&info, rep->data, sizeof info);
             info.operations &= FILE_OPS;
 #ifdef Z5_M2_SD
+#ifdef Z5_M2_FULL
+            info.reserved[0] = (uint8_t)z5_drive;
+#else
             info.reserved[0] = 0x41u;
+#endif
 #endif
             memcpy(rep->data, &info, sizeof info);
         }

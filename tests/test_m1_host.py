@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Synthetic Gate 1 checks. No camera, proprietary input or generated build required."""
 import base64
 import shutil
@@ -32,7 +33,7 @@ class TestM1(unittest.TestCase):
             self.assertFalse(pack.inspect_p0_bootloader(head)["bootloader_code_matches_ref"])
 
     def test_canonical_runs(self):
-        size=0xc10000
+        size=(max(max(units) for units in pack.PROFILES.values())+1)*65536-pack.EG_OFFSET
         stock=bytes(size)
         for profile,units in pack.PROFILES.items():
             with self.subTest(profile=profile),patch.object(pack,"EG_SIZE",size):
