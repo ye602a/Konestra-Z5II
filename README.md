@@ -20,13 +20,18 @@
 
 # Konestra-Z5II
 
-**面向 Nikon Z5II（`C 1.20`）的轻量级 [Fenestra v1.0](https://github.com/WonderLantern/Fenestra/tree/release/v1.0) 卡载插件底座与动态多模块运行时。**
+**基于 [Fenestra v1.0](https://github.com/WonderLantern/Fenestra/tree/release/v1.0) 的 Nikon Z5II（`C 1.20`）轻量级卡载插件底座与动态多模块运行时。**
+
+> [!WARNING]
+> **早期首个公开预览版（`v0.1.0`）· 暂不建议普通机主直接上机刷写**
+> 本次发布的 `v0.1.0` 是 `Konestra-Z5II` 的**第一个公开预览版**，核心定位是向社区公开干净的 Z5II `Fenestra v1.0` 移植架构、离线构建链与 QEMU 全链路复现方案，方便开发者审阅与共建。
+> 虽然 4 单元动态多模块主链路已在作者个人 Z5II `C 1.20` 上完成实机验证，但项目仍处于**早期开发与快速演进阶段**——当前版本尚未包含机内安全格式化（Safe Format）、虚拟设置保护（Virtual NVM）与双卡槽支持，且尚未经过大范围多机身长周期实拍验证。**若你是日常拍摄机主，现阶段不建议直接刷机，建议先关注仓库，等待后续防呆机制与插件生态更完善后再考虑使用。**
 
 > **为什么叫 Konestra？**
-> `KON` 源于 Nikon 与作者独立维护的另一个开源对焦项目 [FurryKON](https://github.com/ye602a/FurryKON)，`nest` + `Fenestra` 意为给 Z5II 打造一座安全、克制、标准的通用插件「巢/窗」。本项目起初是为了探索 Z5II 的跨机型插件底座，但本身与特定拍摄题材完全解耦——**面向所有 Nikon Z5II 摄影师**，且机身设定菜单仍保留上游统一的 **`Fenestra`** 入口以遵循社区跨机型使用习惯。
+> `KON` 源于 Nikon 与作者独立维护的另一个开源对焦项目 [FurryKON](https://github.com/ye602a/FurryKON)，`nest` + **`Fenestra`** 意为基于 Fenestra v1.0 体系为 Z5II 打造一座安全、克制、标准的通用插件「巢/窗」。本项目与特定拍摄题材完全解耦——**面向所有 Nikon Z5II 摄影师**，且机身设定菜单保留上游统一的 **`Fenestra`** 入口以遵循社区跨机型使用习惯。
 
 > **100% Clean-Room 声明**
-> 本仓库**不含**任何 Nikon 专有固件字节、加密密钥、预编译 `.zplugin` 刷机包、AI 模型权重或设备序列号。所有面向相机的差分包均需由机主在本地基于自己只读提取的 Z5II `C 1.20` 备份离线生成。刷写固件存在风险，请务必保留完整原始备份并具备硬刷恢复能力。
+> 本仓库**不含**任何 Nikon 专有固件字节、加密密钥、预编译 `.zplugin` 刷机包、AI 模型权重或设备序列号。所有面向相机的差分包均需由开发者在本地基于自己只读提取的 Z5II `C 1.20` 备份离线生成。刷写固件存在变砖风险，请务必保留完整原始备份并具备硬刷恢复能力。
 
 ---
 
@@ -46,6 +51,21 @@
 | **实机内存水位（Pool 0 / 1）** | 3 模块并发后 Pool 0 尾部余量高达 **`8,238,192 B`（`7.86 MiB`）**，Pool 1 `Heap` 增量 **`0 B`** | 交互与热拔全程逐字节零漂移、零内存泄漏 |
 | **热拔撤钩与安全关机** | LiveView 下物理热拔 Slot 1 经 `event 24` 即时置位 `ABORT`、`slim_menu_active=false`、`task_error=0` | 全程所有阶段拨动电源开关均在 **2 秒内干净关机** |
 | **只读 PTP 诊断 (`FX10`)** | 独立 Windows WPD 工具 `host/fx10_diag.py` 读取 `0x94F0/'FX10'` 4,096 B 脱敏快照 | 奇偶 seqlock 一致性保护，所有原始内核/模块指针严格归零 `0x0` |
+
+### 物理与仿真真实界面（Nikon Z5II `C 1.20` QEMU 原生 LCD 渲染）
+
+<table>
+  <tr>
+    <td width="33.3%"><img src="docs/assets/qemu_01_setup_fenestra.png" alt="Z5II 设定菜单首项 Fenestra" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu_02_fenestra_menu.png" alt="Fenestra 动态多模块菜单与短文案 HUD" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu_03_hello_press2.png" alt="EL0t Hello 模块实时按键交互" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>① 设定菜单首项接入</b><br>完整保留其余 51 项原厂设定</sub></td>
+    <td align="center"><sub><b>② Fenestra 动态多模块页</b><br><code>Hello 0% 0C</code> + <code>Demo</code> + <code>Back</code></sub></td>
+    <td align="center"><sub><b>③ EL0t 沙箱交互闭环</b><br><code>Press 2</code> 原生按键响应与持久化</sub></td>
+  </tr>
+</table>
 
 ### 明确限制与安全红线（使用前必读）
 
