@@ -384,13 +384,28 @@ FxResult z5_menu_publish(void) {
         lock();
         FxNativePage *setup = SLOT(ZUI_SETUP_PAGE_ID);
 #ifdef Z5_SLIM_MENU
+        FxNativePage *cur = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+        uint32_t busy_mask = (!roots_ok() ? 1u : 0u) |
+                             (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
+                             (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
+                             (setup->content ? 8u : 0u) |
+                             (setup->surface ? 16u : 0u) |
+                             ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
         if (z5_aborted() || atomic_load(&cancelled)) r=FX_INTERRUPTED;
-        else
-#endif
+        else if (busy_mask) {
+            /* Physical Z5II boots straight into LiveView page 1590 (stack depth 1).
+             * Only reject when Setup/Fenestra/Hello itself is active or roots/slots are dirty. */
+            z5_ui->last_route = busy_mask;
+            z5_ui->last_page = cur ? (cur->identity >> 16) : 0u;
+            r = FX_BUSY;
+        } else {
+            z5_ui->last_page = cur ? (cur->identity >> 16) : 0u;
+#else
         if (!roots_ok() || !free_slot(SLOT(ZUI_MAIN)) || !free_slot(SLOT(ZUI_HELLO)) ||
             setup->content || setup->surface || CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)()) {
             r = FX_BUSY;
         } else {
+#endif
             z5_ui->arena_bytes = sizeof(*ui) + ui->bank->bytes;
             READ(ZUI_FONT_MAP_ROOT) = (uintptr_t)ui->bank->fonts;
             READ(ZUI_TEXT_ATTR_ROOT) = (uintptr_t)ui->bank->attributes;
