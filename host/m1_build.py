@@ -80,12 +80,16 @@ def companion(out, loader, recipe, profile):
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
     source_tag = tag
-    # Preserve the two released M1 identities. The old tag hashed unrelated
-    # SD sources too, so even a power-only change invalidated an M1 rebuild.
-    legacy = {"m2-base": "m1-7668a4ed", "m1-menu": "m1-9f9e9f87", "m1-core": "m1-0d3318eb"}
-    if profile in legacy and hashlib.sha256(loader).hexdigest() == (
-            "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"):
-        tag = legacy[profile]
+    # Preserve released NOR identities. SD-only UI/HUD updates must not churn
+    # the 4-unit NOR build_tag when the NOR loader & tail bytes are identical.
+    legacy = {
+        "m2-base": ("m1-7668a4ed", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
+        "m1-menu": ("m1-9f9e9f87", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
+        "m1-core": ("m1-0d3318eb", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
+        "m2-dynamic": ("m1-df86770a", "8bde7a5b9ee1d1469cc54c25068ed5b92066a2aa04e4fb45be61792a6f1d7622"),
+    }
+    if profile in legacy and hashlib.sha256(loader).hexdigest() == legacy[profile][1]:
+        tag = legacy[profile][0]
     extra = []
     flags = ["--target=aarch64-none-elf", "-Oz", "-Wall", "-Wextra", "-Werror", "-fPIC",
              "-ffreestanding", "-fno-builtin", "-mgeneral-regs-only", "-mstrict-align",
@@ -139,7 +143,8 @@ SECTIONS {
     image = tail.ljust(0x5000, b"\0") + loader
     released = {"m2-base": "3d002519ad953206651da7cdc04d17d1a0d78fed1c5ae08248e86cd4d8b44df0",
                 "m1-menu": "3617cfbee1dec263a88d50e36cf73e75fc02bcb9bccaf1281155b27f74d5270e",
-                "m1-core": "64468570b9a842a842de985541a83fc815e6ee8d898d2abb9c53b49b72f32404"}
+                "m1-core": "64468570b9a842a842de985541a83fc815e6ee8d898d2abb9c53b49b72f32404",
+                "m2-dynamic": "15da036454ce2f2191c10a665a054aa9a43839728cd6577c475c284634505fdd"}
     if tag != source_tag and hashlib.sha256(image).hexdigest() != released[profile]:
         if image.count(tag.encode()) != 1:
             raise ValueError("ambiguous M1 tag")

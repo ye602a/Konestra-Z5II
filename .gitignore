@@ -22,5 +22,6 @@ __pycache__/
 *.fragment
 *.so
 *.png
+!docs/assets/*.png
 *.live
 *.zplugin

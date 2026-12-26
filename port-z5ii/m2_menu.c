@@ -320,7 +320,7 @@ static void scene_label(App *app) {
     char buf[TITLE_MAX];
     unsigned frames=atomic_load(&z5_metrics[app->index][0]);
     unsigned n=append(buf,0,app->focus ? "Pause" : "Play");
-    if (frames) number(buf,append(buf,n," | Frames "),frames);
+    if (frames) number(buf,append(buf,n," #"),frames);
     label(LABEL_ROW,buf);
 }
 static FxResult project(App *app,bool build) {

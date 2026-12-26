@@ -31,7 +31,11 @@ static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s
                                , Z5External ext
 #endif
                                ) {
+#ifdef Z5_DYNAMIC
+    const char prefix[] = "Hello ";
+#else
     const char prefix[] = "Hello | ";
+#endif
     bool status_ok = s && (s->battery_status == Z5_BATT_OK ||
                            (s->battery_status == Z5_BATT_NONE &&
                             s->active_slot == Z5_BODY && s->usb_charge_state != 0));
@@ -45,8 +49,14 @@ static inline void power_title(char *out, size_t cap, const Z5PowerSnapshotV1 *s
     out[n] = 0;
 #ifdef Z5_DYNAMIC
     if (valid) {
-        n += z5_power_format_hud(s, out + n, cap - n);
-        if (ext.known && ext.active && n + 5 <= cap) memcpy(out+n, " EXT", 5);
+        char hud[32];
+        z5_power_format_hud(s, hud, sizeof hud);
+        const char *p = hud;
+        if (hud[0] == 'B' && hud[1] == 'o' && hud[2] == 'd' && hud[3] == 'y' && hud[4] == ' ')
+            p = hud + 5;
+        while (*p && n + 1 < cap) out[n++] = *p++;
+        out[n] = 0;
+        if (ext.known && ext.active && n + 5 <= cap) memcpy(out + n, " EXT", 5);
     }
 #else
     if (valid) z5_power_format_hud(s, out + n, cap - n);

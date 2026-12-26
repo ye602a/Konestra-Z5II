@@ -65,6 +65,10 @@ def audit() -> list[str]:
             errors.append(f"tracked file missing on disk: {rel}")
             continue
         raw = path.read_bytes()
+        if rel.startswith("docs/assets/") and rel.endswith(".png"):
+            if not raw.startswith(b"\x89PNG\r\n\x1a\n") or len(raw) > 2 * 1024 * 1024:
+                errors.append(f"invalid or oversized PNG asset: {rel} ({len(raw)} B)")
+            continue
         if b"\x00" in raw:
             errors.append(f"binary tracked file forbidden in source repo: {rel} ({len(raw)} B)")
             continue

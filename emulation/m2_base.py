@@ -162,7 +162,7 @@ def run(args):
             ensure(min(pools[2], d["pool_free"]) >= 8126464, "General floor")
         ensure(d["metrics"][4] and d["metrics"][5] and d["metrics"][6:8] == [1, 2], "demo frames")
         ensure(7864320 < d["pool_free"] <= 0xb00000, "Pool 0 tail")
-        ensure(d["hud"] == "Hello | Body 0% 0C", "power HUD")
+        ensure(d["hud"] == ("Hello 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
         ensure(d["ui"][4] == 256 and 0 < d["ui"][6] < 250000 and d["ui"][19] == 2 and
                d["power_polls"] > 1 and d["menu"][13]["module"] == [2, 2], "menu")
         for session in d["sessions"]:

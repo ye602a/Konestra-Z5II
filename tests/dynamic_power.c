@@ -30,7 +30,7 @@ int main(void) {
         CHECK(ext.active==(ext.known && (p4==1 || p5==1)));
         char title[48];
         power_title(title,sizeof title,&s,ext);
-        CHECK(!strcmp(title,!valid?"Hello":ext.active?"Hello | Body 51% 23C EXT":"Hello | Body 51% 23C"));
+        CHECK(!strcmp(title,!valid?"Hello":ext.active?"Hello 51% 23C EXT":"Hello 51% 23C"));
         uint64_t cookie=1;
         FxServiceRequest req={0};
         FxServiceReply rep={0};
