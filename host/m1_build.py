@@ -114,6 +114,7 @@ def companion(out, loader, recipe, profile):
     # Preserve released NOR identities. SD-only UI/HUD updates must not churn
     # the 4-unit NOR build_tag when the NOR loader & tail bytes are identical.
     legacy = {
+        "m2-full": ("m1-0123afdb", "7ce0dcb57b047a5daadf9280227aa712418d3d5d92fd2a6d768c944dd2895a99"),
         "m2-base": ("m1-7668a4ed", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
         "m1-menu": ("m1-9f9e9f87", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
         "m1-core": ("m1-0d3318eb", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
@@ -181,7 +182,8 @@ SECTIONS {
                                  run("llvm-nm", "-u", "bootstrap.elf").strip()):
         raise ValueError("full loader contract")
     image = tail.ljust(0x5000, b"\0") + loader
-    released = {"m2-base": "3d002519ad953206651da7cdc04d17d1a0d78fed1c5ae08248e86cd4d8b44df0",
+    released = {"m2-full": "dff70ba25a61fd364eb54cd210a2908a2121fa7d2e7ce1aa014f62ac5e433a78",
+                "m2-base": "3d002519ad953206651da7cdc04d17d1a0d78fed1c5ae08248e86cd4d8b44df0",
                 "m1-menu": "3617cfbee1dec263a88d50e36cf73e75fc02bcb9bccaf1281155b27f74d5270e",
                 "m1-core": "64468570b9a842a842de985541a83fc815e6ee8d898d2abb9c53b49b72f32404",
                 "m2-dynamic": "15da036454ce2f2191c10a665a054aa9a43839728cd6577c475c284634505fdd"}

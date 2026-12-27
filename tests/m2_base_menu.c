@@ -60,8 +60,35 @@ static int packages(void) {
         word(pkg+116,1);
         word(pkg+108,FX_SDK_NATIVE);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+#ifdef Z5_M3_SD
+        word(pkg+108,0x370000);
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_OK && !p->pinned_fk && p->allowed==0x370000);
+        Z5Package fake={.id="fk754",.package_size=sizeof pkg};
+        CHECK(inspect(&fake,pkg,sizeof pkg)==FX_CAPABILITY);
+        pkg[24]^=1;
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_INTEGRITY);
+        pkg[24]^=1;
+        uint8_t ext[172]={0};
+        memcpy(ext,pkg,128);
+        memcpy(ext+144,pkg+128,28);
+        word(ext+12,144); word(ext+88,sizeof ext); word(ext+148,168);
+        word(ext+108,FX_SDK_MENU); word(ext+128,FX_SDK_MEMORY|FX_SDK_SIMD);
+        fx_sha256(ext+128,44,ext+56);
+        Z5Package optional={.id="optional",.package_size=sizeof ext};
+        CHECK(inspect(&optional,ext,sizeof ext)==FX_OK && optional.allowed==(FX_SDK_MENU|FX_SDK_MEMORY));
+        word(ext+128,FX_SDK_NATIVE);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)==FX_CAPABILITY);
+        word(ext+128,0); word(ext+136,FX_MODULE_HEADER_FLAG_INIT_ARRAY);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)!=FX_OK);
+        word(ext+136,0); word(ext+160,FX_READ|FX_SEG_NOR_DECL);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)!=FX_OK);
+#else
         word(pkg+108,FX_SDK_FILES);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+#endif
         word(pkg+108,FX_SDK_MENU);
         word(pkg+92,1);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_BOUNDS);
@@ -165,6 +192,13 @@ int main(void) {
     CHECK(put(&owners[7],FX_UI_ACTION,9)==FX_OK);
     CHECK(project(&apps[7],false)==FX_OK && ui->count==2 && ui->physical_rows==2);
     CHECK(project(&apps[7],true)==FX_OK && ui->count==3 && ui->physical_rows==3);
+#ifdef Z5_M3_SD
+    CHECK(put(&owners[7],FX_UI_DIALOG,10)==FX_OK);
+    CHECK(project(&apps[7],true)==FX_OK && ui->count==4);
+    CHECK(route(&apps[7],3)==FX_OK);
+    FxUiEvent cancel;
+    CHECK(fx_ui_poll_event(&owners[7],&cancel)==FX_OK && cancel.control==10 && cancel.event==FX_INPUT_CANCEL);
+#endif
     active=127;
     CHECK(route(&apps[7],0)==FX_STATE);
 #endif

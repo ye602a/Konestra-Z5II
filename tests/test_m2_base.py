@@ -90,7 +90,10 @@ class TestBase(unittest.TestCase):
     def test_full_menu(self):
         self.compile_menu(True, True)
 
-    def compile_menu(self, dynamic, full=False):
+    def test_community_menu(self):
+        self.compile_menu(True, True, True)
+
+    def compile_menu(self, dynamic, full=False, community=False):
         # Compile the actual pure routines without dereferencing target GUI addresses.
         port = ROOT / "port-z5ii"
         menu = (port/"m2_menu.c").read_text()
@@ -106,6 +109,7 @@ class TestBase(unittest.TestCase):
         (self.work/"base_functions.h").write_text(
             "#define Z5_FK_DIGEST " + build.initializer(build.FK_SHA) + "\n"
             "#define Z5_HELLO_DIGEST " + build.initializer(build.M1_HELLO_SHA) + "\n" +
+            "#define Z5_COMMUNITY_HELLO " + build.initializer(build.M3_GOLDEN["wl_hello_default_portable.wlm"]) + "\n" +
             section(core, "static int equal(", "#ifdef Z5_DYNAMIC") +
             catalog[:catalog.index("static FxResult scan(")] +
             section(menu, "enum {", "static _Atomic uint32_t cancelled") +
@@ -120,4 +124,5 @@ class TestBase(unittest.TestCase):
         self.sanitize("m2_base_menu", "platform platform_bindings platform_ui_store platform_ui_events "
                       "platform_ui_snapshot binding_store memory services native_call slot_pool "
                       "card_payload module sha256", "port-z5ii/z5_slim_menu_text.c",
-                      *(["-DZ5_DYNAMIC=1"] if dynamic else []), *(["-DZ5_M2_FULL=1"] if full else []))
+                      *(["-DZ5_DYNAMIC=1"] if dynamic else []), *(["-DZ5_M2_FULL=1"] if full else []),
+                      *(["-DZ5_M3_SD=1"] if community else []))

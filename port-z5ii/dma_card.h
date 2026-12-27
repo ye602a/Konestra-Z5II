@@ -31,17 +31,27 @@ static inline int z5_media_ready(void) {
 #endif
     return !(atomic_load((const _Atomic uint32_t *)0x401ff004) & 4u) && z5_mounted();
 }
+#ifdef Z5_M3_SD
+static inline void z5_sync_range(uint8_t *p, int before, unsigned bytes) {
+#else
 static inline void z5_sync(uint8_t *p, int before) {
+    enum { bytes = Z5_CHUNK };
+#endif
     uint64_t ctr;
     __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
     unsigned stride = 4u << ((ctr >> 16) & 15u);
     if (stride > 64u) stride = 64u;
-    for (unsigned i = 0; i < Z5_CHUNK; i += stride) {
+    for (unsigned i = 0; i < bytes; i += stride) {
         if (before) __asm__ volatile("dc civac, %0" :: "r"(p+i) : "memory");
         else __asm__ volatile("dc ivac, %0" :: "r"(p+i) : "memory");
     }
     __asm__ volatile("dsb sy" ::: "memory");
 }
+#ifdef Z5_M3_SD
+static inline void z5_sync(uint8_t *p, int before) {
+    z5_sync_range(p, before, Z5_CHUNK);
+}
+#endif
 #define Z5_NATIVE_READ ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))0x402e6bd4)
 #endif
 

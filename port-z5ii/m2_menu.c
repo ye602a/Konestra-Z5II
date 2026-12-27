@@ -346,12 +346,20 @@ static void navigation(FxNativeMenu *m,unsigned back,bool child) {
 static void row_label(App *app,unsigned row,const FxUiControl *c) {
     char buf[TITLE_MAX];
     unsigned n=append(buf,0,c->label);
+#ifdef Z5_M3_SD
+    if (c->kind==FX_UI_DIALOG) append(buf,n," [Cancel]");
+    else
+#endif
     if (c->kind==FX_UI_SWITCH) append(buf,n,c->value ? " On" : " Off");
     else if (c->kind==FX_UI_CHOICE && c->value<FX_UI_OPTIONS && c->value<c->option_count)
         append(buf,append(buf,n," "),c->options[c->value]);
     else if (c->text[0]) append(buf,append(buf,n," "),c->text);
     else if (c->kind==FX_UI_ACTION && app->index<z5_count &&
-             !memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_HELLO_DIGEST,32))
+             (!memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_HELLO_DIGEST,32)
+#ifdef Z5_M3_SD
+              || !memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_COMMUNITY_HELLO,32)
+#endif
+             ))
         number(buf,append(buf,n," "),atomic_load(&app->presses));
     label(LABEL_ROW+row,buf);
 }
@@ -452,6 +460,11 @@ static FxResult route(App *app,unsigned row) {
         if (!options) return FX_BOUNDS;
         event=FX_INPUT_CHANGE;
         value=(c.value+1)%options;
+#ifdef Z5_M3_SD
+    } else if (c.kind==FX_UI_DIALOG) {
+        event=FX_INPUT_CANCEL;
+        value=1;
+#endif
     } else if (c.kind!=FX_UI_ACTION) return FX_CAPABILITY;
     return fx_ui_route_observed(app->owner,&c,ui->revision,event,value);
 }

@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""M3 portable service and power reference tests. No native VFS calls."""
+import os
+import json
+from unittest.mock import patch
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "host"))
+from deps import stage
+import build
+
+
+class CommunityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.work = Path(tmp.name)
+        for name in ("wl", "m6"):
+            stage(name, "revision", cls.work / name)
+        (cls.work / "bindings.h").write_text("#include <stdlib.h>\n#define Z5_FREE free\n"
+                                             "void *z5_general(unsigned,unsigned);\n")
+
+    def sanitize(self, name, *extra):
+        wl = self.work / "wl"
+        m6 = self.work / "m6/src/platform/z63_c201/module_services"
+        exe = self.work / name
+        subprocess.run(["gcc-13", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+                        "-no-pie", "-fsanitize=address,undefined,leak", "-fno-sanitize-recover=all",
+                        "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                        "-DZ5_M3_SD", "-DZ5_DYNAMIC", "-DZ5_M2_FULL", "-Iport-z5ii", "-I", self.work,
+                        "-I", wl / "include", "-I", wl / "src", "-I", m6 / "port_abi", "-I", m6 / "core",
+                        "port-z5ii/m3_private_files.c", "port-z5ii/m3_power_status_compat.c",
+                        f"tests/{name}.c", *extra, "-o", exe], cwd=ROOT, check=True)
+        subprocess.run([exe], check=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1"))
+
+    def test_rc21_replay(self):
+        recipe = {"hooks": [1]}
+        with patch.multiple(build, RC21_FRAGMENT=build.sha(b"frag"),
+                            RC21_RECIPE=build.sha(build.as_json(recipe)), RC21=build.sha(b"rc")), \
+             patch("build_m1_zplugin.build_m1_loader_zplugin", return_value=(b"rc", {})) as replay:
+            build.verify_rc21(None, b"frag", recipe)
+            replay.assert_called_once_with(None, b"frag", recipe, "m2-full")
+            with self.assertRaises(ValueError):
+                build.verify_rc21(None, b"x", recipe)
+            with self.assertRaises(ValueError):
+                build.verify_rc21(None, b"frag", {})
+            replay.return_value = b"other", {}
+            with self.assertRaises(ValueError):
+                build.verify_rc21(None, b"frag", recipe)
+
+    def test_sd_profile(self):
+        folder = ROOT / "build/m3-sd"
+        if not (folder / "manifest.json").exists():
+            self.skipTest("optional private SD build")
+        manifest = json.loads((folder / "manifest.json").read_bytes())
+        self.assertEqual(manifest["base_plugin_sha256"], build.RC21)
+        self.assertTrue(manifest["sd_only"])
+        self.assertEqual(manifest["nor_units"], [])
+        self.assertEqual(build.sha((folder / "qemu/loader.fragment").read_bytes()), build.RC21_FRAGMENT)
+        self.assertEqual(build.sha((folder / "qemu/recipe.json").read_bytes()), build.RC21_RECIPE)
+        self.assertFalse(list(folder.rglob("*.zplugin")))
+        self.assertEqual({name for name in manifest["files"] if name.startswith("FENESTRA/")},
+                         {"FENESTRA/BOOT.BIN", "FENESTRA/PORTS/P_D6280B.BIN"})
+        for name, entry in manifest["files"].items():
+            self.assertEqual(build.sha((folder / name).read_bytes()), entry["sha256"])
+
+    def test_files_and_power(self):
+        self.sanitize("test_m3_modules", "-DM3_COMPARE_POWER",
+                      self.work / "m6/src/platform/z63_c201/module_services/core/power_status.c")
+
+    def test_services(self):
+        # Exercise the production adapters with native entrypoints replaced
+        # by deterministic host callbacks. No camera addresses run on host.
+        full = (ROOT / "port-z5ii/m2_full.c").read_text()
+        worker = (ROOT / "port-z5ii/session.c").read_text()
+
+        def block(text, begin, end):
+            start = text.index(begin)
+            return text[start:text.index(end, start)]
+
+        (self.work / "native.h").write_text(
+            block(full, "static bool live(", "static uint32_t private_read") +
+            block(full, "FxResult z5_icon_resource(", "int z5_icon_entry") +
+            block(worker, "static FxResult stop_worker(", "#endif") +
+            "static unsigned deadline(unsigned index) { unsigned wait_ticks;\n" +
+            block(worker, "    wait_ticks = z5_packages[index]", "#elif") + "return wait_ticks; }\n" +
+            "static FxResult pacing(Worker *w) {\n" +
+            block(worker, "    FxResult delay=FX_OK;", "    z5_trace_epoch(1);") + "return delay; }\n" +
+            "static FxResult miss_loop(void) { unsigned stalled=0; FxServiceRequest q={0}; "
+            "FxResult r=FX_CAPABILITY; for (unsigned i=0;i<256;i++) {\n" +
+            block(worker, "        if (r==FX_OK || (q.operation==FX_S_UI", "        if (r==FX_ARGUMENT") +
+            "} return FX_OK; }\n" +
+            "static void start_power(void) {\n" +
+            block(full, "    z5_power_cache_init(", "#endif") + "}\n" +
+            "static void tick_power(bool drain) {\n" +
+            block(full, "        if (!drain && now_ms()-last_power", "#endif") + "}\n")
+
+        self.sanitize("test_m3_services", "port-z5ii/m3_services.c", "port-z5ii/z5_power_status.c",
+                      self.work / "wl/src/memory.c", self.work / "wl/src/services.c")

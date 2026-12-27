@@ -16,7 +16,11 @@ import m2_exfat
 import m2_sd
 import native_menu
 import menu_replay as proof
-from build import OUT, ensure, sha, verify
+from build import OUT, ensure, sha, verify, M3_GOLDEN, RC21, RC21_FRAGMENT, RC21_RECIPE
+
+
+# Scratch plus all ten shadows and per-allocation overhead (m2_guard_v2.h).
+M3_VNVM_RESERVE = 202808 + 835120 + 11 * 128
 
 
 class Display(native_menu.Display):
@@ -35,7 +39,7 @@ class Display(native_menu.Display):
     def stage(self, images, manifest):
         super().stage(images, manifest)
         busy = self.args.case == "Q3-vnvm-busy-menu"
-        if not busy and self.args.case not in ("Q3-format", "Q3-vnvm"):
+        if not busy and self.args.case not in ("Q3-format", "Q3-vnvm", "Q3-vnvm-two"):
             return
         offsets = manifest["port"]["full_offsets"]
         delta = offsets["z5_full_diag"] - offsets["z5_guard_entry"]
@@ -68,6 +72,21 @@ class Display(native_menu.Display):
         if boot.collect(qmp).get("control", {}).get("result"):
             self.failed = "attach"
             return []
+        if self.args.case == "Q3-headless":
+            self.plan = []
+            until = time.monotonic() + 65
+            while not stats.shell and not stats.first_error and time.monotonic() < until:
+                time.sleep(.2)
+            trace = boot.collect(qmp)
+            ensure(trace.get("sessions") and trace["sessions"][0]["stage"] == 6, "probe must have finished")
+            offsets = json.loads((self.args.m1_build / "manifest.json").read_bytes())["port"]
+            address = int(trace["port"]["port"], 16) + offsets["power_cache_offset"]
+            before = menu.ptr(qmp.words(address, 2))
+            time.sleep(4)
+            after = menu.ptr(qmp.words(address, 2))
+            print("post-exit power sequence", before, after, flush=True)
+            ensure(before >= 2 and after >= before + 2, "resident power polling stopped")
+            return []
         if self.args.case == "Q3-vnvm-busy-menu" or getattr(self.args, "seed_only", False):
             self.plan = []
             until = time.monotonic()+65
@@ -80,7 +99,10 @@ class Display(native_menu.Display):
                 pool = menu.ptr(qmp.words(0xa033664e0, 2))
                 ensure(menu.ddr(pool), "Pool 0 handle")
                 for i in range(8):
-                    print("Pool 0 shell +", 5*i, menu.ptr(qmp.words(pool+16, 2)), flush=True)
+                    free = menu.ptr(qmp.words(pool+16, 2))
+                    print("Pool 0 shell +", 5*i, free, flush=True)
+                    if self.args.profile == "m3-sd":
+                        ensure(free >= 7864320, "M3 Pool 0 during busy menu")
                     time.sleep(5)
             return []
         if self.args.case == "Q3-format":
@@ -103,7 +125,7 @@ class Display(native_menu.Display):
             qmp.call("cont")
 
     def frame_ready(self, frame, step):
-        if self.args.profile == "m2-full" and step.name in ("demo", "play", "pause", "demo_back"):
+        if self.args.profile in ("m2-full", "m3-sd") and step.name in ("demo", "play", "pause", "demo_back"):
             label = self.demo_text()
             print(step.name, "native", repr(label), flush=True)
             ensure(label.startswith("Pause" if step.name == "play" else "Play"), "demo placeholder or stale row")
@@ -114,7 +136,7 @@ class Display(native_menu.Display):
         return super().frame_ready(frame, step)
 
     def matches(self, state, step):
-        if self.args.profile == "m2-full" and step.page == proof.SETUP:
+        if self.args.profile in ("m2-full", "m3-sd") and step.page == proof.SETUP:
             # Language becomes visible in addition to the Fenestra entry.
             if state.get("count") != 42 or state.get("rows", [])[:3] != [0x7ffe, 14140, 14771]:
                 return False
@@ -182,7 +204,7 @@ def verify_format(image, original):
         print("PASS empty DCIM/MISC, all protected files byte-identical")
 
 
-def vnvm_records(image, slot):
+def vnvm_records(image, slot, *, probe=False, refused=False):
     """Inspect the actual exFAT directory chain and verify both FNVM payload CRCs."""
     with image.open("rb") as disk:
         def read(cluster, length):
@@ -190,7 +212,7 @@ def vnvm_records(image, slot):
             disk.seek(card.START * 512 + m2_exfat.HEAP + (cluster-2) * m2_exfat.CLUSTER)
             return disk.read(length)
 
-        def lookup(parent, name):
+        def lookup(parent, name, *, optional=False):
             data = read(parent, m2_exfat.CLUSTER)
             for off in range(0, len(data)-95, 32):
                 if data[off] != 0x85 or data[off+32] != 0xc0 or data[off+64] != 0xc1:
@@ -198,13 +220,29 @@ def vnvm_records(image, slot):
                 end = off + 66 + 2*data[off+35]
                 if data[off+66:end].decode("utf-16le").upper() == name:
                     return struct.unpack_from("<IQ", data, off+52)
+            if optional:
+                return None
             raise ValueError("missing " + name)
 
         folder = 4
+        if probe:
+            for sub in ("FENESTRA", "DATA", "M3_PROBE"):
+                folder, _ = lookup(folder, sub)
+            cluster, length = lookup(folder, "CHECK.BIN")
+            ensure(length == 4 and read(cluster, length) == b"M3RW", "private file readback")
+            print("PASS A:/FENESTRA/DATA/m3_probe/CHECK.BIN = M3RW")
+            return
+        if refused and slot is None:
+            folder, _ = lookup(folder, "FENESTRA")
+            ensure(lookup(folder, "NVM", optional=True) is None, "unexpected NVM output after refusal")
+            return
         for sub in ("FENESTRA", "NVM", "D6280B"):
             folder, _ = lookup(folder, sub)
         records = {}
         for ident, size in ((0x10, 99896), (0x57, 202736)):
+            if refused:
+                other = f"B_{ident:02X}.1"
+                ensure(lookup(folder, other, optional=True) is None, "new generation despite refusal")
             name = f"B_{ident:02X}.{slot}"
             cluster, length = lookup(folder, name)
             ensure(length == size+72, name + " length")
@@ -220,9 +258,19 @@ def vnvm_records(image, slot):
 def run(args, seed=None):
     formatting = args.case == "Q3-format"
     fault = args.case == "Q3-fault"
-    full = args.profile == "m2-full"
+    m3 = args.profile == "m3-sd"
+    headless = args.case == "Q3-headless"
+    community = headless or args.case == "Q3-upstream-wlm"
+    ensure(not community or (m3 and not args.plugins and args.golden_dir), "need m3-sd and --golden-dir")
+    full = m3 or args.profile == "m2-full"
     busy = args.case == "Q3-vnvm-busy-menu"
-    vnvm = busy or args.case == "Q3-vnvm"
+    pair = args.case == "Q3-vnvm-two"
+    ensure(not pair or m3, "two-module VNVM capacity case needs M3")
+    vnvm = busy or pair or args.case == "Q3-vnvm"
+    # Use a single resident Hello for the positive control. The actual
+    # three-module cases must preserve the shutdown and lazy block budget.
+    single_seed = m3 and getattr(args, "seed_only", False)
+    refused = m3 and vnvm and not single_seed
     ensure(not formatting or (full and not args.plugins), "format case requires full root layout")
     ensure(not vnvm or (full and not args.plugins), "VNVM case requires full root layout")
     if busy:
@@ -239,6 +287,10 @@ def run(args, seed=None):
     manifest = verify.profile(root / "manifest.json")
     ensure(manifest["m1_profile"] == args.profile, "wrong build")
     args.m1_build, args.m1_profile = root, args.profile
+    if m3:
+        args.m1_profile = "m2-full"
+        ensure(manifest["sd_only"] and manifest["nor_units"] == [] and
+               manifest["base_plugin_sha256"] == RC21, "wrong NOR baseline")
     args.mode = "no-card" if args.case == "Q1" else "full"
     args.seconds, args.settle = (135 if args.case.startswith("Q3") else 90), 12
     args.observe = args.single = True
@@ -249,11 +301,30 @@ def run(args, seed=None):
 
     def stage(root):
         files = {}
-        for name in (card.FRAG, card.RECIPE, card.BOOT, card.PORT, card.HELLO,
-                     "FENESTRA/demo.wlm", m2_sd.FK):
-            data = (root / name).read_bytes()
-            ensure(sha(data) == manifest["files"][name]["sha256"], name)
+        modules = ["FENESTRA/m3_probe.wlm"] if community else [card.HELLO, "FENESTRA/demo.wlm", m2_sd.FK]
+        if single_seed:
+            modules = [card.HELLO]
+        elif pair:
+            modules = [card.HELLO, "FENESTRA/demo.wlm"]
+        for name in (card.FRAG, card.RECIPE, card.BOOT, card.PORT, *modules):
+            key = "qemu/" + Path(name).name if m3 and name in modules else name
+            data = (root / key).read_bytes()
+            ensure(sha(data) == manifest["files"][key]["sha256"], key)
             files[name] = data
+        if m3:
+            ensure(sha(files[card.FRAG]) == RC21_FRAGMENT and sha(files[card.RECIPE]) == RC21_RECIPE,
+                   "RC2.1 drift")
+        if community:
+            if headless:
+                return files
+            probe = files.pop(modules[0])
+            for name, digest in M3_GOLDEN.items():
+                data = (args.golden_dir / name).read_bytes()
+                ensure(sha(data) == digest and struct.unpack_from("<Q", data, 108)[0] == 0x370000, name)
+                files["FENESTRA/" + name] = data
+                print("verified", name, digest, len(data), flush=True)
+            files[modules[0]] = probe
+            return files
         if fault:
             del files[m2_sd.FK]
             files["FENESTRA/fault.wlm"] = failed_module(files[card.HELLO])
@@ -284,8 +355,14 @@ def run(args, seed=None):
             state["full_ctrl"] = qmp.words(boot.CTRL+0x6a0, 14)
             if busy:
                 before, after, features = qmp.words(boot.CTRL+0x79c, 3)
-                ensure(features == 3 and before > after >= 8000000,
-                       "VNVM must be active with 8 MB free on first menu retry")
+                if refused:
+                    # The native OS can also allocate between the two polls.
+                    ensure(features == 1 and min(before, after) >= 7864320 and
+                           before < 7864320 + 225000 + M3_VNVM_RESERVE and before - after < 202808,
+                           "VNVM must stay off on first retry with insufficient headroom")
+                else:
+                    ensure(features == 3 and before > after >= 8000000,
+                           "VNVM must be active with 8 MB free on first menu retry")
             if busy or getattr(args, "seed_only", False):
                 state["scalars"] = qmp.words(boot.CTRL+0x700, 18)
             if vnvm:
@@ -320,6 +397,8 @@ def run(args, seed=None):
         state["metrics"] = qmp.words(port+manifest["port"]["metrics_offset"], 12)
         words = qmp.words(port+manifest["port"]["extra_offset"], 128)
         state["fk"] = words[:22]+words[126:]
+        if community:
+            state["probe_requests"] = [words[j:j+4] for j in range(30, 126, 4)]
         state["ui"] = qmp.words(boot.CTRL+1536, 32)
         addr = qmp.words(0xa03366500, 2)
         if len(addr) == 2 and addr[1] == 10:
@@ -340,7 +419,7 @@ def run(args, seed=None):
         def make_card(work, volumes, mode):
             original.update(volumes)
             sd, extents = m2_exfat.make(work, volumes, "full")
-            if vnvm or formatting:
+            if vnvm or formatting or community:
                 # Preserve the disposable image through QEMU shutdown for readback.
                 (args.out / "written.img").hardlink_to(sd)
             return sd, extents
@@ -351,7 +430,7 @@ def run(args, seed=None):
               "control", "port", "sessions", "events", "m1_state",
               "power_polls", "power_snapshot", "cpu_exceptions", "first_rtos_fault", "coverage", "qemu",
               "wall_seconds", "linux_banner", "shell_banner", "li_units", "data_readback", "stops",
-              "monitor_errors", "hook", "metrics", "pools", "rejected", "fk", "ui", "pool_free", "heap_free", "hud")}))
+              "monitor_errors", "hook", "metrics", "pools", "rejected", "fk", "probe_requests", "ui", "pool_free", "heap_free", "hud")}))
         ensure(d["completed"] and d["drained"] and not d["code"] and not d["monitor_errors"] and
                not d["first_rtos_fault"] and not d["stops"] and d["data_readback"] and
                d["li_units"] == 13369 and d["shell_banner"] and
@@ -367,12 +446,24 @@ def run(args, seed=None):
             return
         print("menu steps", len(d["menu"]), flush=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete navigation")
-        ensure(d["port"]["seen"] == 7 and d["port"]["prepared"] == (3 if fault else 7) and
+        if headless:
+            ensure(len(d["sessions"]) == 1 and d["power_polls"] > 1 and d["full"][6] == 4 and
+                   not d["port"]["fault"] and not any(d["rejected"]), "headless admission")
+            probe = d["sessions"][0]
+            ensure(probe["stage"] == 6 and probe["returns"] == probe["entries"] == probe["exits"] == 35
+                   and not any(probe[k] for k in ("status", "faults", "context_errors", "ui_count", "result"))
+                   and not probe["spsr"] & 15, "headless slot zero")
+            ensure(d["pools"][1] == d["pools"][3] == d["heap_free"] and
+                   min(d["pool_free"], d["pools"][2]) >= 7864320, "headless memory")
+            vnvm_records(args.out / "written.img", None, probe=True)
+            return
+        expected = 1 if single_seed else 3 if pair else 7
+        ensure(d["port"]["seen"] == expected and d["port"]["prepared"] == (3 if fault else expected) and
                d["control"]["gate"] == 42 and d["hook"] == (full or not dynamic), "attach")
         if full:
             ctrl, diag = d["full_ctrl"], d["full"]
             ensure(ctrl[2] == 0 and ctrl[6] == 1 and any(ctrl[8:10]), "full publication")
-            ensure(diag[:8] == [3 if vnvm else 1, 0, 1, 1, 1, 1, 3, 6] and diag[8], "full services")
+            ensure(diag[:8] == [3 if vnvm and not refused else 1, 0, 1, 1, 1, 1, 4 if m3 else 3, 6] and diag[8], "full services")
             if formatting:
                 ensure(d["writer_rc"] == [0, 0x04320080, 42, 1]*2 and diag[12:] == [2, 0, 9]
                        and ctrl[3] == ctrl[10], "two format returns, generation and hook retention")
@@ -381,12 +472,25 @@ def run(args, seed=None):
         if dynamic:
             pools = d["pools"]
             ensure(pools[1] == pools[3] == d["heap_free"] and pools[1] > 0, "Heap delta")
-            ensure(pools[5] == (13094 if fault else 20710) and not pools[6], "package allocation")
-            floor = 7340032 if vnvm else 8126464
+            total = sum(len(v)+1 for k, v in original.items() if k.endswith(".wlm"))
+            ensure(pools[5] == (total if community or single_seed or pair else 13094 if fault else 20710)
+                   and not pools[6], "package allocation")
+            floor = 7864320 if m3 else 7340032 if vnvm else 8126464
             ensure(min(pools[2], d["pool_free"]) >= floor, "General floor")
-            if full and not vnvm:
+            if full and not vnvm and not m3:
                 ensure(min(pools[7], d["pool_free"]) >= 8400000, "default headroom")
-            if vnvm:
+            if refused:
+                ensure(not diag[10] and not any(d["writer_rc"]) and d["pools"][7] < floor + M3_VNVM_RESERVE + busy*225000,
+                       "insufficient headroom must leave VNVM off without writes")
+                records = vnvm_records(args.out / "written.img", 0 if busy else None, refused=True)
+                print("PASS VNVM refused with", expected.bit_count(), "modules, Safe Format retained")
+                if busy:
+                    ensure(records == seed and d["scalars"][:12] == [0x3246324d] + diag[:6] + diag[10:],
+                           "seed changed or inconsistent M2F2 mirror")
+                    ensure(d["ui"][1:3] == [4, 5] and d["ui"][27] & 32 and d["ui"][30] == 663
+                           and not d["ui"][6] and d["brightness"][4] == 101, "Setup must exhaust FX_BUSY retries")
+                    return
+            elif vnvm:
                 ensure(d["writer_rc"] == [257] and not diag[1] and diag[10] >= 2,
                        "shutdown block persistence")
                 records = vnvm_records(args.out / "written.img", int(busy))
@@ -413,7 +517,8 @@ def run(args, seed=None):
                     return records
         ensure(d["metrics"][4] and d["metrics"][5] and d["metrics"][6:8] == [1, 2], "demo frames")
         ensure((7340031 if vnvm else 7864320) < d["pool_free"] <= 0xb00000, "Pool 0 tail")
-        ensure(d["hud"] == ("Hello 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
+        title = "Wl_hello_default_portable" if community else "Hello"
+        ensure(d["hud"] == (title+" 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
         ensure(d["ui"][4] == 256 and 0 < d["ui"][6] < 250000 and d["ui"][19] == 2 and
                d["power_polls"] > 1 and d["menu"][13]["module"] == [2, 2], "menu")
         for session in d["sessions"]:
@@ -422,7 +527,25 @@ def run(args, seed=None):
         if args.plugins:
             ensure(d["coverage"]["FENESTRA/PLUGINS/fk754.wlm"] == [16, 16] and
                    d["coverage"]["FENESTRA/corrupt.wlm"] == [5, 5], "nested scan")
+        if pair:
+            ensure(len(d["sessions"]) == 2 and not any(d["fk"]), "two-module capacity")
+            return
         fk = d["fk"]
+        if community:
+            ensure(len(d["sessions"]) == 2 and not any(d["rejected"]) and not d["port"]["fault"]
+                   and all(d["port"][k]["caps"] == 0x370000 for k in ("hello", "furrykon")), "admission")
+            for k, v in original.items():
+                if k.endswith(".wlm"):
+                    n = (len(v)+511)//512
+                    ensure(d["coverage"][k] == [n, n], "package coverage " + k)
+            ensure(fk[:3] == [6, 0, 35] and fk[8:10] == [0, 2] and not fk[14] and not fk[16]
+                   and fk[18:20] == [35, 35] and fk[5:8] == [24, 2, 0] and not fk[20] & 15, "headless EL0 probe")
+            ensure([r[3] for r in d["probe_requests"]] ==
+                   [0,3,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,9,0,0,0,0,6,0], "service replies")
+            ensure(d["metrics"][4] > 1 and min(pools[7], pools[2], d["pool_free"]) >= 7864320,
+                   "frames or Pool 0")
+            vnvm_records(args.out / "written.img", None, probe=True)
+            return
         if fault:
             ensure(d["rejected"][0] == 1 and d["rejected"][2:] == [10, 1] and
                    d["coverage"]["FENESTRA/PLUGINS/bad.wlm"] == [5, 5], "bad file not isolated")
@@ -437,8 +560,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("p0", "li", "lab"):
         cli.add_argument("--" + arg, type=Path, required=True)
-    cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full"), default="m2-base")
-    cli.add_argument("--case", choices=("Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
+    cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full", "m3-sd"), default="m2-base")
+    cli.add_argument("--golden-dir", type=Path)
+    cli.add_argument("--case", choices=("Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
     cli.add_argument("--plugins", action="store_true", help="nested fk754 plus damaged root module")
     options = cli.parse_args()
     run(options)

@@ -20,7 +20,8 @@ def run():
     recipe = json.loads((ROOT / "qemu/recipe.json").read_bytes())
     fragment = (ROOT / "qemu/loader.fragment").read_bytes()
     image = pack.materialize(stock, fragment, recipe, "m2-full")
-    meta = json.loads((ROOT / "manifest.json").read_bytes())["port"]
+    manifest = json.loads((ROOT / "manifest.json").read_bytes())
+    meta = manifest["port"]
     sym = {k: PORT + v for k, v in meta["full_offsets"].items()}
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     base = pack.EG_BASE_VA
@@ -214,6 +215,9 @@ def run():
         tasks.append(get(desc+16, 8))
         return len(tasks)
 
+    if manifest.get("m1_profile") == "m3-sd":
+        for addr in (0x40e87d68, 0x40e87d4c, 0x40e87e24, 0x406af528):
+            intercept(addr, lambda *_: 0)
     intercept(0x4018507c, submit)
     intercept(0x401855f8, lambda *_: 0)
     intercept(0x40187b18, delay)
@@ -358,6 +362,9 @@ def run():
     fail_allocation = 0
     boot(1, 9500000, True, 7800000)
     require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "low headroom")
+    if manifest.get("m1_profile") == "m3-sd":
+        boot(1, 9500000, True, 8400000)
+        require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "incomplete expansion room")
     boot(1, 9500000)
     require(202808 not in allocations, "default no scratch")
     fx10()

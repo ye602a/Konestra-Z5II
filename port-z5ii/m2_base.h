@@ -12,7 +12,11 @@ extern char z5_drive;
 FxResult z5_full_start(uintptr_t alias);
 void z5_full_post_menu(void);
 bool z5_vnvm_active(void);
+#ifdef Z5_M3_SD
+enum { Z5_VNVM_FLOOR=7864320u };
+#else
 enum { Z5_VNVM_FLOOR=7u*1024u*1024u };
+#endif
 unsigned z5_vnvm_floor(void);
 void *z5_vnvm_alloc(unsigned bytes,unsigned pool);
 FxResult z5_icon_resource(unsigned owner, uint32_t op, uint64_t *cookie,
@@ -29,6 +33,9 @@ typedef struct {
     char name[64], id[64], native[80], logical[80], actual[96];
     uint32_t package_size, allowed, crc;
     uint8_t digest[32];
+#ifdef Z5_M3_SD
+    bool pinned_fk;
+#endif
 } Z5Package;
 extern Z5Package z5_packages[Z5_MODULES];
 extern unsigned z5_count;

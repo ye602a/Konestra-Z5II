@@ -68,6 +68,70 @@ static bool media(void *ctx) {
         Z5_SLOT_CB[z5_drive-'A'].present==1 && Z5_SLOT_CB[z5_drive-'A'].mount==4;
 }
 static bool usable(const z5_guard *g) { return (!g || !z5_cancelled(g)) && media(NULL); }
+#ifdef Z5_M3_SD
+#include "m3_services.h"
+/* Card calls share the Safe Format/VNVM lock. RAM services never take it. */
+static int32_t m3_svc_lock;
+bool m3_lock(bool card) { return guard && io.lock(card ? io.card_lock : &m3_svc_lock); }
+void m3_unlock(bool card) { io.unlock(card ? io.card_lock : &m3_svc_lock); }
+M3Media m3_media(void) {
+    return (M3Media){NULL,(atomic_load(W(0x6c8))>>(16*(z5_drive-'A')))&0xffffu,z5_drive};
+}
+static bool live(const M3Media *m) {
+    if (m->drive!=z5_drive || !same_card(NULL) || z5_aborted() || z5_cancelled(guard) ||
+        m->generation!=m3_media().generation) return false;
+    return z5_state(guard)==Z5_SHUTDOWN_DRAIN || (z5_state(guard)==Z5_RUNNING && media(NULL));
+}
+static bool draining(void) { return z5_state(guard)==Z5_SHUTDOWN_DRAIN; }
+static int32_t private_open(const M3Media *m,const char *path,uint32_t flags) {
+    typedef int32_t (*Open)(const char *,unsigned,unsigned);
+    if (flags==0x102u) {
+        /* Native CREATE also implies EXCL. Never retry an unrelated error. */
+        if (!live(m) || draining()) return -1;
+        int32_t fd=FN(Z5_OPEN,Open)(path,0x002u,0);
+        if (fd!=(int32_t)0x80000010u) return fd;
+    }
+    if (flags) {
+        /* Only canonical paths from m3_private_files. Make parents lazily
+         * after the write floor check. OPEN determines final accessibility. */
+        char dir[128];
+        for (unsigned i=0;path[i];++i) {
+            if (i>=sizeof dir-1) return -1;
+            if (i>11 && path[i]=='\\') {
+                dir[i]=0;
+                if (!live(m) || draining()) return -1;
+                (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
+            }
+            dir[i]=path[i];
+        }
+    }
+    return live(m) && !draining() ? FN(Z5_OPEN,Open)(path,flags,0) : -1;
+}
+static uint32_t private_read(const M3Media *m,int32_t fd,void *dst,uint32_t n,uint32_t *got) {
+    return live(m) ? z5_dma_read(fd,dst,n,got) : 1;
+}
+static uint32_t private_write(const M3Media *m,int32_t fd,const void *src,uint32_t n,uint32_t *put) {
+    static _Alignas(64) uint8_t bounce[768]; /* serialized by io.card_lock */
+    if (n>sizeof bounce) return 1;
+    memcpy(bounce,src,n);
+    z5_sync_range(bounce,1,(n+63u)&~63u);
+    typedef uint32_t (*Write)(int32_t,const void *,uint32_t,uint32_t *,void *);
+    return live(m) ? FN(Z5_WRITE,Write)(fd,bounce,n,put,NULL) : 1;
+}
+static uint32_t private_seek(const M3Media *m,int32_t fd,int64_t offset,uint32_t origin,uint64_t *pos) {
+    /* C 1.20 seek64 returns a boolean, unlike read/write status. */
+    typedef uint32_t (*Seek)(int32_t,int64_t,uint32_t,uint64_t *);
+    return live(m) && FN(Z5_SEEK64,Seek)(fd,offset,origin,pos) ? 0u : 1u;
+}
+static uint32_t private_close(const M3Media *m,int32_t fd,bool allowed) {
+    /* Never issue a stale descriptor on replacement media. */
+    return allowed && live(m) ? FN(Z5_CLOSE,uint32_t (*)(int32_t))(fd) : 1;
+}
+const M3FileOps m3_native_files={
+    .live=live,.open=private_open,.read=private_read,.write=private_write,
+    .seek=private_seek,.release=private_close,.write_refused=m3_power_file_refused,.power_ctx=&m3_power,.busy=draining
+};
+#endif
 static void *allocate(void *ctx,uint32_t n,uint32_t pool) {
     (void)ctx;
     return guard ? z5_vnvm_alloc(n,pool) : z5_general(n,pool);
@@ -278,12 +342,21 @@ static void flush_task(void *unused) {
     (void)unused;
     unsigned errors=0;
     uint64_t async_since=0;
+#ifdef Z5_M3_SD
+    uint64_t last_power=now_ms();
+#endif
     while (!(atomic_load(W(4))&4)) {
         bool drain=atomic_load(W(0x6a8))==1;
         z5_event(guard,drain ? 8 : 9,false);
         unsigned active=atomic_load(W(0x6a0));
         uint32_t changed=atomic_load(W(0x6ac))^atomic_load(W(0x6c8));
         if (active>1 || ((changed>>(16*active))&0xffffu)) break;
+#ifdef Z5_M3_SD
+        if (!drain && now_ms()-last_power>=1000u) {
+            (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
+            last_power=now_ms();
+        }
+#endif
         /* Native remount can transiently fail the VFS status probe. Do not
          * re-scan either drive, start a write or release the dispatcher. */
         /* Only the async end (32) can be lost. Never expire a live 29..30
@@ -356,6 +429,11 @@ FxResult z5_full_start(uintptr_t base) {
         if (handles[i]<1) return FX_IO;
         ++z5_full_diag[LOCKS];
     }
+#ifdef Z5_M3_SD
+    m3_svc_lock=FN(0x4017f8dc,int32_t (*)(const uint32_t *))(descriptor);
+    if (m3_svc_lock<1) return FX_IO;
+    ++z5_full_diag[LOCKS];
+#endif
     z5_full_diag[STEP]=2;
     io=(z5_port){.features=Z5_SAFE_FORMAT,.drive=z5_drive,.alloc=allocate,.release=release,
         .shadow_lock=&handles[0],.allocation_lock=&handles[1],.card_lock=&handles[2],
@@ -376,6 +454,10 @@ FxResult z5_full_start(uintptr_t base) {
     bool bound=bind_icons();
     z5_full_diag[STEP]=5;
     if (!running()) { r=FX_INTERRUPTED; goto fail; }
+#ifdef Z5_M3_SD
+    z5_power_cache_init(&z5_power_cache);
+    (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
+#endif
     r=fx_port_task_start(&task,flush_task,NULL,stack,STACK);
     if (r!=FX_OK) goto fail;
     /* From here the monitor owns the guard and stack. Never free them
@@ -411,7 +493,14 @@ void z5_full_post_menu(void) {
     if (!running() || !usable(guard) || !io.lock(io.card_lock)) return;
     int32_t fd=FN(Z5_OPEN,Open)(path,0,0);
     if (fd>=0 && !FN(Z5_CLOSE,Close)(fd) && running() && usable(guard)) {
+#ifdef Z5_M3_SD
+        /* Keep enough room for the eight lazy shadows as well as the two
+         * shutdown blocks. Never activate a partially affordable overlay. */
+        uint32_t reserve=Z5_SCRATCH+(Z5_COUNT+1u)*128u;
+        for (unsigned i=0;i<Z5_COUNT;++i) reserve+=z5_specs[i].bytes;
+#else
         uint32_t reserve=Z5_SCRATCH+z5_specs[4].bytes+z5_specs[9].bytes+3*128u;
+#endif
         if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
             z5_full_diag[FEATURES]=Z5_SAFE_FORMAT|Z5_VNVM;
     }

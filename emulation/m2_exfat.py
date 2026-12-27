@@ -18,12 +18,14 @@ def checksum(data):
 
 
 def entry(name, cluster, length, directory):
-    ensure(name.isascii() and 0 < len(name) <= 15, "one exFAT filename entry")
-    record = bytearray(96)
-    struct.pack_into("<BB2xH", record, 0, 0x85, 2, 16 if directory else 32)
+    ensure(name.isascii() and 0 < len(name) <= 255, "invalid exFAT name")
+    parts = (len(name) + 14) // 15
+    record = bytearray(64 + 32 * parts)
+    struct.pack_into("<BB2xH", record, 0, 0x85, 1 + parts, 16 if directory else 32)
     struct.pack_into("<BBxBH2xQ4xIQ", record, 32, 0xc0, 1 if directory else 3, len(name),
                      checksum(name.upper().encode("utf-16le")), length, cluster, length)
-    struct.pack_into("<Bx30s", record, 64, 0xc1, name.encode("utf-16le"))
+    for i in range(parts):
+        struct.pack_into("<Bx30s", record, 64 + i * 32, 0xc1, name[15*i:15*i+15].encode("utf-16le"))
     struct.pack_into("<H", record, 2, checksum(record[:2] + record[4:]))
     return record
 

@@ -9,21 +9,40 @@ static FxResult inspect(void *ctx, const void *data, uint32_t n) {
         !same32(file+24, portable) || fx_module_header_entry(file,n) != FX_MODULE_ENTRY_SERVICES)
         return FX_INTEGRITY;
     FxModule *m = &catalog[z5_count];
-    FxResult r = fx_module_inspect_digest(file, n, identity, ui_caps | files, 256*1024, m, p->digest);
+    unsigned supported = ui_caps | files;
+#ifdef Z5_M3_SD
+    supported |= FX_SDK_MEMORY;
+#endif
+    FxResult r = fx_module_inspect_digest(file, n, identity, supported, 256*1024, m, p->digest);
     if (r != FX_OK) return r;
     if (m->prepared || m->entry_abi != FX_MODULE_ENTRY_SERVICES ||
-        m->optional_capabilities || m->init_array_count) return FX_CAPABILITY;
+#ifdef Z5_M3_SD
+        (m->optional_capabilities & FX_SDK_NATIVE) ||
+#else
+        m->optional_capabilities ||
+#endif
+        m->init_array_count) return FX_CAPABILITY;
     for (unsigned j=0; j<m->segment_count; ++j)
         if (m->segments[j].flags & FX_SEG_NOR_DECL) return FX_CAPABILITY;
+#ifdef Z5_M3_SD
+    static const uint8_t trusted[32] = Z5_FK_DIGEST;
+    p->pinned_fk = equal(p->id,"fk754") && same32(p->digest,trusted) &&
+                   m->required_capabilities == files && !m->optional_capabilities;
+    if (!p->pinned_fk && (equal(p->id,"fk754") || same32(p->digest,trusted))) return FX_CAPABILITY;
+#else
     if (m->required_capabilities & FX_SDK_FILES) {
         static const uint8_t trusted[32] = Z5_FK_DIGEST;
         if (!equal(p->id,"fk754") || !same32(p->digest,trusted) ||
             m->required_capabilities != files) return FX_CAPABILITY;
     } else if (m->required_capabilities & ~((uint64_t)ui_caps)) return FX_CAPABILITY;
+#endif
     /* v2 embeds body SHA-256, not a CRC field. Bind the complete second
      * read (including its header) to this independent CRC and SHA-256. */
     p->crc = fx_card_payload_crc32(file,n);
     p->allowed = (uint32_t)m->required_capabilities;
+#ifdef Z5_M3_SD
+    p->allowed |= (uint32_t)m->optional_capabilities & supported;
+#endif
     return FX_OK;
 }
 
@@ -36,6 +55,9 @@ static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
     unsigned n=0;
     while (p->name[n]) ++n;
     if (n < 5 || !equal(p->name+n-4, ".wlm")) return 0;
+#ifdef Z5_M3_SD
+    if (n-4 >= FX_MODULE_ID_BYTES) return 0;
+#endif
     for (unsigned k=0; k<n-4; ++k) {
         char c=p->name[k];
         if (!(c>='a' && c<='z') && !(c>='0' && c<='9') && c!='-' && c!='_') return 0;
