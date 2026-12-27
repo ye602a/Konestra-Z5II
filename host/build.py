@@ -114,10 +114,12 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 in ("m2-full", "m4-furrykon"))
-        if m1 == "m4-furrykon":
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 in ("m2-full", "m4-furrykon", "m5a-furrykon"))
+        if m1 in ("m4-furrykon", "m5a-furrykon"):
             import m4_build
             text = m4_build.bootstrap(text)
+            if m1 == "m5a-furrykon":
+                text = "#define Z5_M5A 1\n"+text
         native.write_text(code)
     try:
         source.write_text(text)
@@ -200,7 +202,7 @@ def bindings(out, p, core, hello, m2=False, base=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-MULTI = ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon")
+MULTI = ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon")
 
 
 def icon_set(out):
@@ -244,7 +246,8 @@ def verify_rc21(eg, fragment, recipe):
 def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
-    m4 = m1 == "m4-furrykon"
+    m5 = m1 == "m5a-furrykon"
+    m4 = m1 in ("m4-furrykon", "m5a-furrykon")
     if m4:
         m1 = "m2-full"
     bindings(out, p, core, hello, m2, m1 in ("m2-base", "m2-full"))
@@ -273,7 +276,12 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
         if m1 in ("m2-dynamic", "m2-full"):
             defines.append("Z5_DYNAMIC=1")
             if m1 == "m2-full":
-                icon_set(out)
+                if m5:
+                    import m5a_build
+                    m5a_build.icons(out)
+                    defines.extend(("Z5_M5A=1", f"M5_BUILD=0x{m5a_build.identity():08x}u"))
+                else:
+                    icon_set(out)
                 defines.extend(("Z5_M2_FULL=1", "FX_UNIVERSAL_CORE=1"))
                 sources += [PORT / (name + ".c") for name in (
                     "m2_full", "m2_guard_v2", "z5_safe_format_vnvm_v2", "z5_dual_slot",
@@ -371,7 +379,7 @@ def publish(out, files):
 
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False):
-    m4 = recipe.get("profile") == "m4-furrykon"
+    m4 = recipe.get("profile") in ("m4-furrykon", "m5a-furrykon")
     port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2, m3=m3 or m4)
     dynamic = m4 or recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
@@ -439,8 +447,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
     if m4:
         from build_m1_zplugin import PROFILES
-        manifest.update(sd_only=False, nor_units=PROFILES["m4-furrykon"], hardware_target=False,
+        manifest.update(sd_only=False, nor_units=PROFILES[recipe["profile"]], hardware_target=False,
                         experimental_no_go=True)
+        if recipe["profile"] == "m5a-furrykon":
+            import m5a_build
+            manifest.update(m5a=m5a_build.metadata())
     elif recipe.get("profile") == "m2-base":
         manifest.update(sd_only=False, nor_units=[31, 46, 51, 128, 214])
     elif recipe.get("profile") == "m2-full":
@@ -471,7 +482,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
     base = m1 in MULTI
     with private_build() as tmp:
         sdk = prepare(tmp)
-        if m1 == "m4-furrykon":
+        if m1 in ("m4-furrykon", "m5a-furrykon"):
             # Total free is not the contiguous Pool 0 tail. Bound both
             # loader reads up front rather than depending on hole reuse.
             payload = sdk / "src/card_payload.c"
@@ -489,7 +500,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
         if base:
             from build_m1_zplugin import check_sites
-            check_sites(eg, m1 in ("m2-full", "m4-furrykon"))
+            check_sites(eg, m1 in ("m2-full", "m4-furrykon", "m5a-furrykon"))
             check_power(eg)
         if m3:
             frag, recipe = boot_fragment(tmp, p, eg, "m2-full")
@@ -514,7 +525,7 @@ def m3_output(path):
     dest = (path or OUT / "m3-sd").resolve()
     relative = dest.relative_to(OUT.resolve())
     ensure(relative.parts and relative.parts[0].casefold() not in
-           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m2-sd", "ui"},
+           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon", "m2-sd", "ui"},
            "M3 requires its own output directory under build/")
     return dest
 

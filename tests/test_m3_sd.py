@@ -138,7 +138,7 @@ class CommunityTests(unittest.TestCase):
 
         (self.work / "native.h").write_text(
             block(full, "static bool live(", "static uint32_t private_read") +
-            block(full, "FxResult z5_icon_resource(", "int z5_icon_entry") +
+            block(full, "FxResult z5_icon_resource(", "\n}\n") + "\n}\n" +
             block(worker, "static FxResult stop_worker(", "#endif") +
             "static unsigned deadline(unsigned index) { unsigned wait_ticks;\n" +
             block(worker, "    wait_ticks = z5_packages[index]", "#elif") + "return wait_ticks; }\n" +

@@ -24,6 +24,9 @@ typedef struct {
     void *(*allocate)(unsigned, unsigned);
     void (*no_io)(void);
     unsigned generation, owner, stop;
+#ifdef Z5_M5A
+    unsigned build;
+#endif
 } M4Inputs;
 typedef struct {
     uint32_t state, crc, blocked, pending, rollback, error, flags;

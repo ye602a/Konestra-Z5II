@@ -68,9 +68,15 @@ m2_\name:
 #endif
     ldar x17, [x16]
     cbz x17, 1f
+#ifdef Z5_M5A
+.if \index != 11 // only Pool B may finish a pending tombstone after abort
+#endif
     sub x16, x16, #(\slot-0xf004)
     ldar w16, [x16]
     tbnz w16, #2, 1f
+#ifdef Z5_M5A
+.endif
+#endif
     stp x29, x30, [sp, #-80]!
     stp x0, x1, [sp, #16]
     stp x2, x3, [sp, #32]

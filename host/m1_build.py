@@ -106,11 +106,19 @@ static void start(uint32_t slot)""")
     return text, native
 
 
-def companion(out, loader, recipe, profile):
-    m4 = profile == "m4-furrykon"
+def companion(out, loader, recipe, profile, *, _check_installed=False):
+    m5 = profile == "m5a-furrykon"
+    m4 = m5 or profile == "m4-furrykon"
     menu = m4 or profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
+    if m5:
+        import m5a_build
+        tag = f"m5-{m5a_build.identity():08x}"
+    if _check_installed:
+        if profile != "m4-furrykon":
+            raise ValueError("unexpected identity probe")
+        tag = "m1-9076f597"
     source_tag = tag
     # Preserve released NOR identities. SD-only UI/HUD updates must not churn
     # the 4-unit NOR build_tag when the NOR loader & tail bytes are identical.
@@ -131,6 +139,8 @@ def companion(out, loader, recipe, profile):
              "-fno-stack-protector", "-fvisibility=hidden", "-DZ5_M1=1", f'-DZ5_BUILD_TAG="{tag}"']
     if m4:
         flags.append("-DZ5_M4=1")
+    if m5:
+        flags.append("-DZ5_M5A=1")
     if profile == "m2-base":
         flags.append("-DZ5_M2_BASE=1")
         extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.guards()]
@@ -199,7 +209,11 @@ SECTIONS {
         tag = source_tag
     if any(image[k:k+4] != bytes(4) for _, _, k in hooks.values()):
         raise ValueError("non-zero displaced instruction")
-    if m4:
+    if m5:
+        resident, ipu = m5a_build.link(out, tag)
+        profile = "m5a-furrykon"
+        image = image.ljust(0x7000, b"\0") + resident
+    elif m4:
         import m4_build
         resident, ipu = m4_build.link(out, tag)
         profile = "m4-furrykon"
@@ -208,8 +222,15 @@ SECTIONS {
         # identity only if the entire freshly linked fragment matches exactly.
         installed = "m1-9076f597"
         candidate = image.replace(tag.encode(), installed.encode())
-        if hashlib.sha256(candidate).hexdigest() == "c7900cc00aef8689e7781658b390e5cb7200666ddbbb2f4c13a80f55e331e0cb":
+        pinned = "c7900cc00aef8689e7781658b390e5cb7200666ddbbb2f4c13a80f55e331e0cb"
+        if hashlib.sha256(candidate).hexdigest() == pinned:
             image, tag = candidate, installed
+        elif not _check_installed:
+            # LLD orders mergeable strings by content. A different tag can
+            # move other literals, so substitution alone is insufficient.
+            probe, metadata = companion(out, loader, recipe, profile, _check_installed=True)
+            if hashlib.sha256(probe).hexdigest() == pinned:
+                return probe, metadata
     return image, dict(**({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
                        firmware=recipe["firmware"], origin=hex(ORIGIN), control=recipe["control"],
                        fragment_sha256=hashlib.sha256(image).hexdigest(), hooks=hooks,

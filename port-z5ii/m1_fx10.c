@@ -281,6 +281,9 @@ static int fkb3(uint32_t p) {
 int m1_check(const void *desc, const Request *r) {
     (void)desc;
     if (!r) return 0;
+#ifdef Z5_M5A
+    if (r->length==16 && r->type==1 && r->opcode==0x94f0 && r->param==0x4d354131) return 1;
+#endif
 #ifdef Z5_M4
     if (r->type==1 && r->opcode==0x94f0 &&
         r->length==16 && fkb3(r->param)) return 1;
@@ -299,6 +302,11 @@ int m1_exec(const void *desc, const Request *r) {
     if ((uintptr_t)p>12 && ((uint32_t (*)(void))0x40804188)()>=4096) {
 #ifdef Z5_M2_FULL
 #ifdef Z5_M4
+#ifdef Z5_M5A
+        if (r->param==0x4d354131) {
+            if (((uint32_t (*)(void *))0x401daaf4)(p)!=0x2001) return reply(r,0x2019,2);
+        } else
+#endif
         if (fkb3(r->param)) {
             if (((uint32_t (*)(void *))0x401d0004)(p)!=0x2001) return reply(r,0x2019,2);
         } else

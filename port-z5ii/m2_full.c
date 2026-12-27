@@ -288,10 +288,16 @@ static bool bind_icons(void) {
     };
     return z5_icon_bind(&icons,&native_icons,set,4);
 }
+#ifdef Z5_M5A
+#include "m5a/icons.inc"
+#endif
 /* Only built-in, immutable images are selectable. Wire operations are
  * 0=query, 1=set with scalar 0/1. No address crosses the owner boundary. */
 FxResult z5_icon_resource(unsigned owner,uint32_t op,uint64_t *cookie,
                           const FxServiceRequest *q,FxServiceReply *a) {
+#ifdef Z5_M5A
+    if (op==FX_RESOURCE_ATTACH) return FX_BUSY;
+#endif
     if (!cookie || !owner || !z5_full_diag[ICON_OK]) return FX_CAPABILITY;
     if (op==FX_RESOURCE_ATTACH) {
         unsigned free=0;
@@ -314,8 +320,31 @@ FxResult z5_icon_resource(unsigned owner,uint32_t op,uint64_t *cookie,
     a->bytes=0;
     return FX_OK;
 }
+#ifdef Z5_M5A
+int z5_icon_entry(uintptr_t,uintptr_t,uintptr_t,uintptr_t,unsigned);
+static void m5_retire_icons(bool query) {
+    if (!z5_full_diag[ICON_OK]) return;
+    (void)z5_icon_set_enabled(&icons.engine,false);
+    if (query) (void)z5_icon_before_query(&icons,Z5_POOL_B,UINT32_MAX,UINT32_MAX);
+    m5_icons(false);
+    uint64_t target=atomic_load(&icons.engine.desired);
+    if (!(target&1) && atomic_load(&icons.engine.seen[Z5_POOL_B])==(target>>1)) {
+        uintptr_t entry=(uintptr_t)z5_icon_entry;
+        (void)atomic_compare_exchange_strong(PTR(0x6c0),&entry,0);
+    }
+}
+#endif
 int z5_icon_entry(uintptr_t a,uintptr_t b,uintptr_t c,uintptr_t d,unsigned op) {
+#ifdef Z5_M5A
+    if (!z5_full_diag[ICON_OK]) return Z5_PASS;
+    if (!running()) {
+        if (op==3 && (atomic_load(W(4))&4)) m5_retire_icons(true);
+        return Z5_PASS;
+    }
+    m5_icons(true);
+#else
     if (!z5_full_diag[ICON_OK] || !running()) return Z5_PASS;
+#endif
     if (op==5) {
         /* Displaced clear prologue, then native body, then acknowledge. */
         FN(0x401f86f0,void (*)(uintptr_t,uintptr_t,uintptr_t,uintptr_t))(a,b,c,d);
@@ -328,6 +357,9 @@ int z5_icon_entry(uintptr_t a,uintptr_t b,uintptr_t c,uintptr_t d,unsigned op) {
         return Z5_PASS;
     }
     if (!(atomic_load(&icons.engine.desired)&1)) return Z5_PASS;
+#ifdef Z5_M5A
+    if (!m5_active()) return Z5_PASS;
+#endif
     bool hit=op==0 ? z5_icon_by_ptr(&icons,(const int32_t *)a,(Z5IconDesc *)b) :
              op==1 ? z5_icon_mapped(&icons,(uint32_t)a,(uint32_t *)b,(const void **)c) :
                      z5_icon_direct(&icons,(int32_t)a,(uint32_t *)b,(const void **)c);
@@ -340,7 +372,11 @@ static void disarm(void) {
     atomic_store(PTR(0x680),0);
     atomic_store(PTR(0x6b0),0);
     atomic_store(W(0x6b8),0);
+#ifdef Z5_M5A
+    m5_retire_icons(false);
+#else
     atomic_store(PTR(0x6c0),0);
+#endif
 }
 #ifdef Z5_M3_SD
 /* Single mailbox. The GUI never takes a card lock and the resident
@@ -469,7 +505,11 @@ static void flush_task(void *unused) {
 #ifdef Z5_M3_SD
         settings_tick();
 #ifdef Z5_M4
-        if (drain || (atomic_load(&settings)&M3_SAFE)) {
+        if (drain || (atomic_load(&settings)&M3_SAFE)
+#ifdef Z5_M5A
+            || changed || atomic_load(W(0x6d8))
+#endif
+        ) {
             (void)monitor754(true);
         } else if (!changed && !atomic_load(W(0x6d8)) && now_ms()-last_model>=500 && usable(guard)) {
             (void)monitor754(false);
@@ -547,7 +587,14 @@ static void flush_task(void *unused) {
 #ifdef Z5_M4
     unsigned owner=0;
     if (!atomic_compare_exchange_strong(W(0x758),&owner,2u) && owner==1) {
+#ifdef Z5_M5A
+        // A pre-stop backoff leaves rollback_pending set. Keep the sole
+        // supervisor alive without the card until recovery or isolation.
+        while (monitor754(true))
+            if (fx_port_task_delay_ticks(100)!=FX_OK) break;
+#else
         (void)monitor754(true);
+#endif
         atomic_store(W(0x758),2u);
     }
 #endif
@@ -562,6 +609,9 @@ static void flush_task(void *unused) {
 }
 FxResult z5_full_start(uintptr_t base) {
     alias=base;
+#ifdef Z5_M5A
+    if (*(const volatile uint32_t *)0x401daaf0!=M5_BUILD) return FX_STATE;
+#endif
     z5_full_diag[STEP]=1;
     if (!running() || !usable(NULL)) return FX_INTERRUPTED;
     const uint32_t descriptor[2]={2,0};

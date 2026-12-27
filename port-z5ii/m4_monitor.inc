@@ -56,7 +56,11 @@ static unsigned monitor754(bool stop) {
             atomic_store(W(0x7c4),allow754() ? 1 : 2);
         }
     }
-    M4Inputs input={alias,budget,no_io,atomic_load(W(0x6c8)),(unsigned)(z5_drive-'A'),stop};
+    M4Inputs input={alias,budget,no_io,atomic_load(W(0x6c8)),(unsigned)(z5_drive-'A'),stop
+#ifdef Z5_M5A
+        ,M5_BUILD
+#endif
+    };
     M4Status m={0};
     unsigned pending=FN(0x401d0000,unsigned (*)(const M4Inputs *,M4Status *))(&input,&m);
     if (first) {
@@ -70,6 +74,9 @@ static unsigned monitor754(bool stop) {
         no_io();
         native_drop(&exclusion);
     }
+#ifdef Z5_M5A
+    m5_icons(!stop);
+#endif
     atomic_fetch_add(&model_seq,1);
     unsigned words[]={m.state,m.crc,m.blocked,m.pending,m.rollback,m.error,m.flags};
     for (unsigned i=0;i<7;++i) atomic_store(model_words+i,words[i]);

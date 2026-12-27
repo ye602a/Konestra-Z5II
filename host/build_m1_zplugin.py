@@ -33,7 +33,8 @@ CONTROL_PAGE_END = 0x40200000
 DISPATCH_SITE_VA = 0x40D63C94
 PTP_TAIL_SITE_VA = 0x40803F68
 TEXT_SITE_VA = 0x40339564
-PROFILES = {"m4-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215],
+PROFILES = {"m5a-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215, 252, 256, 269],
+            "m4-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215],
             "m2-full": [31, 46, 47, 51, 128, 214, 215],
             "m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
             "m2-dynamic": [31, 51, 128, 214],
@@ -297,6 +298,9 @@ def check_sites(eg, full=False):
 
 def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes:
     """Shared QEMU and offline packager relocation. All offsets relative to U31+0x8000."""
+    if profile == "m5a-furrykon":
+        import m5a_build
+        return m5a_build.materialize(eg, fragment, recipe)
     if profile == "m4-furrykon":
         import m4_build
         return m4_build.materialize(eg, fragment, recipe)
@@ -337,6 +341,20 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
     return bytes(image)
 
 
+def m5a_history(plugin):
+    # One inverse header per physical fragment, including runs crossing units.
+    records, = struct.unpack_from("<I", plugin, 16)
+    literal = undo = 0
+    for i in range(records):
+        size, offset = struct.unpack_from("<IQ", plugin, 260+32*i)
+        literal += size
+        undo += 1 + ((offset & 65535)+size-1)//65536
+    used = 137216 + 2048*((literal+8*undo+2047)//2048)
+    _require(used <= 253952, f"M5-A SAPHIST2 {used} exceeds 253952 ({records=} {literal=} {undo=})")
+    return dict(records=records, lit_bytes=literal, inverse_records=undo,
+                saphist2=used, saphist2_free=262144-used, hardware_target=False)
+
+
 def build_m1_loader_zplugin(stock, fragment, recipe, profile):
     image = materialize(stock, fragment, recipe, profile)
     plugin, _ = pack_saplugin_v6(stock, image)
@@ -345,8 +363,10 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
              "M1 replay or physical unit mismatch")
     info.update(profile=profile, source_equal_literal_bytes=0,
                 physical_camera_verified=(profile in ("m1-core", "m1-menu", "m2-dynamic")),
-                experimental_no_go=(profile in ("m2-base", "m2-full", "m4-furrykon")),
+                experimental_no_go=(profile in ("m2-base", "m2-full", "m4-furrykon", "m5a-furrykon")),
                 plugin_bytes=len(plugin), sha256=sha256_hex(plugin))
+    if profile == "m5a-furrykon":
+        info.update(m5a_history(plugin))
     return plugin, info
 
 
@@ -366,6 +386,10 @@ def main():
         cli.error("expected a new .zplugin path")
     manifest = json.loads((args.build / "manifest.json").read_bytes())
     _require(manifest.get("m1_profile") == args.profile, "wrong build profile")
+    if args.profile == "m5a-furrykon":
+        import m5a_build
+        _require(manifest.get("experimental_no_go") is True and manifest.get("hardware_target") is False
+                 and manifest.get("m5a") == m5a_build.metadata(), "M5-A gate or input drift")
     files = {}
     for name in ("qemu/recipe.json", "qemu/loader.fragment", "FENESTRA/BOOT.BIN",
                  "FENESTRA/PORTS/P_D6280B.BIN", "FENESTRA/hello.wlm"):
@@ -373,7 +397,7 @@ def main():
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
-    if args.profile in ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon"):
+    if args.profile in ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon"):
         for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
             if name.endswith("fk754.wlm") and name not in manifest["files"]:
                 continue

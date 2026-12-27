@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Standalone Windows WPD Read-Only Diagnostic CLI for fenestra-z5ii M1 (`0x94F0`, param1=`0x46583130` 'FX10').
+"""Read-only Windows WPD diagnostics for Z5II operation 0x94F0.
 
-Zero coupling to FurryKON × FPW Studio UI; reuses any locally compiled Nikon WPD bridge (`Z5iiPtpBridge.exe`).
-Parses BOTH:
-  1. Enveloped FX10 v1 4,096-byte PTP read-only response (seqlock + Pool 0 free + live flags + Control/Trace/Sessions/MenuLog);
-  2. Raw 4,096-byte dump of the 0x401FF000 Fenestra Z5II control page (useful for QEMU / offline inspection).
-
-Zero bare assertions (safe under `python -O`). Exits non-zero on missing bridge, transport error, or invalid payload.
+FX10 and FX11 retain their existing 4,096-byte v1 envelope. Use --m5a1 for
+the M5-A scalar projection, or --raw-file for offline M5A1, FX10 and raw
+control-page dumps. --demo needs no WPD bridge. Live reads use a locally
+compiled Z5iiPtpBridge.exe and return non-zero on invalid data or transport errors.
 """
 from __future__ import annotations
 
@@ -22,6 +20,15 @@ import sys
 import threading
 import time
 
+M5A1_PARAM = 0x4D354131
+M5A1_HEADER = ("magic abi length build epoch_gate accepted live profile proof cancel intent "
+               "reason stop_timeout stop_started").split()
+M5A1_DIAG = ("phase cold hs blocked rx1 tx5 rx5 native irq close_us drain_us stop_us copy_us cold_us "
+             "wait_us restores commits rejected veh_drops fi_drops dm_drops test ring driver owner stale "
+             "conflict wolf seen_a seen_b reset dma flushed last_fault last_hs timeouts isr_seq tx_args "
+             "tx_sent completed image_crc model_crc release_irq writes hs_epoch release_tick rx1_tick "
+             "tx5_tick rx5_tick").split()
+M5A1_LIVE = "reset ready wr rd a02813728 drv_free max_gate_us".split()
 FX10_PTP_OPCODE = 0x94F0
 FX10_PTP_PARAM1 = 0x46583130  # ASCII 'FX10'
 FX10_FULL_PARAM = 0x46583131  # opt in, same 4096-byte FX10 v1 envelope
@@ -345,6 +352,27 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
     }
 
 
+def parse_m5a1(raw: bytes) -> dict:
+    _require(len(raw)==4096, "M5A1 length")
+    magic, version, length, begin = struct.unpack_from("<4sIII",raw)
+    _require((magic,version,length)==(b"M5A1",1,4096), "M5A1 header")
+    _require(begin==struct.unpack_from("<I",raw,324)[0] and not begin&1, "M5A1 unstable sequence")
+    _require(not any(raw[328:]), "M5A1 nonzero reserved bytes")
+    state = dict(zip(M5A1_HEADER,struct.unpack_from("<4IQ8IQ",raw,16),strict=True))
+    _require((state["magic"],state["abi"],state["length"])==(0x41355352,1,15064), "M5A1 state")
+    return dict(format="m5a1_v1", snapshot_seq=begin, snapshot_consistent=True, state=state,
+                diag=dict(zip(M5A1_DIAG,struct.unpack_from("<44I5Q",raw,80),strict=True)),
+                live=dict(zip(M5A1_LIVE,struct.unpack_from("<7I",raw,296),strict=True)))
+
+
+def make_demo_m5a1() -> bytes:
+    raw = bytearray(4096)
+    struct.pack_into("<4sIII4IQ",raw,0,b"M5A1",1,4096,6,0x41355352,1,15064,123,0x4000000000010000)
+    struct.pack_into("<44I5Q",raw,80,*range(44),*(2**40+i for i in range(5)))
+    struct.pack_into("<8I",raw,296,0,1,3,3,43,127,123456,6)
+    return bytes(raw)
+
+
 def make_demo_fx10_payload() -> bytes:
     raw = bytearray(FX10_WIRE_SIZE)
     flags = 0x1D
@@ -396,7 +424,7 @@ def discover_bridge_exe(explicit: pathlib.Path | None) -> pathlib.Path | None:
     return None
 
 
-def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None, *, full=False) -> dict:
+def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None, *, full=False, m5a1=False) -> dict:
     argv = [str(bridge_exe)]
     if device_filter:
         argv.extend(["--device-b64", base64.b64encode(device_filter.encode("utf-8")).decode("ascii")])
@@ -417,7 +445,7 @@ def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None, *
         timer = threading.Timer(BRIDGE_TIMEOUT, timeout)
         timer.start()
         try:
-            result = _exchange(proc, full=full)
+            result = _exchange(proc, full=full, m5a1=m5a1)
             proc.communicate("quit\n")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             result = {"ok": False, "status": "transport_error", "resp": None, "error": type(exc).__name__}
@@ -431,7 +459,7 @@ def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None, *
         return result
 
 
-def _exchange(proc: subprocess.Popen, *, full=False) -> dict:
+def _exchange(proc: subprocess.Popen, *, full=False, m5a1=False) -> dict:
     hello_line = proc.stdout.readline()  # type: ignore[union-attr]
     if not hello_line:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Bridge exited before hello"}
@@ -440,7 +468,7 @@ def _exchange(proc: subprocess.Popen, *, full=False) -> dict:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Bridge open failed"}
     if hello.get("bridge_protocol") != 3:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Outdated bridge protocol (need v3)"}
-    proc.stdin.write(f"read 0x{FX10_PTP_OPCODE:04X} 0x{FX10_FULL_PARAM if full else FX10_PTP_PARAM1:08X}\n")  # type: ignore[union-attr]
+    proc.stdin.write(f"read 0x{FX10_PTP_OPCODE:04X} 0x{M5A1_PARAM if m5a1 else FX10_FULL_PARAM if full else FX10_PTP_PARAM1:08X}\n")  # type: ignore[union-attr]
     proc.stdin.flush()  # type: ignore[union-attr]
     line = proc.stdout.readline()  # type: ignore[union-attr]
     if not line:
@@ -454,7 +482,7 @@ def _exchange(proc: subprocess.Popen, *, full=False) -> dict:
         return {"ok": False, "status": status, "resp": rc, "error": f"{status} (0x{rc:04X})"}
     raw = base64.b64decode(reply["data_b64"], validate=True)
     try:
-        snap = parse_fx10_diag(raw)
+        snap = parse_m5a1(raw) if m5a1 else parse_fx10_diag(raw)
     except ValueError as exc:
         return {"ok": False, "status": "invalid_payload", "resp": rc, "error": str(exc)}
     return {"ok": True, "status": "ok", "resp": rc, "error": None, "snapshot": snap}
@@ -464,6 +492,8 @@ def format_summary(result: dict) -> str:
     if not result["ok"]:
         return f"FX10 {result['status']} | {result['error']}"
     s = result["snapshot"]
+    if s["format"]=="m5a1_v1":
+        return "M5A1 " + json.dumps(s, ensure_ascii=False)
     lines: list[str] = []
     if s["format"] == "fx10_v1":
         lock = "CONSISTENT" if s["snapshot_consistent"] else "INCONSISTENT (discard)"
@@ -505,9 +535,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bridge-exe", type=pathlib.Path, default=None, help="Path to Z5iiPtpBridge.exe")
     ap.add_argument("--device", type=str, default=None, help="Optional Nikon model/PID filter")
-    ap.add_argument("--raw-file", type=pathlib.Path, default=None, help="Parse a local 4,096 B raw/FX10 binary dump")
-    ap.add_argument("--full", action="store_true", help="Request M2.2 RC2 scalar diagnostics (param 0x46583131)")
-    ap.add_argument("--demo", action="store_true", help="Decode a synthetic FX10 v1 snapshot offline")
+    ap.add_argument("--raw-file", type=pathlib.Path, default=None, help="Parse a local 4,096 B raw, FX10 or M5A1 dump")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--m5a1", action="store_true", help="Read M5A1 scalar diagnostics (param 0x4D354131)")
+    mode.add_argument("--full", action="store_true", help="Request M2.2 RC2 scalar diagnostics (param 0x46583131)")
+    ap.add_argument("--demo", action="store_true", help="Decode a synthetic FX10 or M5A1 snapshot offline")
     ap.add_argument("--json", action="store_true", help="Emit structured JSON")
     ap.add_argument("--jsonl", type=pathlib.Path, default=None, help="Append JSON snapshot line to file")
     ap.add_argument("--watch", type=float, default=0.0, help="Poll interval in seconds (0 = single shot)")
@@ -516,10 +548,11 @@ def main(argv: list[str] | None = None) -> int:
     def once() -> dict:
         if args.demo:
             return {"ok": True, "status": "ok", "resp": 0x2001, "error": None,
-                    "snapshot": parse_fx10_diag(make_demo_fx10_payload())}
+                    "snapshot": parse_m5a1(make_demo_m5a1()) if args.m5a1 else parse_fx10_diag(make_demo_fx10_payload())}
         if args.raw_file is not None:
             try:
-                snap = parse_fx10_diag(args.raw_file.read_bytes(), allow_raw=True)
+                raw = args.raw_file.read_bytes()
+                snap = parse_m5a1(raw) if args.m5a1 or raw.startswith(b"M5A1") else parse_fx10_diag(raw, allow_raw=True)
                 return {"ok": True, "status": "ok", "resp": None, "error": None, "snapshot": snap}
             except (OSError, ValueError) as exc:
                 return {"ok": False, "status": "invalid_payload", "resp": None, "error": str(exc)}
@@ -532,7 +565,7 @@ def main(argv: list[str] | None = None) -> int:
                 "error": "Z5iiPtpBridge.exe not found (pass --bridge-exe or set Z5II_PTP_BRIDGE_EXE)",
             }
         try:
-            return read_live_fx10(bridge, device_filter=args.device, full=args.full)
+            return read_live_fx10(bridge, device_filter=args.device, full=args.full, m5a1=args.m5a1)
         except (OSError, RuntimeError, ValueError) as exc:
             return {"ok": False, "status": "transport_error", "resp": None, "error": type(exc).__name__}
 

@@ -4,12 +4,23 @@
 #include "m4.h"
 #include "fk_sd_loader.h"
 
+#ifdef Z5_M5A
+#include "m5a/state.h"
+#endif
 typedef struct {
     struct fk_control fk;
     M4Inputs in;
     unsigned accepted, scanned, interrupted;
     uint64_t supervised;
+#ifdef Z5_M5A
+    M5State m;
+#endif
 } Resident;
+#ifdef Z5_M5A
+_Static_assert(offsetof(Resident,m)==0x2840 && offsetof(Resident,m.epoch)==0x2850 &&
+               offsetof(Resident,m.bh)==0x2880 && offsetof(Resident,m.diag)==0x3880 &&
+               sizeof(Resident)==15064,"M5 layout");
+#endif
 
 static unsigned m4_owner(struct fk_control *c) {
     return ((Resident *)c)->in.owner;
@@ -66,6 +77,9 @@ static int m4_transfer(struct fk_control *c) {
 }
 static void m4_timing(struct fk_control *c,uint64_t begin);
 #include "worker.inc"
+#ifdef Z5_M5A
+#include "m5a/projection.c"
+#endif
 static void m4_timing(struct fk_control *c,uint64_t begin) {
     Resident *r=(Resident *)c;
     if (word(r->in.alias+0x7c0)!=1) return;
@@ -109,11 +123,17 @@ static void m4_stop(struct fk_control *c) {
         if (!t->rollback_pending || c->state==FK_FAULT_ISOLATED) return;
         if (attempt==3 || fk_api.delay(10)) break;
     }
+#ifdef Z5_M5A
+    if (c->last_err==FK_BUSY_IPU && c->state==FK_WAIT) return;
+#endif
     isolate_unhealthy(c,FK_BUSY_IPU);
 }
 unsigned m4_tick(const M4Inputs *in,M4Status *out) {
     uintptr_t *slot=(uintptr_t *)(in->alias+0x750);
     Resident *r=(Resident *)__atomic_load_n(slot,__ATOMIC_ACQUIRE);
+#ifdef Z5_M5A
+    if (in->build!=M5_BUILD || (r && !m5_identity(&r->m))) return 0;
+#endif
     if (!r) {
         if (in->stop) return 0;
         void *raw=in->allocate(sizeof *r+63,0);
@@ -121,6 +141,9 @@ unsigned m4_tick(const M4Inputs *in,M4Status *out) {
         r=(Resident *)(((uintptr_t)raw+63)&~(uintptr_t)63);
         for (unsigned i=0;i<sizeof *r;i++) ((uint8_t *)r)[i]=0;
         r->in=*in;
+#ifdef Z5_M5A
+        r->m.magic=M5_MAGIC; r->m.abi=1; r->m.length=sizeof *r; r->m.build=M5_BUILD;
+#endif
         r->fk.id=1;
         r->fk.raw=(uintptr_t)r; /* permanent, self-authenticating identity */
         r->fk.magic=FK_MAGIC;
@@ -158,7 +181,12 @@ unsigned m4_tick(const M4Inputs *in,M4Status *out) {
         /* Even shutdown, a lost event or an unavailable card cannot close
          * the gate or invoke a rollback on an observation-only boot. */
         t->proof_flags|=FK_WRITE_DISABLED_BUILD;
-    } else if (!m4_current(c)) {
+    } else if (!m4_current(c)
+#ifdef Z5_M5A
+               || (c->activated && (!m4_live(c) || word(in->alias+0x6ac)!=r->accepted ||
+                                    (LOAD(r->m.epoch)&M5_CLOSED)))
+#endif
+    ) {
         r->in.stop=1;
         __atomic_add_fetch(&t->snapshot_seq,1,__ATOMIC_ACQ_REL);
         m4_stop(c);
@@ -191,7 +219,11 @@ static void *z5_general(unsigned bytes,unsigned pool) {
 }
 static void exclusive_boot(void) {}
 static M4Inputs early(uintptr_t a,unsigned stop) {
-    return (M4Inputs){a,z5_general,exclusive_boot,word(a+0x6c8),word(a+0x6a0),stop};
+    return (M4Inputs){a,z5_general,exclusive_boot,word(a+0x6c8),word(a+0x6a0),stop
+#ifdef Z5_M5A
+        ,M5_BUILD
+#endif
+    };
 }
 void m4_preflight(uintptr_t a) {
     M4Inputs in=early(a,0);

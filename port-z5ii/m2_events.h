@@ -40,7 +40,9 @@ uint64_t fx_card_boot_dispatch(void *message, uint32_t synchronous) {
         if (emergency) {
             atomic_store((_Atomic uintptr_t *)(alias+0x680),0);
             atomic_store(CTRL_W(alias,0x6b8),0);
+#ifndef Z5_M5A
             atomic_store((_Atomic uintptr_t *)(alias+0x6c0),0);
+#endif
         }
     }
     uint64_t result = fx_card_boot_original(message,synchronous);
