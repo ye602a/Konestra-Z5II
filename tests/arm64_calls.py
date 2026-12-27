@@ -554,7 +554,9 @@ def scene_calls(t, eg):
     t.symbols.update({"scene.enable": 0x403bc234, "scene.post": 0x403ee780,
                       "scene.take": 0x403ee7cc, "scene.flag": 0x403e6b9c,
                       "scene.signal": 0x403e6c68, "scene.route": 0x4039c680,
-                      "scene.bind": 0x4034a04c, "scene.target": 0x403491d0})
+                      "scene.bind": 0x4034a04c, "scene.target": 0x403491d0,
+                      "scene.init": 0x40349134, "scene.size": 0x4034c0a0,
+                      "scene.layer": 0x403fd95c})
     event = 634
     header = (Path(__file__).resolve().parents[1] / "port-z5ii/m3_display.h").read_text()
     require(f"Z5_SCENE_EVENT={event} " in header, "event changed")
@@ -600,17 +602,30 @@ def scene_calls(t, eg):
         t.call("scene.route", DATA, 5, 0)
         require(trace[-1][0] == 0x405134a0 and trace[-1][1][:2] == [5, 0], "menu route")
         require(t.call("scene.take", event) == 1 and not t.call("scene.take", event), "once")
-        target = t.call("scene.target", 1, 4, 2, bits=64)
-        t.store(target+8, 640 | 422 << 16)
-        t.store(target+0x28, DATA+512, 8)
         t.store(0xa03064220, 0, 8)
-        for held in (0, 1):
-            trace.clear()
-            require(t.call("scene.bind", 1, 4, 2, held) == 1, "bind")
-            order = [0x40339cf0, 0x402f0be0, 0x402f093c]
-            require([p for p, _ in trace] == (order if held else [0x402efd30, *order, 0x402efd44]),
-                    "graphics mutex ownership")
-            require(dict(trace)[0x402f0be0][:3] == [1, DATA+512, 640 | 422 << 16], "target")
+        for mode, layer in enumerate((2, 3, 1, 2)):
+            t.store(0xa03422184, mode)
+            require(t.call("scene.layer", 2) == layer, "content layer")
+            for bank, device in enumerate((1, 2, 4)):
+                target = t.call("scene.target", 1, device, layer, bits=64)
+                require(target == 0xa03064268 + bank*0x1938 + layer*0x208 + 0xb0, "target bank")
+                require(t.call("scene.init", device, 1, layer, 0xa028340d8, 0) == 1, "init")
+                require(t.call("scene.size", device, 1, layer) == 720 | 480 << 16, "initial dimensions")
+                buf = DATA+512+bank*128
+                t.store(target+0x28, 0, 8)
+                trace.clear()
+                require(t.call("scene.bind", 1, device, layer, 1) == 1 and not trace, "empty bind")
+                t.store(target+0x28, buf, 8)
+                dim = (720 | 480 << 16, 960 | 640 << 16, 640 | 422 << 16)[bank]
+                t.store(target+8, dim)
+                require(t.call("scene.size", device, 1, layer) == dim, "live dimensions")
+                for held in (0, 1):
+                    trace.clear()
+                    require(t.call("scene.bind", 1, device, layer, held) == 1, "bind")
+                    order = [0x40339cf0, 0x402f0be0, 0x402f093c]
+                    require([p for p, _ in trace] == (order if held else [0x402efd30, *order, 0x402efd44]),
+                            "graphics mutex ownership")
+                    require(dict(trace)[0x402f0be0][:3] == [1, buf, dim], "target")
     finally:
         for hook in hooks:
             t.m.hook_del(hook)

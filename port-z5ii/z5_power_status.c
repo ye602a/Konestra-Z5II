@@ -86,7 +86,14 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
         atomic_store(&cache->data[i], bytes[i]);
 #ifdef Z5_DYNAMIC
     bool known = s.valid && p4 <= 2 && p5 <= 1;
+#ifdef Z5_M3_SD
+    /* The PC USB-C supply can leave both properties at zero. Publish
+     * one decision for the HUD and the community power service. */
+    bool active = s.valid && (p4 == 1 || p5 == 1 || s.usb_charge_state || s.ac_power);
+    atomic_store(&cache->external, active ? 2u : known ? 1u : 0u);
+#else
     atomic_store(&cache->external, known ? 1u + (p4 == 1 || p5 == 1) : 0u);
+#endif
 #endif
     atomic_store(&cache->sequence, seq + 2);
     return true;
