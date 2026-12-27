@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from build import ensure, sha
 
 
-def prepare(tmp, binary, paths, fds):
+def prepare(tmp, binary, paths, fds, *, abstract=False):
     import nand_provision as fixture
     nand = tmp / "virtual.nand"
     endpoint = str(tmp / "nand.sock")
@@ -28,7 +28,7 @@ def prepare(tmp, binary, paths, fds):
             deadline = time.monotonic() + 15
             while True:
                 try:
-                    self.s.connect(endpoint)
+                    self.s.connect("\0"+endpoint if abstract else endpoint)
                     break
                 except OSError:
                     if time.monotonic() > deadline or processes[-1].poll() is not None:
@@ -41,7 +41,7 @@ def prepare(tmp, binary, paths, fds):
         i = command.index("-machine")+1
         ensure("mcu-image=virtual" in command[i], "bad fixture MCU option")
         command[i] = command[i].replace("mcu-image=virtual", "mcu-peer=on,snor-user-save=off")
-        command[command.index("-gdb")+1] = "unix:" + endpoint + ",server=on,wait=off"
+        command[command.index("-gdb")+1] = "unix:" + endpoint + ",server=on,wait=off" + (",abstract=on" if abstract else "")
         proc = subprocess.Popen(command, pass_fds=fds, cwd=tmp, **kwargs)
         processes.append(proc)
         return proc

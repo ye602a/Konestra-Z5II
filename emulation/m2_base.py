@@ -101,7 +101,7 @@ class Display(native_menu.Display):
         if self.args.case == "Q3-applv":
             self.applv.append(sample_applv(qmp, step, frame))
             return
-        if self.args.profile != "m3-sd" or (not self.interrupt and step.name not in ("setup_first", "demo", "play", "pause", "exit")):
+        if self.args.profile not in ("m3-sd", "m4-furrykon") or (not self.interrupt and step.name not in ("setup_first", "demo", "play", "pause", "exit")):
             return
         state = boot.collect(qmp)
         base = int(state["port"]["port"], 16)
@@ -124,7 +124,7 @@ class Display(native_menu.Display):
             first = self.captures.setdefault(step.name, frame)
             return (scene[3] > first["scene"][3] and frame["seq"] > first["seq"] and
                     frame["rgb"] != first["rgb"] and not scene[13])
-        if self.args.profile == "m3-sd" and step.name == "play":
+        if self.args.profile in ("m3-sd", "m4-furrykon") and step.name == "play":
             # A submission may be waiting for the compositor. Require the
             # previous draw to have completed and the child to be unlinked.
             s = frame["scene"]
@@ -209,7 +209,7 @@ class Display(native_menu.Display):
                 for i in range(8):
                     free = menu.ptr(qmp.words(pool+16, 2))
                     print("Pool 0 shell +", 5*i, free, flush=True)
-                    if self.args.profile == "m3-sd":
+                    if self.args.profile in ("m3-sd", "m4-furrykon"):
                         ensure(free >= 7864320, "M3 Pool 0 during busy menu")
                     time.sleep(5)
             return []
@@ -265,14 +265,14 @@ class Display(native_menu.Display):
             label = self.native_text(0x7fa0)
             ensure(label.startswith("Pause" if step.name.startswith("play") else "Play"), "focus state")
             return abs(frame["top"] - 315) <= 2 and 72 <= frame["rows"] <= 77
-        if self.args.profile in ("m2-full", "m3-sd") and step.name in ("demo", "play", "pause", "demo_back"):
+        if self.args.profile in ("m2-full", "m3-sd", "m4-furrykon") and step.name in ("demo", "play", "pause", "demo_back"):
             label = self.native_text(0x7fa0)
             print(step.name, "native", repr(label), flush=True)
             ensure(label.startswith("Pause" if step.name == "play" else "Play"), "demo placeholder or stale row")
-        if step.name in ("play", "pause", "demo_back") and self.args.profile == "m3-sd":
+        if step.name in ("play", "pause", "demo_back") and self.args.profile in ("m3-sd", "m4-furrykon"):
             return ((frame["width"], frame["height"]) == (1280, 960) and
                     abs(frame["top"] - (315 + 77 * step.row)) <= 2 and 72 <= frame["rows"] <= 77)
-        if step.page == proof.MAIN and self.args.profile == "m3-sd":
+        if step.page == proof.MAIN and self.args.profile in ("m3-sd", "m4-furrykon"):
             if (frame["width"], frame["height"]) != (1280, 960) or not 72 <= frame["rows"] <= 77:
                 return False
             if not 150000 < frame["lit"] < 520000:
@@ -302,13 +302,13 @@ class Display(native_menu.Display):
             if state.get("count") != 5 or state.get("rows") != [*range(0x7fa0, 0x7fa4), 0x7ff3]:
                 return False
             state = dict(state, count=2)
-        if self.args.profile in ("m2-full", "m3-sd") and step.page == proof.SETUP:
+        if self.args.profile in ("m2-full", "m3-sd", "m4-furrykon") and step.page == proof.SETUP:
             # Language becomes visible in addition to the Fenestra entry.
             if state.get("count") != 42 or state.get("rows", [])[:3] != [0x7ffe, 14140, 14771]:
                 return False
             state = dict(state, count=41)
         if step.page == proof.MAIN:
-            if self.args.profile == "m3-sd":
+            if self.args.profile in ("m3-sd", "m4-furrykon"):
                 app_rows = [] if self.args.case == "Q3-headless" else [0x7f70, 0x7f71]
                 ids = app_rows + [0x7ff1, HUD_ROW, 0x7ff3]
                 if state.get("count") != len(ids) or state.get("rows") != ids:
@@ -371,6 +371,8 @@ def verify_format(image, original):
                     ensure(name in kept and read(first, length) == kept.pop(name), "changed file " + name)
         kept = {k:v for k,v in original.items() if not k.startswith(("DCIM/", "MISC/"))}
         folders = {"DCIM", "MISC", "FENESTRA", "FENESTRA/PORTS", "FWEXT", "FURRYKON"}
+        if "FENESTRA/DATA/M3_PROBE/CHECK.BIN" in kept:
+            folders.update(("FENESTRA/DATA", "FENESTRA/DATA/M3_PROBE"))
         found = set()
         visit(4, "")
         ensure(not kept and found == folders, "missing protected files or media roots")

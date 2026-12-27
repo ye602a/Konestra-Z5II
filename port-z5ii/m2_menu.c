@@ -482,7 +482,12 @@ static FxResult project(App *app,bool build) {
     return FX_OK;
 }
 #ifdef Z5_M3_SD
+#ifdef Z5_M4
+#include "m4.h"
+enum { SETTINGS_ROWS=6 };
+#else
 enum { SETTINGS_ROWS=4 };
+#endif
 _Static_assert(Z5_MODULES+3<=FX_NATIVE_ROWS && LABEL_ROW-N+FX_NATIVE_ROWS<=Z5_SLOTS,
                "settings menu capacity");
 static void settings_labels(void) {
@@ -492,6 +497,26 @@ static void settings_labels(void) {
           s&M3_LOW_RAM ? "Virtual NVM: Declined (Low RAM)" : "Virtual NVM: Standby (Off)");
     label(LABEL_ROW+2,s&M3_VIRTUAL ? "VNVM: On (Next Boot)" : "VNVM: Off (Next Boot)");
     label(LABEL_ROW+3,s&M3_SAFE ? "Safe Mode: Armed (SAFE.FLG)" : "Safe Mode: Off");
+#ifdef Z5_M4
+    M4Status m=m4_status();
+    char model[TITLE_MAX], counts[TITLE_MAX];
+    unsigned pos=append(model,0,m.state==8 ? "754 Isolated" : m.rollback ? "754 Restoring" :
+                        m.state==7 ? "754 Active" : m.state==5 ? "754 Safe" :
+                        m.state==6 ? "754 Rejected" : (m.state==3 || m.error==17) ? "754 Busy" : "754 Stock");
+    if (m.flags&2) {
+        pos=append(model,pos," CRC ");
+        for (unsigned i=0;i<8;i++) model[pos++]="0123456789ABCDEF"[(m.crc>>(28-4*i))&15];
+        model[pos]=0;
+    }
+    label(LABEL_ROW+4,model);
+    pos=number(counts,append(counts,0,"Blocked "),m.blocked);
+    unsigned n=0;
+    for (unsigned bits=m.pending;bits;bits&=bits-1) ++n;
+    pos=number(counts,append(counts,pos," Inflight "),n);
+    append(counts,pos,m.rollback ? " ROM pending" : m.flags&8 ? " ROM restored" :
+           m.flags&128 ? " ROM OK" : " ROM ?");
+    label(LABEL_ROW+5,counts);
+#endif
     if (s&M3_PENDING) label(LABEL_ROW+1,"Saving - reopen to check");
     else if (s&M3_LOW_POWER) label(LABEL_ROW+1,"Low battery - no change");
     else if (s&M3_FAILED) label(LABEL_ROW+1,"Check card - settings error");
@@ -507,7 +532,7 @@ static FxResult child_page(unsigned index) {
         FxNativeEntry entries[SETTINGS_ROWS+1];
         for (unsigned j=0;j<SETTINGS_ROWS;++j)
             entries[j]=(FxNativeEntry){LABEL_ROW+j,ID_ACTION+j,0,0,
-                (uintptr_t)(j<2 ? idle : activate),ZUI_MENU_STAY_SELECTOR};
+                (uintptr_t)(j==2 || j==3 ? activate : idle),ZUI_MENU_STAY_SELECTOR};
         entries[SETTINGS_ROWS]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
         memset(&ui->child,0,sizeof ui->child);
         FxResult r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_SETTINGS,

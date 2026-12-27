@@ -291,14 +291,16 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
         paths, fds = sealed_files(stack, images)
         loader_digest = sha(images["loader"])
         del images
+        abstract = getattr(args, "abstract_sockets", False)
         qmp_path = tmp / "qmp.sock"
+        qmp_option = f"unix:{qmp_path},server=on,wait=off" + (",abstract=on" if abstract else "")
         machine = (f"nikon-z63,loader={paths['loader']},snor-user={paths['snor']},"
                    "mcu-peer=on,mcu-capture-sync=on,mcu-camctl-reply=on,"
                    f"liveview-ready={'on' if args.gui_shim else 'off'},snor-user-save=off,power-off=continue")
         units = 0
         if not args.blank_nand:
             import nand
-            image, units = nand.prepare(tmp, exe, paths, fds)
+            image, units = nand.prepare(tmp, exe, paths, fds, abstract=abstract)
             machine += f",nand={image}"
         if args.mode != "no-card":
             machine += f",sd-card={sd}"
@@ -306,7 +308,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
             machine += display.machine(tmp)
         cmd = [str(exe), "-S", "-machine", machine, "-cpu", "cortex-a53", "-smp", "4",
                "-bios", paths["eg"], "-display", "none", "-monitor", "none", "-serial", "stdio",
-               "-nic", "none", "-qmp", f"unix:{qmp_path},server=on,wait=off",
+               "-nic", "none", "-qmp", qmp_option,
                "-d", "int", "-trace", "enable=sdcard_read_block"]
         if args.ui_fixture:
             ensure(args.mode == "stock" and not args.menu, "UI fixture requires a separate stock run")
@@ -324,7 +326,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
         for th in threads:
             th.start()
         try:
-            qmp = QMP(stack, qmp_path, child)
+            qmp = QMP(stack, "\0"+str(qmp_path) if abstract else qmp_path, child)
             start = time.monotonic()
             stats.started = start
             qmp.call("cont")

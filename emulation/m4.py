@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Real P0 + LI, private virtual exFAT, no hardware. Requires upstream QEMU."""
+import argparse
+import json
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import time
+import zlib
+
+import boot
+import card
+import m2_base
+import m2_exfat
+import menu
+import native_menu
+import menu_replay as proof
+import menu_settings
+from build import OUT, ensure, sha, verify
+
+
+class SettingsDisplay(m2_base.Display):
+    """Read both M4 labels from the live guest native menu."""
+    def __init__(self, args, crc):
+        super().__init__(args)
+        self.plan = self.plan[:11] + menu_settings.plan(3)
+        self.crc = crc
+        self.checked = False
+
+    def matches(self, state, step):
+        if step.page == proof.HELLO:
+            if state.get("count") != 7 or state.get("rows") != [*range(0x7fa0, 0x7fa6), 0x7ff3]:
+                return False
+            state = dict(state, count=2)
+        return super().matches(state, step)
+
+    def frame_ready(self, frame, step):
+        if step.page != proof.HELLO:
+            return super().frame_ready(frame, step)
+        if (frame["width"], frame["height"]) != (1280, 960) or not 72 <= frame["rows"] <= 77:
+            return False
+        if self.settings_top is None:
+            self.settings_top = frame["top"]
+        if not self.checked:
+            labels = [self.native_text(i) for i in (0x7fa4, 0x7fa5)]
+            print("Settings native", labels, flush=True)
+            ensure(labels == [f"754 Active CRC {self.crc:08X}", "Blocked 0 Inflight 0 ROM OK"],
+                   "unexpected M4 readout")
+            self.checked = True
+        return abs(frame["top"] - (self.settings_top + 77 * step.row)) <= 3
+
+
+class PtpDisplay(m2_base.Display):
+    """Separate instrumented guest. Only transport is simulated, no USB."""
+    def stage(self, images, manifest):
+        from build_m1_zplugin import encode_arm64_b, decode_arm64_b
+        super().stage(images, manifest)
+        eg = bytearray(images["eg"])
+        vector, fixture = 0x401d000c, 0x401dc000
+        old = decode_arm64_b(vector, struct.unpack_from("<I", eg, vector-verify.BASE)[0])
+        ensure(0x401d0000 <= old < fixture, "bad handoff")
+        script = self.folder / "fixture.ld"
+        script.write_text("ENTRY(vectors) SECTIONS { . = 0x401dc000; .text : { *(.fixture) *(.text*) } "
+                          ".rodata : { *(.rodata*) } /DISCARD/ : { *(.comment) *(.eh_frame*) *(.note*) } }")
+        path = self.folder / "fixture.bin"
+        subprocess.run(["clang", "--target=aarch64-none-elf", "-Oz", "-ffreestanding",
+                        "-mgeneral-regs-only", "-nostdlib", "-fuse-ld=lld", f"-DORIGINAL={old}",
+                        f"-Wl,-T,{script},--oformat=binary", Path(__file__).with_name("m4_ptp_fixture.c"),
+                        "-o", path], check=True)
+        blob = path.read_bytes()
+        pos = fixture-verify.BASE
+        ensure(len(blob) <= 4096 and not any(eg[pos:pos+4096]), "PTP probe overlap")
+        eg[pos:pos+len(blob)] = blob
+        for i, va in enumerate((vector, 0x4080414c, 0x40804188, 0x4080452c, 0x4080423c)):
+            struct.pack_into("<I", eg, va-verify.BASE, encode_arm64_b(va, fixture+4*i))
+        images["eg"] = bytes(eg)
+
+    def survey(self, qmp, stats, ticks):
+        # Track temporary native allocations independently of the Port
+        # watermarks. Read-only QMP samples, no allocator interception.
+        handle = menu.ptr(qmp.words(0xa033664e0, 2))
+        ensure(menu.ddr(handle), "missing General handle")
+        start = time.monotonic()
+        previous = None
+        while time.monotonic()-start < 85:
+            current = (menu.ptr(qmp.words(handle+16, 2)), bool(stats.shell))
+            if current != previous:
+                print("PTP pool/sample", round(time.monotonic()-start, 2), *current, flush=True)
+                previous = current
+            if stats.first_error or (stats.shell and time.monotonic()-start >= 45):
+                break
+            time.sleep(.25)
+        return []
+
+
+def synthetic(p0):
+    # Change one finite FP16 sign in the first variable span in memory only.
+    eg = verify.read_eg(p0)
+    start = 0x425f00b0 - verify.BASE
+    body = bytearray(eg[start:start+1540550])
+    ensure(zlib.crc32(body) == 0xa00b1350, "wrong ROM")
+    body[59] ^= 0x80
+    header = struct.pack("<4s8I24x", b"Z8M1", 1, 4, 0, len(body), zlib.crc32(body), 0, 176, 754)
+    return header + struct.pack("<I", zlib.crc32(header)) + body
+
+
+def run(args):
+    args.profile = args.m1_profile = "m4-furrykon"
+    args.m1_build = OUT / args.profile
+    manifest = json.loads((args.m1_build / "manifest.json").read_bytes())
+    safe = args.case in ("Q2", "Q2-long", "Q2-8k")
+    formatting = args.case == "Q3-m4-format"
+    vnvm = args.case == "Q3-m4-vnvm"
+    if formatting or vnvm:
+        args.case = "Q3-format" if formatting else "Q3-vnvm"
+    args.mode, args.seconds, args.settle = "full", 135, 85 if safe else 15
+    if args.case=="Q3-ptp":
+        args.settle = 2
+    args.observe = args.menu = args.ui_fixture = args.gui_shim = args.blank_nand = args.debug = False
+    args.single = args.abstract_sockets = True
+    args.extra, args.hold_ms, args.scratch = 0, 240, tempfile.gettempdir()
+    package = synthetic(args.p0)
+    args.fk_digest = sha(package)
+    crc = zlib.crc32(package[64:])
+
+    def stage(root):
+        files = {}
+        for name in (card.FRAG, card.RECIPE, card.BOOT, card.PORT, card.HELLO,
+                     "FENESTRA/demo.wlm", "qemu/m3_probe.wlm"):
+            data = (root / name).read_bytes()
+            ensure(sha(data) == manifest["files"][name]["sha256"], name)
+            files["FENESTRA/m3_probe.wlm" if name.endswith("probe.wlm") else name] = data
+        files["FWEXT/PCNNP754.BIN"] = package
+        files["FURRYKON/Z5II.REQ"] = b"3"
+        if formatting:
+            files["DCIM/100NCZ52/DSC_0001.JPG"] = b"test photo"
+            files["MISC/TEST.DAT"] = b"test data"
+            files["SAPPLED.BIN"] = b"keep"
+        if vnvm:
+            files["FENESTRA/VNVM.ON"] = b"1"
+        if safe:
+            files["SAFE.FLAG" if args.case == "Q2-long" else "SAFE.FLG"] = b"1"
+        if formatting:
+            args.original = {k:v for k,v in files.items() if k not in (card.FRAG, card.RECIPE)}
+        return files
+
+    def readback(qmp, state):
+        if args.case=="Q3-ptp":
+            state["ptp"] = qmp.words(boot.CTRL+0x800, 30)
+        state["boot_stats"] = qmp.words(boot.CTRL+0x758, 10)
+        state["writer_rc"] = qmp.words(boot.CTRL+0x780, 8) if formatting else qmp.words(boot.CTRL+0x6d4, 1)
+        state["window"] = qmp.words(boot.CTRL+0x6d8, 1)
+        pointer = menu.ptr(qmp.words(boot.CTRL+0x750, 2))
+        state["observer"] = bool(pointer)
+        if pointer and menu.ddr(pointer):
+            state["model"] = qmp.words(pointer+0x80, 10)
+            state["telemetry"] = qmp.words(pointer+0x280, 32)
+            state["gate"] = qmp.words(pointer+0x36c, 3)
+            state["staging"] = any(qmp.words(pointer+0x380, 2))
+            state["nc_word"] = qmp.words(0xa013cc0b0+56, 1)
+        if state.get("port"):
+            port = int(state["port"]["port"], 16)
+            meta = manifest["port"]
+            state["services"] = qmp.words(port+meta["full_offsets"]["z5_full_diag"], 15)
+            state["pools"] = qmp.words(port+meta["pools_offset"], 8)
+            state["probe"] = qmp.words(port+meta["extra_offset"], 22)
+            for name, va in (("pool_free", 0xa033664e0), ("heap_free", 0xa03366500)):
+                h = menu.ptr(qmp.words(va, 2))
+                state[name] = menu.ptr(qmp.words(h+16, 2))
+
+    def make_card(work, volumes, mode):
+        sd, extents = m2_exfat.make(work, volumes, mode)
+        (args.out / "written.img").hardlink_to(sd)
+        return sd, extents
+
+    args.m2_inputs, args.readback = stage, readback
+    with tempfile.TemporaryDirectory() as tmp:
+        args.out = Path(tmp)
+        display = None if safe or args.case=="probe" else m2_base.Display(args)
+        if args.case=="Q3-ptp":
+            display = PtpDisplay(args)
+        if args.case == "Q3-settings":
+            display = SettingsDisplay(args, crc)
+        d = boot.run(args, display=display, stats_class=native_menu.Trace if display else boot.Stats,
+                     make_card=make_card)
+        print(json.dumps({k: d.get(k) for k in (
+            "qemu", "li_units", "shell_banner", "first_rtos_fault", "stops", "cpu_exceptions",
+            "monitor_errors", "boot_stats", "writer_rc", "window", "coverage", "observer", "model", "telemetry", "gate", "staging",
+            "nc_word", "services", "pools", "probe", "pool_free", "heap_free", "control")}))
+        if args.case=="Q3-ptp":
+            print("Guest PTP response words", d["ptp"])
+            ensure(d["model"][3]==5 and d["telemetry"][5:9]==[1, 1, 0xa00b1350, 0xa00b1350] and
+                   not d["telemetry"][20] and d["telemetry"][23]&8 and not d["gate"][0] and
+                   not d["staging"], "ROM recovery on injected stop")
+            print("PASS supervisor stop -> verified ROM rollback and gate reopened")
+            ensure(d["completed"] and not d["first_rtos_fault"] and not d["stops"] and
+                   not d["monitor_errors"] and not d["code"], "guest fault")
+            for i in range(5):
+                reply = d["ptp"][i*6:i*6+6]
+                identity = [int.from_bytes(b"FX10", "little"), 1] if i in (0, 2) else [0x33424b46, 2]
+                ensure(reply[:3]==identity+[4096] and reply[4:]==[0, 0x2001], "bad guest PTP")
+            return
+        if args.case=="probe":
+            ensure(d.get("model") and d["model"][3]==7, "probe inactive")
+            return
+        ensure(d["completed"] and d["drained"] and not d["code"] and not d["monitor_errors"] and
+               not d["first_rtos_fault"] and not d["stops"] and d["data_readback"] and
+               d["li_units"] == 13369 and d["shell_banner"] and
+               all(cpu.get("IRQ") and set(cpu) <= {"IRQ", "SVC"} for cpu in d["cpu_exceptions"][:3]),
+               "guest fault or incomplete run")
+        if safe:
+            ensure(d["control"]["gate"] == 4 and not d.get("port") and not d["observer"] and
+                   all(not d["coverage"][name][0] for name in (card.BOOT, card.PORT, "FWEXT/PCNNP754.BIN")),
+                   "SAFE bypass")
+            return
+        m2_base.vnvm_records(args.out / "written.img", None, probe=True)
+        ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete menu")
+        if args.case == "Q3-settings":
+            ensure(display.checked, "missing Settings readout")
+        ensure(d["pools"][1] == d["pools"][3] == d["heap_free"] > 0, "Heap delta")
+        diag = d["services"]
+        if formatting:
+            ensure(d["writer_rc"] == [0, 0x04320080, 42, 1]*2 and diag[12:] == [2, 0, 9]
+                   and d["window"] == [0], "Safe Format returns")
+            args.original["FENESTRA/DATA/M3_PROBE/CHECK.BIN"] = b"M3RW"
+            m2_base.verify_format(args.out / "written.img", args.original)
+        if vnvm:
+            remaining, reserve = d["boot_stats"][-2:]
+            ensure(reserve == m2_base.M3_VNVM_RESERVE and not d["pools"][6], "VNVM reserve/OOM")
+            if diag[0] == 1:
+                ensure(remaining < 7864320+reserve and not diag[10] and d["writer_rc"] == [0], "VNVM refusal")
+                m2_base.vnvm_records(args.out / "written.img", None, refused=True)
+                print("PASS VNVM low RAM refusal; no NVM output")
+            else:
+                ensure(diag[0]==3 and d["writer_rc"]==[257] and diag[10]>=2, "VNVM writes")
+                m2_base.vnvm_records(args.out / "written.img", 0)
+                print("PASS VNVM both records")
+        floor = 7864320 if vnvm and diag[0]==3 else 8126464
+        ensure(min(d["pool_free"], d["pools"][2]) >= floor, "Pool 0 floor")
+        ensure(diag[:3] == [3 if vnvm and diag[0]==3 else 1, 0, 1] and d["probe"][:3] == [6, 0, 35], "M3 services")
+        ensure(d["model"][3:6] == [7, 0, 0] and d["telemetry"][5:8] == [1, 0, crc] and
+               not d["staging"] and d["nc_word"] == [struct.unpack_from("<I", package, 120)[0]],
+               "754 commit/readback/release")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    for option in ("p0", "li", "lab", "qemu"):
+        parser.add_argument("--"+option, type=Path, required=True)
+    parser.add_argument("--case", choices=("Q2-8k", "Q3-m4-format", "Q3-m4-vnvm", "Q2", "Q2-long", "Q3-settings", "Q3-m4-furrykon", "probe", "Q3-ptp"), required=True)
+    options = parser.parse_args()
+    case = options.case
+    run(options)
+    print("PASS", case)

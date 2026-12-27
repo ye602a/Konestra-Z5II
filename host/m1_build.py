@@ -107,7 +107,8 @@ static void start(uint32_t slot)""")
 
 
 def companion(out, loader, recipe, profile):
-    menu = profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
+    m4 = profile == "m4-furrykon"
+    menu = m4 or profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
     source_tag = tag
@@ -120,12 +121,16 @@ def companion(out, loader, recipe, profile):
         "m1-core": ("m1-0d3318eb", "ed58ba056f978464c76d328ae1814e2991677d7fb44ca391f52d4b34f3c2c671"),
         "m2-dynamic": ("m1-df86770a", "8bde7a5b9ee1d1469cc54c25068ed5b92066a2aa04e4fb45be61792a6f1d7622"),
     }
-    if profile in legacy and hashlib.sha256(loader).hexdigest() == legacy[profile][1]:
+    if m4:
+        profile = "m2-full"
+    if not m4 and profile in legacy and hashlib.sha256(loader).hexdigest() == legacy[profile][1]:
         tag = legacy[profile][0]
     extra = []
     flags = ["--target=aarch64-none-elf", "-Oz", "-Wall", "-Wextra", "-Werror", "-fPIC",
              "-ffreestanding", "-fno-builtin", "-mgeneral-regs-only", "-mstrict-align",
              "-fno-stack-protector", "-fvisibility=hidden", "-DZ5_M1=1", f'-DZ5_BUILD_TAG="{tag}"']
+    if m4:
+        flags.append("-DZ5_M4=1")
     if profile == "m2-base":
         flags.append("-DZ5_M2_BASE=1")
         extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.guards()]
@@ -194,7 +199,12 @@ SECTIONS {
         tag = source_tag
     if any(image[k:k+4] != bytes(4) for _, _, k in hooks.values()):
         raise ValueError("non-zero displaced instruction")
-    return image, dict(schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
+    if m4:
+        import m4_build
+        resident, ipu = m4_build.link(out, tag)
+        profile = "m4-furrykon"
+        image = image.ljust(0x7000, b"\0") + resident
+    return image, dict(**({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
                        firmware=recipe["firmware"], origin=hex(ORIGIN), control=recipe["control"],
                        fragment_sha256=hashlib.sha256(image).hexdigest(), hooks=hooks,
                        policy="async-event-25", tail_bytes=len(tail), sections=sections,

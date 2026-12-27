@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Clean-room & licensing hygiene audit for Konestra-Z5II tracked files."""
+"""Clean-room & licensing hygiene audit for Konestra-Z5II tracked and untracked source files."""
 from __future__ import annotations
 
 import pathlib
@@ -39,7 +39,7 @@ BARE_ASSERT_RX = re.compile(r"^\s*assert\b", re.MULTILINE)
 def audit() -> list[str]:
     errors: list[str] = []
     tracked = subprocess.check_output(
-        ["git", "-C", str(ROOT), "ls-files"], text=True
+        ["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard"], text=True
     ).splitlines()
     tracked_set = set(tracked)
 
@@ -92,14 +92,14 @@ def audit() -> list[str]:
 def main() -> int:
     errors = audit()
     tracked_count = len(
-        subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
+        subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard"], text=True).splitlines()
     )
     if errors:
         for err in errors:
             print(f"FAIL: {err}", file=sys.stderr)
         print(f"Clean-room audit FAILED ({len(errors)} issue(s) across {tracked_count} files).", file=sys.stderr)
         return 1
-    print(f"Clean-room audit PASS ({tracked_count} tracked files, 0 issues).")
+    print(f"Clean-room audit PASS ({tracked_count} tracked and untracked files, 0 issues).")
     return 0
 
 

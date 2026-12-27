@@ -56,6 +56,16 @@ attached:
 m2_\name:
     mov x16, #\slot
     movk x16, #0x401f, lsl #16
+#ifdef Z5_M4
+.if (\index == 3) || (\index == 6) || (\index == 7)
+    // VNVM persistence failed. Retain write suppression after disarm.
+    ldr w17, [x16, #0x98]
+    cbz w17, 3f
+    mov w0, #0
+    ret
+3:
+.endif
+#endif
     ldar x17, [x16]
     cbz x17, 1f
     sub x16, x16, #(\slot-0xf004)

@@ -114,7 +114,10 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 == "m2-full")
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 in ("m2-full", "m4-furrykon"))
+        if m1 == "m4-furrykon":
+            import m4_build
+            text = m4_build.bootstrap(text)
         native.write_text(code)
     try:
         source.write_text(text)
@@ -197,7 +200,7 @@ def bindings(out, p, core, hello, m2=False, base=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-MULTI = ("m2-base", "m2-dynamic", "m2-full")
+MULTI = ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon")
 
 
 def icon_set(out):
@@ -241,6 +244,9 @@ def verify_rc21(eg, fragment, recipe):
 def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
+    m4 = m1 == "m4-furrykon"
+    if m4:
+        m1 = "m2-full"
     bindings(out, p, core, hello, m2, m1 in ("m2-base", "m2-full"))
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
             '#define FX_PORT_HEAP_ALLOCATE Z5_ALLOC', '#define FX_PORT_HEAP_RELEASE Z5_FREE',
@@ -274,6 +280,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
                     "z5_lang_unlock", "z5_icon_host", "z5_icon_override")]
         else:
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
+    if m4:
+        defines.append("Z5_M4=1")
     if m3:
         defines.append("Z5_M3_SD=1")
         sources.extend([PORT / "m3_display.c", "src/native_vg_call.S"])
@@ -359,8 +367,9 @@ def publish(out, files):
 
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False):
-    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2, m3=m3)
-    dynamic = recipe.get("profile") in ("m2-dynamic", "m2-full")
+    m4 = recipe.get("profile") == "m4-furrykon"
+    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2, m3=m3 or m4)
+    dynamic = m4 or recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
         # The locked SDK exports every function by default. Relink only the
         # verified Port imports so section GC can discard unused subsystems.
@@ -386,6 +395,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     else:
         files.update({"examples/demo.wlm": mods["demo"], "qemu/loader.fragment": frag,
                       "qemu/recipe.json": as_json(recipe)})
+    if m4:
+        subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py", ROOT / "tests/m3_probe.c",
+                        "--id", "m3_probe", "--portable", "--output-dir", tmp / "m3_probe"], cwd=tmp,
+                       check=True, stdout=subprocess.DEVNULL)
+        files["qemu/m3_probe.wlm"] = (tmp / "m3_probe/m3_probe.wlm").read_bytes()
     if m3:
         # Keep test modules out of the SD upgrade tree.
         for name in ("hello", "demo", "fk754"):
@@ -403,7 +417,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=FK_SHA if m2 else POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
-    if recipe.get("profile") == "m2-base":
+    if m4:
+        from build_m1_zplugin import PROFILES
+        manifest.update(sd_only=False, nor_units=PROFILES["m4-furrykon"], hardware_target=False,
+                        experimental_no_go=True)
+    elif recipe.get("profile") == "m2-base":
         manifest.update(sd_only=False, nor_units=[31, 46, 51, 128, 214])
     elif recipe.get("profile") == "m2-full":
         manifest.update(sd_only=False, nor_units=[31, 46, 47, 51, 128, 214, 215])
@@ -438,7 +456,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
         if base:
             from build_m1_zplugin import check_sites
-            check_sites(eg, m1 == "m2-full")
+            check_sites(eg, m1 in ("m2-full", "m4-furrykon"))
             check_power(eg)
         if m3:
             frag, recipe = boot_fragment(tmp, p, eg, "m2-full")
@@ -463,7 +481,7 @@ def m3_output(path):
     dest = (path or OUT / "m3-sd").resolve()
     relative = dest.relative_to(OUT.resolve())
     ensure(relative.parts and relative.parts[0].casefold() not in
-           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m2-sd", "ui"},
+           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m2-sd", "ui"},
            "M3 requires its own output directory under build/")
     return dest
 

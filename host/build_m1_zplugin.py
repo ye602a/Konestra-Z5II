@@ -10,6 +10,7 @@ import json
 import struct
 import zlib
 from pathlib import Path
+from typing import Optional
 
 EG_OFFSET = 0x160000
 EG_BASE_VA = 0x40160000
@@ -32,7 +33,8 @@ CONTROL_PAGE_END = 0x40200000
 DISPATCH_SITE_VA = 0x40D63C94
 PTP_TAIL_SITE_VA = 0x40803F68
 TEXT_SITE_VA = 0x40339564
-PROFILES = {"m2-full": [31, 46, 47, 51, 128, 214, 215],
+PROFILES = {"m4-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215],
+            "m2-full": [31, 46, 47, 51, 128, 214, 215],
             "m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
             "m2-dynamic": [31, 51, 128, 214],
             "m2-base": [31, 46, 51, 128, 214]}
@@ -133,7 +135,7 @@ def pack_saplugin_v6(
 
     # Yield maximal runs of unequal bytes (identical to mksappatch.changed_runs).
     runs: list[tuple[int, int]] = []
-    first: int | None = None
+    first: Optional[int] = None
     for pos in range(0, len(stock_eg), 65536):
         left = before[pos : pos + 65536]
         right = after[pos : pos + 65536]
@@ -281,7 +283,7 @@ TAILS = {0x40d6e3dc: 0x40d6f634, 0x40d6e3f0: 0x40d6f484, 0x40d6e404: 0x40d6fa2c}
 
 
 def check_sites(eg, full=False):
-    sites = m2_sites.SITES | m2_sites.FULL_EXTRA if full else m2_sites.SITES
+    sites = {**m2_sites.SITES, **m2_sites.FULL_EXTRA} if full else m2_sites.SITES
     for name, (site, short, long) in sites.items():
         offset = site - EG_BASE_VA
         for n, digest in ((16, short), (64, long)):
@@ -295,6 +297,9 @@ def check_sites(eg, full=False):
 
 def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes:
     """Shared QEMU and offline packager relocation. All offsets relative to U31+0x8000."""
+    if profile == "m4-furrykon":
+        import m4_build
+        return m4_build.materialize(eg, fragment, recipe)
     origin = DEFAULT_LOADER_ORIGIN
     expected = {"dispatch": [DISPATCH_SITE_VA, 0x401fd000, 0x5004],
                 "ptp": [PTP_TAIL_SITE_VA, origin, 24]}
@@ -340,7 +345,7 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
              "M1 replay or physical unit mismatch")
     info.update(profile=profile, source_equal_literal_bytes=0,
                 physical_camera_verified=(profile in ("m1-core", "m1-menu", "m2-dynamic")),
-                experimental_no_go=(profile in ("m2-base", "m2-full")),
+                experimental_no_go=(profile in ("m2-base", "m2-full", "m4-furrykon")),
                 plugin_bytes=len(plugin), sha256=sha256_hex(plugin))
     return plugin, info
 
@@ -368,7 +373,7 @@ def main():
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
-    if args.profile in ("m2-base", "m2-dynamic", "m2-full"):
+    if args.profile in ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon"):
         for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
             if name.endswith("fk754.wlm") and name not in manifest["files"]:
                 continue

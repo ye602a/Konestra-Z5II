@@ -344,6 +344,9 @@ static void disarm(void) {
  * consumer never calls GUI code. Only the boot probe may enable VNVM. */
 static _Atomic unsigned settings;
 enum { REQUEST_SHIFT=8 };
+#ifdef Z5_M4
+#include "m4_monitor.inc"
+#endif
 
 unsigned m3_settings_status(void) {
     unsigned s=atomic_load(&settings);
@@ -409,6 +412,9 @@ static void flush_task(void *unused) {
 #ifdef Z5_M3_SD
     uint64_t last_power=now_ms();
 #endif
+#ifdef Z5_M4
+    uint64_t last_model=0;
+#endif
     while (!(atomic_load(W(4))&4)) {
         bool drain=atomic_load(W(0x6a8))==1;
         z5_event(guard,drain ? 8 : 9,false);
@@ -423,6 +429,14 @@ static void flush_task(void *unused) {
 #endif
 #ifdef Z5_M3_SD
         settings_tick();
+#ifdef Z5_M4
+        if (drain || (atomic_load(&settings)&M3_SAFE)) {
+            (void)monitor754(true);
+        } else if (!changed && !atomic_load(W(0x6d8)) && now_ms()-last_model>=500 && usable(guard)) {
+            (void)monitor754(false);
+            last_model=now_ms();
+        }
+#endif
 #endif
         /* Native remount can transiently fail the VFS status probe. Do not
          * re-scan either drive, start a write or release the dispatcher. */
@@ -439,11 +453,21 @@ static void flush_task(void *unused) {
             }
         } else async_since=0;
         if (window || (!usable(guard) && same_card(NULL))) {
+#ifdef Z5_M4
+            if (fx_port_task_delay_ticks(10)!=FX_OK) break;
+#else
             (void)fx_port_task_delay_ticks(10);
+#endif
             continue;
         }
         if (!drain && changed) {
+#ifdef Z5_M4
+            if (!io.lock(io.card_lock)) break;
+#endif
             uint32_t result=FN(0x401f8780,uint32_t (*)(uintptr_t))(alias);
+#ifdef Z5_M4
+            io.unlock(io.card_lock);
+#endif
             /* Pending leaves the old snapshot intact for the next tick. */
             if (result!=Z5_SLOT_PENDING && result!=(uint32_t)z5_drive) break;
         }
@@ -471,12 +495,21 @@ static void flush_task(void *unused) {
         }
         errors=r==Z5_IO_ERROR ? errors+1 : 0;
         if (errors>=3) {
+#ifdef Z5_M4
+            if (z5_vnvm_active()) atomic_store(W(0x748),1);
+#else
             /* Failed persistence must never open a path to stock writes. */
             while (!(atomic_load(W(4))&4)) (void)fx_port_task_delay_ticks(1000);
+#endif
             break;
         }
         if (fx_port_task_delay_ticks(drain ? 10 : 100)!=FX_OK) break;
     }
+#ifdef Z5_M4
+    unsigned owner=0;
+    if (!atomic_compare_exchange_strong(W(0x758),&owner,2u) && owner==1)
+        (void)monitor754(true);
+#endif
     if (z5_state(guard)!=Z5_RELEASED) z5_event(guard,0,true);
     z5_full_diag[PHASE]=z5_state(guard);
     z5_full_diag[ERRORS]=z5_faults(guard);
@@ -506,11 +539,24 @@ FxResult z5_full_start(uintptr_t base) {
         .shadow_lock=&handles[0],.allocation_lock=&handles[1],.card_lock=&handles[2],
         .media=media,.same_card=same_card,.load=load,.save=save,.stat=stat_entry,.list=list};
     z5_bind_c120(&io);
+#ifdef Z5_M4
+    exclusion=FN(0x4017f8dc,int32_t (*)(const uint32_t *))(descriptor);
+    if (exclusion<1) return FX_IO;
+    ++z5_full_diag[LOCKS];
+    native_take=io.lock;
+    native_drop=io.unlock;
+    io.lock=take_card;
+    io.unlock=drop_card;
+#endif
     guard=z5_create(&io);
     if (!guard) return FX_BUDGET;
     z5_full_diag[FEATURES]=io.features;
     z5_full_diag[STEP]=3;
+#ifdef Z5_M4
+    enum { STACK=16384 };
+#else
     enum { STACK=8192 };
+#endif
     void *stack=NULL;
     FxResult r=FX_IO;
     if (!z5_boot(guard) || !running()) goto fail;
@@ -571,6 +617,10 @@ void z5_full_post_menu(void) {
         initial=M3_READY|M3_VIRTUAL;
         reserve+=Z5_SCENE_BYTES+128u;
         reserve+=M3_MEMORY_BYTES+M3_MEMORY_HANDLES*128u;
+#ifdef Z5_M4
+        atomic_store(W(0x778),z5_pool_remaining());
+        atomic_store(W(0x77c),reserve);
+#endif
         if (z5_pool_remaining()<z5_vnvm_floor()+reserve) initial|=M3_LOW_RAM;
 #endif
         if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
@@ -578,6 +628,9 @@ void z5_full_post_menu(void) {
     }
 #ifdef Z5_M3_SD
     atomic_store(&settings,initial);
+#ifdef Z5_M4
+    if (initial&M3_READY) atomic_store(W(0x75c),1);
+#endif
 #endif
     io.unlock(io.card_lock);
     publish_diag();

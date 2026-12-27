@@ -135,8 +135,13 @@ static Z5SlotResult resolve(Z5DualSlot *s, const Z5SlotIO *io)
             for (unsigned k = 1; k < sizeof path; ++k)
                 path[k] = flags[j][k];
             uint32_t status = io->probe(path, j >= 4);
+#ifdef Z5_M4
+            if (drive && status && status != Z5_NO_FILE)
+                return Z5_SLOT_PENDING;
+#else
             if (drive && drive != 'A' + i && status && status != Z5_NO_FILE)
                 return Z5_SLOT_PENDING;
+#endif
             if (status != Z5_NO_FILE || !stable(s, gen))
                 return Z5_SLOT_SAFE_ABORT;
         }

@@ -198,7 +198,11 @@ uint32_t m2_resolve(uintptr_t alias) {
     atomic_store(&s.slot_gen[1],gen>>16);
     Z5SlotIO io={Z5_SLOT_CB,initialized,Z5_DRIVE_INDEX,Z5_DRIVE_STATUS,probe_file,candidate,supported};
     Z5SlotResult result=z5_slot_resolve(&s,&io);
+#ifdef Z5_M4
+    if (index && !z5_media_ready()) return Z5_SLOT_PENDING;
+#else
     if (index && !z5_media_ready()) return 0;
+#endif
     if (result==Z5_SLOT_PENDING || gen!=atomic_load(WORD(alias,0x6ac)) ||
         (index && atomic_load(WORD(alias,0x6a8)))) return Z5_SLOT_PENDING;
     if (result!=Z5_SLOT_READY || !live()) {
@@ -261,9 +265,19 @@ static int reply(const Request *r, uint32_t status, uint32_t mode) {
     ((void (*)(const Request *,uint32_t,uint32_t,void *,uint32_t))0x4080423c)(r,status,0,0,mode);
     return status==0x2001;
 }
+#ifdef Z5_M4
+static int fkb3(uint32_t p) {
+    /* Zero, FKB3 and the legacy Studio FKSD selector. */
+    return p==0 || p==0x464b4233 || p==0x464b5344;
+}
+#endif
 int m1_check(const void *desc, const Request *r) {
     (void)desc;
     if (!r) return 0;
+#ifdef Z5_M4
+    if (r->type==1 && r->opcode==0x94f0 &&
+        r->length==16 && fkb3(r->param)) return 1;
+#endif
 #ifdef Z5_M2_FULL
     /* Old FX10 decoders require all trailing bytes to be zero. Opt in
      * explicitly on the same read-only operation, with the same v1 ABI. */
@@ -277,6 +291,11 @@ int m1_exec(const void *desc, const Request *r) {
     uint8_t *p=((uint8_t *(*)(void))0x4080414c)();
     if ((uintptr_t)p>12 && ((uint32_t (*)(void))0x40804188)()>=4096) {
 #ifdef Z5_M2_FULL
+#ifdef Z5_M4
+        if (fkb3(r->param)) {
+            if (((uint32_t (*)(void *))0x401d0004)(p)!=0x2001) return reply(r,0x2019,2);
+        } else
+#endif
         snapshot(p,control(),pool_free(),LIVE(uint32_t,0xa03057e18),(uint32_t)z5_mounted(),
                  r->param==0x46583131);
 #else

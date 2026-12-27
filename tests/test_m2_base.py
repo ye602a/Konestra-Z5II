@@ -120,7 +120,7 @@ class TestBase(unittest.TestCase):
             (section(menu, "static void refresh_power(void) {", "static FxResult text_resources(")
              if community else "") +
             section(menu, "static void blur(", "static uint32_t closed(") +
-            section(menu, "static void row_label(", "#ifdef Z5_M3_SD\nenum { SETTINGS_ROWS") +
+            section(menu, "static void row_label(", "#ifdef Z5_M3_SD\n#ifdef Z5_M4\n#include \"m4.h\"") +
             section(menu, "static FxResult route(", "static uint32_t activate("))
         self.sanitize("m2_base_menu", "platform platform_bindings platform_ui_store platform_ui_events "
                       "platform_ui_snapshot binding_store memory services native_call slot_pool "
