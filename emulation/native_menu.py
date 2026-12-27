@@ -40,6 +40,7 @@ class Trace(boot.Stats):
         self.power_down = None
         self.nv12 = False
         self.lut_ignored = False
+        self.gfx_skips = 0
 
     def now(self):
         return round(time.monotonic() - self.started, 5)
@@ -47,6 +48,8 @@ class Trace(boot.Stats):
     def monitor(self, stream):
         def forward():
             for line in stream:
+                if b"Z63_GFX:" in line and b"skip" in line:
+                    self.gfx_skips += 1
                 if line.startswith(b"Z5UI "):
                     _, cpu, pc, lr, a, b, c = line.decode("ascii").split()
                     self.ui.append([self.now(), int(cpu), pc, lr, int(a), int(b), int(c)])
@@ -206,6 +209,12 @@ class Display:
     def content_changed(self, frame, previous, state, step):
         return frame["rgb"] != previous["rgb"]
 
+    def observe(self, qmp, step, frame):
+        pass
+
+    def stable(self, step, frame, previous):
+        return previous == frame["rgb"]
+
     def present(self, item):
         pass
 
@@ -238,6 +247,8 @@ class Display:
                     frame = None
                     if self.matches(last, step):
                         frame = frozen_frame(self.scanout, self.live, dest)
+                        if frame:
+                            self.observe(qmp, step, frame)
                     elapsed = stats.now()
                     if elapsed - ticks[-1][0] >= 4:
                         ticks.append([elapsed, *(cpu["IRQ"] for cpu in stats.exc[:3])])
@@ -248,7 +259,7 @@ class Display:
                                               frame["seq"] > frames[-1]["frame"]["seq"] and
                                               self.content_changed(frame, frames[-1]["frame"], last, step))
                     if changed and self.frame_ready(frame, step):
-                        if last_rgb == frame["rgb"]:
+                        if self.stable(step, frame, last_rgb):
                             name = proof.shot_name(index, step)
                             dest.rename(self.folder / name)
                             item = dict(last, name=step.name, key=step.key, frame=frame, png=name,

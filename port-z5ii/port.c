@@ -169,7 +169,11 @@ static FxResult no_owner_ui(FxPlatformOwner *owner) { (void)owner; return FX_CAP
 
 /* No hardware GUI/IPC services in the headless bring-up. Required immutable
  * profile objects are present in RX with all unimplemented members absent. */
+#ifdef Z5_M3_SD
+#include "m3_display.h"
+#else
 _Alignas(8) static const FxNativeDisplayProfile display = {0};
+#endif
 _Alignas(8) static const FxNativeUiDispatchProfile ui = {0};
 _Alignas(8) static const FxNativeFontProfile font = {0};
 _Alignas(8) static const FxNativePtpProfile ptp = {0};
@@ -180,7 +184,11 @@ static const FxPortServicesV3 services = {
     .abi = FX_PORT_SERVICES_ABI, .bytes = sizeof(FxPortServicesV3),
     .callbacks = {.allocate = allocate, .release = release, .module_fault = fault,
         .module_loaded = loaded, .apps_flush_native = no_ui, .ui_flush_owner = no_owner_ui},
+#ifdef Z5_M3_SD
+    .display_ui = {.display = &z5_display, .ui_dispatch = &ui, .font = &font},
+#else
     .display_ui = {.display = &display, .ui_dispatch = &ui, .font = &font},
+#endif
     .comm = {.ptp = &ptp, .linux_ipc = &ipc, .rtos = &rtos, .startup_files = &startup}
 };
 

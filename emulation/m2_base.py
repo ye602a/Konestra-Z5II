@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import tempfile
+import shutil
 import time
 import menu
 import struct
@@ -24,10 +25,29 @@ M3_GOLDEN = {
     "wl_demo_default_portable.wlm": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4",
 }
 
-# Scratch and shutdown shadows, scene store + command list, 32 KiB
+# Scratch and shutdown shadows, scene store + two command lists, 32 KiB
 # shared copy buffers and 128 B overhead per possible allocation.
-M3_VNVM_RESERVE = 202808 + 99896 + 202736 + 3*128 + 65632 + 128 + 32768 + 32*128
+M3_VNVM_RESERVE = 202808 + 99896 + 202736 + 3*128 + 131168 + 128 + 32768 + 32*128
 HUD_ROW = 0x7ff2
+
+
+def sample_applv(qmp, step, frame):
+    # Frozen guest, read only. Mirror the C 1.20 kind-1 record lookup.
+    view = menu.ptr(qmp.words(0xa0338a9b8, 2))
+    ensure(menu.ddr(view), "view unavailable")
+    device, mode = qmp.words(0xa03422180, 2)
+    ensure(device in (1, 2, 4) and mode in (0, 1), "unknown output")
+    target, = qmp.words(0x429a95b4 + 20 * mode + 16, 1)
+    index = struct.pack("<2I", *qmp.words(0x4297d6f0, 2))[device]
+    ensure(target <= 4 and index < 3, "unknown target")
+    record = 0xa03064268 + index * 0x1938 + target * 0x208 + 0xb0
+    rects = struct.unpack("<8H", struct.pack("<4I", *qmp.words(record + 0x1ec, 4)))
+    root = qmp.words(0xa0338ce00, 70)
+    ensure(len(root) == 70, "missing root")
+    return dict(step=step.name, seq=frame["seq"], ticks=frame["ticks"], view=hex(view), id=qmp.words(view+84, 1)[0],
+                state=qmp.words(view+208, 1)[0], device=device, mode=mode, target=target,
+                enabled=qmp.words(record+0x4c, 1)[0], source=rects[:4], backing=rects[4:],
+                root=root, visible=(root[10] >> 16) & 255, children=root[54], binding=root[66:69])
 
 
 class Display(native_menu.Display):
@@ -43,10 +63,52 @@ class Display(native_menu.Display):
                 ("back", "ok", proof.MAIN, 1),
                 ("exit", "left", proof.SETUP, 0))]
 
+        self.applv = []
+        self.captures = {}
+        if args.case == "Q3-applv":
+            self.plan = self.plan[:3] + [proof.Step("return", "menu", proof.PREVIEW, 0, 0)]
         self.main_top = None
         self.hud = None
 
+    def observe(self, qmp, step, frame):
+        if self.args.case == "Q3-applv":
+            self.applv.append(sample_applv(qmp, step, frame))
+            return
+        if self.args.profile != "m3-sd" or step.name not in ("setup_first", "demo", "play", "pause", "exit"):
+            return
+        state = boot.collect(qmp)
+        base = int(state["port"]["port"], 16)
+        counters = qmp.words(base + self.offset, 20)
+        print(step.name, "scene", counters, flush=True)
+        frame["scene"] = counters
+        handle = menu.ptr(qmp.words(0xa033664e0, 2))
+        ensure(menu.ddr(handle), "missing pool handle")
+        frame["pool"] = menu.ptr(qmp.words(handle+16, 2))
+        ensure(frame["pool"] >= 7864320, "Pool 0 during scene")
+
+    def stable(self, step, frame, previous):
+        if self.args.case == "Q3-applv" and step.page == proof.PREVIEW:
+            if sum(v["step"] == step.name for v in self.applv) < 4:
+                return False
+        if self.args.profile == "m3-sd" and step.name == "play":
+            # A submission may be waiting for the compositor. Require the
+            # previous draw to have completed and the child to be unlinked.
+            s = frame["scene"]
+            if s[3] < 2 or s[13] or s[1] != s[14]:
+                return False
+            first = self.captures.get("first")
+            if not first:
+                self.captures["first"] = frame
+                shutil.copyfile(self.folder / ".candidate.png", self.folder / "first.png")
+                return False
+            if self.args.case == "Q3-scene-calib" and (s[3] < 16 or frame["rgb"] != previous):
+                return False
+            return (s[3] > first["scene"][3] and frame["rgb"] != first["rgb"] and
+                    frame["seq"] > first["seq"] and frame["ticks"] > first["ticks"])
+        return super().stable(step, frame, previous)
+
     def stage(self, images, manifest):
+        self.offset = manifest["port"].get("scene_offset")
         super().stage(images, manifest)
         busy = self.args.case == "Q3-vnvm-busy-menu"
         if not busy and self.args.case not in ("Q3-format", "Q3-vnvm", "Q3-vnvm-two"):
@@ -79,6 +141,7 @@ class Display(native_menu.Display):
         images["eg"] = bytes(eg)
 
     def survey(self, qmp, stats, ticks):
+        self.stats = stats
         if boot.collect(qmp).get("control", {}).get("result"):
             self.failed = "attach"
             return []
@@ -148,6 +211,9 @@ class Display(native_menu.Display):
             label = self.native_text(0x7fa0)
             print(step.name, "native", repr(label), flush=True)
             ensure(label.startswith("Pause" if step.name == "play" else "Play"), "demo placeholder or stale row")
+        if step.name in ("play", "pause", "demo_back") and self.args.profile == "m3-sd":
+            return ((frame["width"], frame["height"]) == (1280, 960) and
+                    abs(frame["top"] - (315 + 77 * step.row)) <= 2 and 72 <= frame["rows"] <= 77)
         if step.page == proof.MAIN and self.args.profile == "m3-sd":
             if (frame["width"], frame["height"]) != (1280, 960) or not 72 <= frame["rows"] <= 77:
                 return False
@@ -163,7 +229,8 @@ class Display(native_menu.Display):
                     print("plugin titles", titles, flush=True)
                     expected = (["Wl_hello_default_portable", "Wl_demo_default_portable"]
                                 if self.args.case == "Q3-upstream-wlm" else
-                                ["Large" if self.args.case == "Q3-large-wlm" else "Hello", "Demo"])
+                                ["Large" if self.args.case == "Q3-large-wlm" else "Hello",
+                                 "M3_calib" if self.args.case == "Q3-scene-calib" else "Demo"])
                     ensure(titles == expected, "clean plugin titles")
             return abs(frame["top"] - (self.main_top + 78 * step.row)) <= 2
         if step.page == proof.MAIN:
@@ -302,6 +369,8 @@ def run(args, seed=None):
     fault = args.case == "Q3-fault"
     m3 = args.profile == "m3-sd"
     headless = args.case == "Q3-headless"
+    calib = args.case == "Q3-scene-calib"
+    ensure(not calib or (m3 and not args.plugins), "calibration requires M3")
     large = args.case == "Q3-large-wlm"
     ensure(not large or (m3 and not args.plugins), "large package test needs M3")
     community = headless or args.case == "Q3-upstream-wlm"
@@ -338,6 +407,7 @@ def run(args, seed=None):
     args.mode = "no-card" if args.case == "Q1" else "full"
     args.seconds, args.settle = (135 if args.case.startswith("Q3") else 90), 12
     args.observe = args.single = True
+    (OUT / "r134").mkdir(exist_ok=True)
     args.menu = args.ui_fixture = args.gui_shim = args.blank_nand = args.debug = False
     args.extra, args.hold_ms = 0, 240
     args.fk_digest = m2_sd.FK_SHA
@@ -348,6 +418,8 @@ def run(args, seed=None):
         modules = ["FENESTRA/m3_probe.wlm"] if community else [card.HELLO, "FENESTRA/demo.wlm", m2_sd.FK]
         if single_seed:
             modules = [card.HELLO]
+        elif calib:
+            modules = [card.HELLO, "FENESTRA/m3_calib.wlm"]
         elif pair or large:
             modules = [card.HELLO, "FENESTRA/demo.wlm"]
         for name in (card.FRAG, card.RECIPE, card.BOOT, card.PORT, *modules):
@@ -358,6 +430,8 @@ def run(args, seed=None):
         if m3:
             ensure(sha(files[card.FRAG]) == RC21_FRAGMENT and sha(files[card.RECIPE]) == RC21_RECIPE,
                    "RC2.1 drift")
+        if calib:
+            return files
         if large:
             # Pad a local portable v2 fixture, keeping the executable
             # segments and entrypoint intact. Recompute size and body hash.
@@ -503,6 +577,19 @@ def run(args, seed=None):
             return
         print("menu steps", len(d["menu"]), flush=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete navigation")
+        if args.case == "Q3-applv":
+            samples = display.applv
+            dest = OUT / "r134" / "applv.json"
+            dest.write_text(json.dumps(samples, indent=2) + "\n")
+            ensure(all((s["view"], s["id"], s["state"]) == (proof.APPLV, 3, 1)
+                       for s in samples if s["step"] in ("preview", "return")), "APPLV identity")
+            ensure(len({s["seq"] for s in samples}) >= 4 and not any(any(s["root"]) for s in samples), "new root requires review")
+            ensure(d["menu"][0]["frame"]["rgb"] == d["menu"][-1]["frame"]["rgb"], "preview restoration")
+            print("APPLV zero root, declined marker", len(samples), "samples")
+            return
+        if m3 and display.plan and not headless:
+            from scene_proof import verify_pixels
+            verify_pixels(args, display, d["menu"])
         if m3 and not (busy or single_seed):
             ensure(display.hud == d["hud"] == "Body 0% 0C", "native HUD vs diagnostic")
         if headless:
@@ -517,7 +604,7 @@ def run(args, seed=None):
                    min(d["pool_free"], d["pools"][2]) >= 7864320, "headless memory")
             vnvm_records(args.out / "written.img", None, probe=True)
             return
-        expected = 1 if single_seed else 3 if pair or large else 7
+        expected = 1 if single_seed else 3 if pair or large or calib else 7
         ensure(d["port"]["seen"] == expected and d["port"]["prepared"] == (3 if fault else expected) and
                d["control"]["gate"] == 42 and d["hook"] == (full or not dynamic), "attach")
         if full:
@@ -535,7 +622,7 @@ def run(args, seed=None):
             total = sum(len(v)+1 for k, v in original.items() if k.endswith(".wlm"))
             if large:
                 total = len(original["FENESTRA/large.wlm"]) + len(original["FENESTRA/demo.wlm"]) + 2
-            ensure(pools[5] == (total if large or community or single_seed or pair else 13094 if fault else 20710)
+            ensure(pools[5] == (total if calib or large or community or single_seed or pair else 13094 if fault else 20710)
                    and not pools[6], "package allocation")
             floor = 7864320 if m3 else 7340032 if vnvm else 8126464
             ensure(min(pools[2], d["pool_free"]) >= floor, "General floor")
@@ -595,7 +682,7 @@ def run(args, seed=None):
                    d["port"]["hello"]["size"] == 81920 and d["coverage"]["FENESTRA/large.wlm"] == [160, 160]
                    and d["metrics"][3] == 2 and d["menu"][13]["module"] == [2, 2], "large admission")
             return
-        if pair:
+        if pair or calib:
             ensure(len(d["sessions"]) == 2 and not any(d["fk"]), "two-module capacity")
             return
         fk = d["fk"]
@@ -630,7 +717,7 @@ if __name__ == "__main__":
         cli.add_argument("--" + arg, type=Path, required=True)
     cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full", "m3-sd"), default="m2-base")
     cli.add_argument("--golden-dir", type=Path)
-    cli.add_argument("--case", choices=("Q3-large-wlm", "Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
+    cli.add_argument("--case", choices=("Q3-applv", "Q3-scene-calib", "Q3-large-wlm", "Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
     cli.add_argument("--plugins", action="store_true", help="nested fk754 plus damaged root module")
     options = cli.parse_args()
     run(options)

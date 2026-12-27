@@ -70,7 +70,7 @@ static bool media(void *ctx) {
 static bool usable(const z5_guard *g) { return (!g || !z5_cancelled(g)) && media(NULL); }
 #ifdef Z5_M3_SD
 #include "m3_services.h"
-#include "fenestra_scene.h"
+#include "m3_display.h"
 /* Card calls share the Safe Format/VNVM lock. RAM services never take it. */
 static int32_t m3_svc_lock;
 bool m3_lock(bool card) { return guard && io.lock(card ? io.card_lock : &m3_svc_lock); }
@@ -496,9 +496,9 @@ void z5_full_post_menu(void) {
     if (fd>=0 && !FN(Z5_CLOSE,Close)(fd) && running() && usable(guard)) {
         uint32_t reserve=Z5_SCRATCH+z5_specs[4].bytes+z5_specs[9].bytes+3*128u;
 #ifdef Z5_M3_SD
-        /* Guaranteed shutdown shadows plus 64 KiB scene and 32 KiB RAM
+        /* Guaranteed shutdown shadows plus two scene buffers and 32 KiB RAM
          * services. Optional blocks use the same floor on each lazy claim. */
-        reserve+=sizeof(FxSceneStore)+FX_SCENE_COMMANDS*sizeof(FxSceneCommand)+128u;
+        reserve+=Z5_SCENE_BYTES+128u;
         reserve+=M3_MEMORY_BYTES+M3_MEMORY_HANDLES*128u;
 #endif
         if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))

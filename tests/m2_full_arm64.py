@@ -364,7 +364,7 @@ def run():
     require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "low headroom")
     if manifest.get("m1_profile") == "m3-sd":
         # Three resident blocks, one scene, and four handles per owner.
-        threshold = 7864320 + 505824 + 65632 + 128 + 32768 + 32*128
+        threshold = 7864320 + 505824 + 131168 + 128 + 32768 + 32*128
         boot(1, 9500000, True, threshold - 1)
         require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "insufficient scene reserve")
         boot(1, 9500000, True, threshold)

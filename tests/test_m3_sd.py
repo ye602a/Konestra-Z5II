@@ -39,6 +39,9 @@ class CommunityTests(unittest.TestCase):
                         f"tests/{name}.c", *extra, "-o", exe], cwd=ROOT, check=True)
         subprocess.run([exe], check=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1"))
 
+    def test_scene_snapshots(self):
+        self.sanitize("test_m3_display", self.work / "wl/src/scene.c", self.work / "wl/src/memory.c")
+
     def test_rc21_replay(self):
         recipe = {"hooks": [1]}
         with patch.multiple(build, RC21_FRAGMENT=build.sha(b"frag"),

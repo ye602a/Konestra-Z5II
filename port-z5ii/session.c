@@ -4,6 +4,7 @@
 #include "m2_base.h"
 #ifdef Z5_M3_SD
 #include "m3_services.h"
+#include "m3_display.h"
 static uint64_t clock_ms(void);
 #endif
 #include "fenestra_scene.h"
@@ -282,9 +283,17 @@ static const FxNamedBinding named[] = {
 static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
                            const FxServiceRequest *q, FxServiceReply *a) {
     if (!cookie) return FX_ARGUMENT;
+#ifdef Z5_M3_SD
+    uint64_t lease=((uint64_t)atomic_load(&w->generation)<<32)|w->owner_id;
+    if (op==FX_RESOURCE_ATTACH) { *cookie=lease; return FX_OK; }
+    if (*cookie!=lease) return FX_STALE;
+    if (op==FX_RESOURCE_DETACH || op==FX_RESOURCE_PANIC) { *cookie=0; return FX_OK; }
+    if (op!=FX_RESOURCE_CALL || !q || !a || q->arg[3]) return FX_ARGUMENT;
+#else
     if (op==FX_RESOURCE_ATTACH) { *cookie=1; return FX_OK; }
     if (op==FX_RESOURCE_DETACH || op==FX_RESOURCE_PANIC) { *cookie=0; return FX_OK; }
     if (*cookie!=1 || op!=FX_RESOURCE_CALL || !q || !a || q->arg[3]) return FX_ARGUMENT;
+#endif
     if (q->arg[2]==FX_SCENE_QUERY && !q->bytes) {
         FxSceneInfo info={1,sizeof info,FX_SCENE_COMMANDS,FX_SCENE_EXTENT,0,1,1,FX_SCENE_CAP_PAGE};
         memcpy(a->data,&info,sizeof info);
@@ -297,11 +306,17 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
 #endif
     FxSceneSubmission s;
     memcpy(&s,q->data,sizeof s);
+#ifdef Z5_M3_SD
+    if (s.abi!=FX_SCENE_ABI || s.bytes!=sizeof s) return FX_ARGUMENT;
+    if (s.page==FX_SCENE_GLOBAL_PAGE) return FX_CAPABILITY;
+#endif
     FxUiFocus focus;
     if (fx_ui_focus_read(&w->owner,&focus)!=FX_OK || !focus.foreground ||
         focus.control!=s.page) return FX_STATE;
     if (!w->scene) {
-#ifdef Z5_DYNAMIC
+#ifdef Z5_M3_SD
+        unsigned size=Z5_SCENE_BYTES;
+#elif defined(Z5_DYNAMIC)
         /* Only statistics survive a submission. No renderer retains a
          * command pointer, so the producer needs one staging buffer. */
         unsigned size=sizeof(FxSceneStore)+FX_SCENE_COMMANDS*sizeof(FxSceneCommand);
@@ -311,7 +326,7 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
         w->scene=((void *(*)(uint32_t,uint32_t))Z5_ALLOC)(size,0);
         if (!w->scene) return FX_BUDGET;
         FxSceneCommand *first=(FxSceneCommand *)(w->scene+1);
-#ifdef Z5_DYNAMIC
+#if defined(Z5_DYNAMIC) && !defined(Z5_M3_SD)
         fx_scene_init(w->scene,first,first);
 #else
         fx_scene_init(w->scene,first,first+FX_SCENE_COMMANDS);
@@ -319,6 +334,13 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
     }
     FxResult r=fx_scene_stage(w->scene,&w->owner,&s);
     if (r==FX_OK) {
+#ifdef Z5_M3_SD
+        r=z5_present(w->index,&w->owner,&focus,fx_scene_candidate(w->scene));
+        if (r!=FX_OK) {
+            if (r==FX_STATE) z5_scene_summary(w->index,s.count);
+            return r;
+        }
+#endif
         fx_scene_commit(w->scene);
         z5_scene_frame(w->index,s.count);
     }

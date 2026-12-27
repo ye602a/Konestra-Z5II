@@ -29,6 +29,9 @@ enum {
     ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
     TITLE_MAX=48
 };
+#ifdef Z5_M3_SD
+static _Atomic unsigned summary[Z5_MODULES];
+#endif
 typedef struct {
     FxPlatformOwner *owner;
     unsigned index, root;
@@ -159,7 +162,15 @@ bool z5_power_owner(unsigned i) { return atomic_load(&power_owner)==i+1; }
 bool z5_power_owner(unsigned i) { return apps[0].index==i; }
 #endif
 
+#ifdef Z5_M3_SD
+void z5_scene_summary(unsigned i,unsigned commands) {
+    atomic_store(&summary[i],commands);
+}
+#endif
 void z5_scene_frame(unsigned i,unsigned commands) {
+#ifdef Z5_M3_SD
+    atomic_store(&summary[i],0);
+#endif
     atomic_store(&z5_metrics[i][1],commands);
     atomic_fetch_add(&z5_metrics[i][0],1);
 }
@@ -391,6 +402,10 @@ static void scene_label(App *app) {
     unsigned frames=atomic_load(&z5_metrics[app->index][0]);
     unsigned n=append(buf,0,app->focus ? "Pause" : "Play");
     if (frames) number(buf,append(buf,n," #"),frames);
+#ifdef Z5_M3_SD
+    unsigned commands=atomic_load(&summary[app->index]);
+    if (commands) number(buf,append(buf,n," commands "),commands);
+#endif
     label(LABEL_ROW,buf);
 }
 static FxResult project(App *app,bool build) {

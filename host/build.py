@@ -276,6 +276,7 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
     if m3:
         defines.append("Z5_M3_SD=1")
+        sources.extend([PORT / "m3_display.c", "src/native_vg_call.S"])
         sources += [PORT / (name + ".c") for name in
                     ("m3_services", "m3_private_files", "m3_power_status_compat")]
         stage("m6", "revision", out.parent / "m6")
@@ -323,6 +324,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
     meta = dict(imports=imports, rx=pie["rx_bytes"], rw=pie["rw_mem_bytes"],
                 relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
     if m2:
+        if m3:
+            meta["scene_offset"] = syms["z5_scene_log"][0]
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
     if m1 in MULTI:
         if m1 in ("m2-dynamic", "m2-full"):
@@ -389,10 +392,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
             path = f"FENESTRA/{name}.wlm"
             if path in files:
                 files[f"qemu/{name}.wlm"] = files.pop(path)
-        subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py",
-                        ROOT / "tests/m3_probe.c", "--id", "m3_probe", "--portable",
-                        "--output-dir", tmp / "probe"], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
-        files["qemu/m3_probe.wlm"] = (tmp / "probe/m3_probe.wlm").read_bytes()
+        for test in ("m3_probe", "m3_calib"):
+            subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py",
+                            ROOT / f"tests/{test}.c", "--id", test, "--portable",
+                            "--output-dir", tmp / test], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
+            files[f"qemu/{test}.wlm"] = (tmp / test / f"{test}.wlm").read_bytes()
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
                     target=p["target"], firmware=verify.EG_SHA, compiler=compiler_id(),
                     sdk=LOCK["wl"]["revision"], abi=p["abi"], port=meta,
