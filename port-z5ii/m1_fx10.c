@@ -52,13 +52,20 @@ static void snapshot(uint8_t *out, const volatile uint8_t *page, uint64_t tail,
             {0x200,0x258}, {0x278,0x458}, {0x478,0x680}
 #ifdef Z5_M2_FULL
             , {0x700,0x748} /* M2F2 plus exactly 17 scalar words */
+#ifdef Z5_M4
+            , {0x7a0,0x7c0} /* M4RO, mode, submit/complete, DMA, reset, unknown, low */
+#endif
 #endif
         };
         for (unsigned pass=0; pass<2; ++pass) {
             atomic_thread_fence(memory_order_seq_cst);
             for (unsigned i=0; i<sizeof spans/sizeof spans[0]; ++i) {
 #ifdef Z5_M2_FULL
+#ifdef Z5_M4
+                if (spans[i][0]>=0x700 && !full) continue;
+#else
                 if (spans[i][0]==0x700 && !full) continue;
+#endif
 #endif
                 for (unsigned j=spans[i][0]; j<spans[i][1]; ++j) {
                     unsigned k = j<40 ? j+128 : j;

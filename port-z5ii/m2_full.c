@@ -12,6 +12,9 @@
 #include "z5_lang_unlock.h"
 #include "z5_icon_host.h"
 #include "flight.h"
+#ifdef Z5_M4
+#include "m4.h"
+#endif
 
 #define FN(va,t) ((t)(uintptr_t)(va))
 #define W(off) ((_Atomic uint32_t *)(alias+(off)))
@@ -345,6 +348,30 @@ static void disarm(void) {
 static _Atomic unsigned settings;
 enum { REQUEST_SHIFT=8 };
 #ifdef Z5_M4
+/* Only a complete absence check on every mounted card can arm writes.
+ * Native open rejects a four-letter extension. Inspect both directory
+ * names instead, including ambiguous short aliases ending in .FLA. */
+static bool allow754(void) {
+    for (unsigned slot=0;slot<2;slot++) {
+        if (!Z5_SLOT_CB[slot].present) continue;
+        if (Z5_SLOT_CB[slot].mount!=4 || !usable(guard)) return false;
+        char dir[]="A:\\FURRYKON";
+        dir[0]+=slot;
+        int32_t fd=-1;
+        unsigned rc=FN(Z5_DIR_OPEN,uint32_t (*)(const char *,int32_t *))(dir,&fd);
+        if (rc==0x80000010u) continue;
+        if (rc || fd<0) return false;
+        bool clear=false;
+        for (unsigned i=0;i<4096 && usable(guard) && !atomic_load(W(0x6a8));i++) {
+            memset(record,0,sizeof record);
+            rc=FN(Z5_DIR_NEXT,uint32_t (*)(int32_t,void *))(fd,record);
+            if (rc==0x80000030u) { clear=true; break; }
+            if (rc || !m4_entry_clear(record)) break;
+        }
+        if (FN(Z5_DIR_CLOSE,Close)(fd) || !clear) return false;
+    }
+    return atomic_load(W(0x6ac))==atomic_load(W(0x6c8)) && same_card(NULL);
+}
 #include "m4_monitor.inc"
 #endif
 
@@ -414,6 +441,17 @@ static void flush_task(void *unused) {
 #endif
 #ifdef Z5_M4
     uint64_t last_model=0;
+    /* Wait for task creation to return and the guard to be published. */
+    for (unsigned i=0;!atomic_load(W(0x758));i++) {
+        if (i==100 || fx_port_task_delay_ticks(1)!=FX_OK) {
+            atomic_fetch_or(W(4),4);
+            break;
+        }
+    }
+    if (!(atomic_load(W(4))&4) && atomic_load(W(0x758))==1) {
+        (void)monitor754(false);
+        atomic_store(W(0x7cc),1);
+    }
 #endif
     while (!(atomic_load(W(4))&4)) {
         bool drain=atomic_load(W(0x6a8))==1;
@@ -507,8 +545,10 @@ static void flush_task(void *unused) {
     }
 #ifdef Z5_M4
     unsigned owner=0;
-    if (!atomic_compare_exchange_strong(W(0x758),&owner,2u) && owner==1)
+    if (!atomic_compare_exchange_strong(W(0x758),&owner,2u) && owner==1) {
         (void)monitor754(true);
+        atomic_store(W(0x758),2u);
+    }
 #endif
     if (z5_state(guard)!=Z5_RELEASED) z5_event(guard,0,true);
     z5_full_diag[PHASE]=z5_state(guard);
@@ -582,6 +622,35 @@ FxResult z5_full_start(uintptr_t base) {
         atomic_store(PTR(0x6c0),(uintptr_t)z5_icon_entry);
     }
     if (atomic_load(W(4))&4) { disarm(); return FX_INTERRUPTED; }
+#ifdef Z5_M4
+    unsigned owner=0;
+    if (!atomic_compare_exchange_strong(W(0x758),&owner,1u)) return FX_INTERRUPTED;
+    /* Never allocate module/menu memory while staging is live. A timeout
+     * cancels the boot, leaving cleanup exclusively to the running task. */
+    for (unsigned i=0;!atomic_load(W(0x7cc));i++) {
+        if (i==1500 || !running() || atomic_load(W(0x758))!=1 ||
+            fx_port_task_delay_ticks(10)!=FX_OK) {
+            atomic_fetch_or(W(4),4);
+            return FX_INTERRUPTED;
+        }
+    }
+    /* Native startup may have pinned the tail above the released stage.
+     * The owner keeps supervising while we wait for contiguous capacity
+     * for Core, sessions and the menu. Never infer headroom from a free. */
+    for (unsigned i=0;atomic_load(W(0x7d4)) && z5_pool_remaining()<Z5_FLOOR+1572864u;i++) {
+        /* A sustained low tail still admits a smaller configuration.
+         * Retain the strict per-session checks in that case. */
+        if (i==60 && z5_pool_remaining()>=Z5_FLOOR+1048576u) break;
+        if (i==60 || !running() || !same_card(NULL) || atomic_load(W(0x758))!=1 ||
+            fx_port_task_delay_ticks(50)!=FX_OK) {
+            atomic_fetch_or(W(4),4);
+            return FX_INTERRUPTED;
+        }
+        atomic_fetch_add(W(0x7d8),1);
+    }
+    atomic_store(W(0x7dc),z5_pool_remaining());
+    if (!running() || atomic_load(W(0x758))!=1) return FX_INTERRUPTED;
+#endif
     z5_full_diag[STEP]=6;
     publish_diag();
     return FX_OK;
@@ -618,6 +687,10 @@ void z5_full_post_menu(void) {
         reserve+=Z5_SCENE_BYTES+128u;
         reserve+=M3_MEMORY_BYTES+M3_MEMORY_HANDLES*128u;
 #ifdef Z5_M4
+        /* Native startup clients contend with the first scene long after
+         * model staging is freed. Keep a separate 1 MiB admission margin.
+         * This is additive to both shadows and all existing M3 reserves. */
+        reserve+=1048576u;
         atomic_store(W(0x778),z5_pool_remaining());
         atomic_store(W(0x77c),reserve);
 #endif

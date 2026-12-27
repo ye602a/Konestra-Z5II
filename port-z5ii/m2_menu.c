@@ -34,6 +34,7 @@ enum {
 };
 #ifdef Z5_M3_SD
 static _Atomic unsigned summary[Z5_MODULES];
+static Z5SceneFailure failure[Z5_MODULES]; /* APPMENU only */
 #endif
 typedef struct {
     FxPlatformOwner *owner;
@@ -371,7 +372,10 @@ bool z5_scene_focused(unsigned index,const FxUiFocus *focus) {
         app->root==focus->control && z5_slot_online(index);
 }
 void z5_scene_fallback(unsigned index,unsigned commands) {
-    if (!atomic_exchange(&summary[index],commands)) (void)released(NULL);
+    Z5SceneFailure current=z5_scene_failure();
+    bool changed=memcmp(&failure[index],&current,sizeof current)!=0;
+    failure[index]=current;
+    if (!atomic_exchange(&summary[index],commands) || changed) (void)released(NULL);
 }
 #endif
 static const uintptr_t callbacks[]={(uintptr_t)opened,(uintptr_t)closed,(uintptr_t)idle,
@@ -423,11 +427,18 @@ static void scene_label(App *app) {
     char buf[TITLE_MAX];
     unsigned frames=atomic_load(&z5_metrics[app->index][0]);
     unsigned n=append(buf,0,app->focus ? "Pause" : "Play");
-    if (frames) n=number(buf,append(buf,n," #"),frames);
 #ifdef Z5_M3_SD
-    unsigned commands=atomic_load(&summary[app->index]);
-    if (commands) number(buf,append(buf,n," commands "),commands);
+    const Z5SceneFailure *f=&failure[app->index];
+    if (atomic_load(&summary[app->index]) && f->error) {
+        n=number(buf,append(buf,n," e"),f->error);
+        n=number(buf,append(buf,n," "),f->kind);
+        n=number(buf,append(buf,n,"/"),f->device);
+        n=number(buf,append(buf,n,"/"),f->target);
+        n=number(buf,append(buf,n," "),f->width);
+        number(buf,append(buf,n,"x"),f->height);
+    } else
 #endif
+    if (frames) n=number(buf,append(buf,n," #"),frames);
     label(LABEL_ROW,buf);
 }
 static FxResult project(App *app,bool build) {
@@ -500,7 +511,7 @@ static void settings_labels(void) {
 #ifdef Z5_M4
     M4Status m=m4_status();
     char model[TITLE_MAX], counts[TITLE_MAX];
-    unsigned pos=append(model,0,m.state==8 ? "754 Isolated" : m.rollback ? "754 Restoring" :
+    unsigned pos=append(model,0,(m.flags&256) ? "754 Observe (RO)" : m.state==8 ? "754 Isolated" : m.rollback ? "754 Restoring" :
                         m.state==7 ? "754 Active" : m.state==5 ? "754 Safe" :
                         m.state==6 ? "754 Rejected" : (m.state==3 || m.error==17) ? "754 Busy" : "754 Stock");
     if (m.flags&2) {

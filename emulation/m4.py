@@ -45,7 +45,9 @@ class SettingsDisplay(m2_base.Display):
         if not self.checked:
             labels = [self.native_text(i) for i in (0x7fa4, 0x7fa5)]
             print("Settings native", labels, flush=True)
-            ensure(labels == [f"754 Active CRC {self.crc:08X}", "Blocked 0 Inflight 0 ROM OK"],
+            expected = (["754 Observe (RO)", "Blocked 0 Inflight 0 ROM ?"] if self.args.ro else
+                        [f"754 Active CRC {self.crc:08X}", "Blocked 0 Inflight 0 ROM OK"])
+            ensure(labels == expected,
                    "unexpected M4 readout")
             self.checked = True
         return abs(frame["top"] - (self.settings_top + 77 * step.row)) <= 3
@@ -115,7 +117,9 @@ def run(args):
     if formatting or vnvm:
         args.case = "Q3-format" if formatting else "Q3-vnvm"
     args.mode, args.seconds, args.settle = "full", 135, 85 if safe else 15
-    if args.case=="Q3-ptp":
+    args.ro = args.case in ("Q3-m4-observe", "Q3-m4-long")
+    pool = args.case in ("Q3-m4-pool", "Q3-m4-trace")
+    if args.case=="Q3-ptp" or pool:
         args.settle = 2
     args.observe = args.menu = args.ui_fixture = args.gui_shim = args.blank_nand = args.debug = False
     args.single = args.abstract_sockets = True
@@ -131,6 +135,18 @@ def run(args):
             data = (root / name).read_bytes()
             ensure(sha(data) == manifest["files"][name]["sha256"], name)
             files["FENESTRA/m3_probe.wlm" if name.endswith("probe.wlm") else name] = data
+        if args.case=="Q3-upstream-wlm":
+            del files[card.HELLO], files["FENESTRA/demo.wlm"]
+            probe = files.pop("FENESTRA/m3_probe.wlm")
+            for name, digest in m2_base.M3_GOLDEN.items():
+                data = (args.golden_dir / name).read_bytes()
+                ensure(sha(data)==digest and struct.unpack_from("<Q",data,108)[0]==0x370000,name)
+                files["FENESTRA/"+name] = data
+                print("verified", name, digest)
+            files["FENESTRA/m3_probe.wlm"] = probe
+        if args.ro:
+            flag = "OBSERVE.FLAG" if args.case=="Q3-m4-long" else "OBSERVE.FLG"
+            files["FURRYKON/"+flag] = b"1"
         files["FWEXT/PCNNP754.BIN"] = package
         files["FURRYKON/Z5II.REQ"] = b"3"
         if formatting:
@@ -148,6 +164,7 @@ def run(args):
     def readback(qmp, state):
         if args.case=="Q3-ptp":
             state["ptp"] = qmp.words(boot.CTRL+0x800, 30)
+        state["supervisor"] = qmp.words(boot.CTRL+0x7a0, 16)
         state["boot_stats"] = qmp.words(boot.CTRL+0x758, 10)
         state["writer_rc"] = qmp.words(boot.CTRL+0x780, 8) if formatting else qmp.words(boot.CTRL+0x6d4, 1)
         state["window"] = qmp.words(boot.CTRL+0x6d8, 1)
@@ -177,16 +194,34 @@ def run(args):
     args.m2_inputs, args.readback = stage, readback
     with tempfile.TemporaryDirectory() as tmp:
         args.out = Path(tmp)
+        if args.case in ("Q3-m4-trace","Q3-m4-long"):
+            plugin, log = args.out/"pool.so", args.out/"pool.log"
+            flags = subprocess.check_output(["pkg-config","--cflags","glib-2.0"],text=True).split()
+            subprocess.run(["gcc-13","-shared","-fPIC","-O2","-Wall","-Werror",
+                            "-I",args.lab/"qemu/include/qemu",*flags,
+                            Path(__file__).with_name("m4_pool_trace.c"),"-o",plugin],check=True)
+            args.pool_trace = f"{plugin},out={log}"
         display = None if safe or args.case=="probe" else m2_base.Display(args)
         if args.case=="Q3-ptp":
             display = PtpDisplay(args)
-        if args.case == "Q3-settings":
+        if pool:
+            display.survey = PtpDisplay.survey.__get__(display)
+        if args.case == "Q3-settings" or args.ro:
             display = SettingsDisplay(args, crc)
+        if display:
+            survey = display.survey
+
+            def supervised(qmp, stats, ticks):
+                print("startup", qmp.words(boot.CTRL+0x758,10),
+                      "M4", qmp.words(boot.CTRL+0x7a0,16),flush=True)
+                return survey(qmp,stats,ticks)
+
+            display.survey = supervised
         d = boot.run(args, display=display, stats_class=native_menu.Trace if display else boot.Stats,
                      make_card=make_card)
         print(json.dumps({k: d.get(k) for k in (
             "qemu", "li_units", "shell_banner", "first_rtos_fault", "stops", "cpu_exceptions",
-            "monitor_errors", "boot_stats", "writer_rc", "window", "coverage", "observer", "model", "telemetry", "gate", "staging",
+            "monitor_errors", "supervisor", "boot_stats", "writer_rc", "window", "coverage", "observer", "model", "telemetry", "gate", "staging",
             "nc_word", "services", "pools", "probe", "pool_free", "heap_free", "control")}))
         if args.case=="Q3-ptp":
             print("Guest PTP response words", d["ptp"])
@@ -200,6 +235,21 @@ def run(args):
                 reply = d["ptp"][i*6:i*6+6]
                 identity = [int.from_bytes(b"FX10", "little"), 1] if i in (0, 2) else [0x33424b46, 2]
                 ensure(reply[:3]==identity+[4096] and reply[4:]==[0, 0x2001], "bad guest PTP")
+            return
+        if getattr(args,"pool_trace",None):
+            lines = log.read_text().splitlines()
+            print(lines[-1])
+            ensure(lines[-1].startswith("U29 stores=") and "stores=0 " not in lines[-1] and
+                   lines[-1].endswith(" NC bytes=" + ("0" if args.ro else "1540550")),
+                   "unexpected U29 NC store trace")
+        if pool:
+            if args.case=="Q3-m4-trace":
+                print("\n".join(lines))
+                ensure(any("delta=72240" in line for line in lines),"no 72240 allocation")
+            ensure(d["completed"] and not d["first_rtos_fault"] and d["shell_banner"] and
+                   not d["stops"] and not d["monitor_errors"] and not d["code"] and
+                   d["control"]["result"]==0 and d["model"][3]==7 and d["telemetry"][5:7]==[1,0]
+                   and d["boot_stats"][7]==0 and not d["staging"], "pool survey")
             return
         if args.case=="probe":
             ensure(d.get("model") and d["model"][3]==7, "probe inactive")
@@ -216,7 +266,7 @@ def run(args):
             return
         m2_base.vnvm_records(args.out / "written.img", None, probe=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete menu")
-        if args.case == "Q3-settings":
+        if args.case == "Q3-settings" or args.ro:
             ensure(display.checked, "missing Settings readout")
         ensure(d["pools"][1] == d["pools"][3] == d["heap_free"] > 0, "Heap delta")
         diag = d["services"]
@@ -227,7 +277,7 @@ def run(args):
             m2_base.verify_format(args.out / "written.img", args.original)
         if vnvm:
             remaining, reserve = d["boot_stats"][-2:]
-            ensure(reserve == m2_base.M3_VNVM_RESERVE and not d["pools"][6], "VNVM reserve/OOM")
+            ensure(reserve == m2_base.M3_VNVM_RESERVE + 1048576 and not d["pools"][6], "VNVM reserve/OOM")
             if diag[0] == 1:
                 ensure(remaining < 7864320+reserve and not diag[10] and d["writer_rc"] == [0], "VNVM refusal")
                 m2_base.vnvm_records(args.out / "written.img", None, refused=True)
@@ -236,9 +286,24 @@ def run(args):
                 ensure(diag[0]==3 and d["writer_rc"]==[257] and diag[10]>=2, "VNVM writes")
                 m2_base.vnvm_records(args.out / "written.img", 0)
                 print("PASS VNVM both records")
-        floor = 7864320 if vnvm and diag[0]==3 else 8126464
-        ensure(min(d["pool_free"], d["pools"][2]) >= floor, "Pool 0 floor")
+        # R141 uses z5_vnvm_alloc for the scene store even without VNVM.
+        # Check its runtime floor separately from the stricter stage budget.
+        ensure(min(d["pool_free"],d["pools"][2],d["supervisor"][7])>=7864320
+               and not d["pools"][6], "M3 runtime floor/OOM")
+        ensure(d["pools"][7]>= (7864320 if diag[0]==3 else 8126464), "post-menu budget")
         ensure(diag[:3] == [3 if vnvm and diag[0]==3 else 1, 0, 1] and d["probe"][:3] == [6, 0, 35], "M3 services")
+        ro = d["supervisor"]
+        ensure(ro[0]==0x4f52344d and ro[7] and ro[11]==1 and d["boot_stats"][0]==1, "supervisor")
+        if args.ro:
+            ensure(ro[1]==ro[9]==2 and not ro[8] and not any(d["gate"]) and
+                   not any(d["telemetry"][5:7]) and not d["telemetry"][22] and
+                   d["telemetry"][23]&256 and not d["coverage"]["FWEXT/PCNNP754.BIN"][0]
+                   and not d["staging"] and d["nc_word"]==[struct.unpack_from("<I", package, 120)[0]^0x80000000],
+                   "observe-only violation")
+            return
+        ensure(d["boot_stats"][7]==0 and ro[12]>0 and ro[13]>=8126464, "startup timing or budget")
+        print("unmonitored_window_us",d["boot_stats"][7],"supervisor_lead_us",ro[12],"staging_free",ro[13])
+        ensure(not ro[1] and ro[8:10]==[1,1] and d["boot_stats"][5:7]==[7,0], "supervised start")
         ensure(d["model"][3:6] == [7, 0, 0] and d["telemetry"][5:8] == [1, 0, crc] and
                not d["staging"] and d["nc_word"] == [struct.unpack_from("<I", package, 120)[0]],
                "754 commit/readback/release")
@@ -248,7 +313,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for option in ("p0", "li", "lab", "qemu"):
         parser.add_argument("--"+option, type=Path, required=True)
-    parser.add_argument("--case", choices=("Q2-8k", "Q3-m4-format", "Q3-m4-vnvm", "Q2", "Q2-long", "Q3-settings", "Q3-m4-furrykon", "probe", "Q3-ptp"), required=True)
+    parser.add_argument("--golden-dir", type=Path)
+    parser.add_argument("--case", choices=("Q3-m4-pool", "Q3-m4-trace", "Q3-m4-observe",
+                                           "Q3-m4-long", "Q3-upstream-wlm", "Q2-8k", "Q3-m4-format", "Q3-m4-vnvm", "Q2", "Q2-long", "Q3-settings", "Q3-m4-furrykon", "probe", "Q3-ptp"), required=True)
     options = parser.parse_args()
     case = options.case
     run(options)

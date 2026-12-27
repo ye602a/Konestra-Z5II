@@ -33,11 +33,41 @@ PINS = {
 }
 
 
+def defer_attach(path):
+    text = path.read_text()
+    # M4 Port brings up supervision before allocating the Core runtime.
+    # Keep the validated services visible. Attach returns all init errors
+    # through the standard abort path, including cancellation during settle.
+    start = text.index("    result = fx_core_runtime_init(svc);")
+    end = text.index("    record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_INSTALL, FX_OK);",start)
+    text = text[:start] + "    fx_core_runtime_bind(0,svc);\n" + text[end:]
+    for old, new in (
+        ("} CoreLoad;", "    const FxCorePort *installed;\n} CoreLoad;"),
+        ("    const CoreLoad *load = context;", "    CoreLoad *load = context;"),
+        ("    record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_ATTACH, FX_OK);",
+         """    load->installed = live;
+    return FX_OK;
+}
+
+static FxResult attach_installed(const CoreLoad *load) {
+    const FxCorePort *live = load->installed;
+    if (!live) return FX_STATE;
+    FxResult result;
+    record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_ATTACH, FX_OK);"""),
+        ("25u, 5000u, publish, &load);",
+         "25u, 5000u, publish, &load);\n    if (result == FX_OK) result = attach_installed(&load);"),
+    ):
+        _require(text.count(old) == 1, "Core attach lifecycle")
+        text = text.replace(old, new)
+    path.write_text(text)
+
+
 def bootstrap(text):
     # U31 is the sole boot worker. Transfer supervision to the Port monitor
     # only once it exists. No WLM, format hook or VNVM client runs this early.
     start, finish = "    char payload[]=", "        run_worker(ctx);"
     _require(text.count(start) == text.count(finish) == 1, "M4 boot lifecycle")
+    text = text.replace("off<0x748", "off<0x7e0")
     return text.replace(start, "    NATIVE(0x401d0008,void (*)(uintptr_t))(alias);\n"+start).replace(
         finish, finish+"\n        NATIVE(0x401d000c,void (*)(uintptr_t))(alias);")
 
@@ -91,8 +121,21 @@ locate:
     cbnz x15, 1f
     mov w8, #0
     ret
-1:  add x15, x15, #0x300
+1:  ldar w9, [x15]
+    cmp w9, #2
+    b.ne 2f
+    cmp w8, #5
+    b.lo 2f
+    mov w8, #0
+    ret
+2:  add x15, x15, #0x300
 """ + asm[asm.index("#if FK_SD_ENABLE_754_WRITE", asm.index("add x15, x15, #0x300")):]
+    # priority is a private 32-bit unknown-caller counter protected by ipu.seq.
+    asm = asm.replace("unknown:", """unknown:
+    sub x10, x15, #0x300
+    ldr w9, [x10, #0x44]
+    add w9, w9, #1
+    str w9, [x10, #0x44]""")
     api = src["fk_sd_entry.S"]
     (out / "observer.S").write_text(asm + "\n" + api[api.index(".section .rodata.api"):api.index("// Only the outer")])
     ptp = src["fk_ptp.c"].split("\n#ifndef FK_SD_HOST_SIM\nstruct command")[0]
@@ -109,12 +152,29 @@ locate:
 }
 
 """ + ptp[ptp.index("static int mount_changed"):]
+    ptp = ptp.replace("        t->reset_count = ipu->resets;", """
+        t->reset_count = ipu->resets;
+        if (__atomic_load_n(&c->id,__ATOMIC_ACQUIRE)==2) {
+            uint32_t ro[]={0x4f52344d,2,c->priority,__atomic_load_n(&c->proc,__ATOMIC_ACQUIRE)};
+            project(b->reserved,ro,sizeof ro);
+            t->proof_flags |= FK_WRITE_DISABLED_BUILD;
+        }""")
     (out / "projection.c").write_text(ptp)
     loader = src["fk_sd_loader.c"].split("\nvoid fk_worker(")[0]
     loader = loader[:loader.index("    static const char flags")] + """
     if (!m4_readable(c)) return FK_CHANGED;
     int error;
 """ + loader[loader.index("    *requests = 0;"):]
+    # The validated header and explicit request authorize transient storage.
+    # Claim it before hashing the full baseline, while the native startup
+    # clients are still quiet. fk_poll owns release on every return path.
+    claim = loader.index("    if (fk_pool_tail() <")
+    end = loader.index("#endif",claim)
+    baseline = loader.index("    uint64_t work = 0;", loader.index("static int validate("))
+    _require(baseline < claim and "c->staging_raw = api->alloc" in loader[claim:end]
+             and "api->release(c->staging_raw)" in loader[end:], "M4 staging ownership")
+    loader = (loader[:baseline] + "    if (!m4_readable(c) || !m4_writer(c)) return FK_CHANGED;\n"
+              + loader[claim:end] + loader[baseline:claim] + loader[end:])
     loader = loader.replace("c->buffer[0] < '1' || c->buffer[0] > '3'",
                             "(c->buffer[0] != '1' && c->buffer[0] != '3') || i != m4_owner(c)")
     loader = loader.replace("if (!allowed(digest, t->rom_crc32))",
@@ -123,6 +183,11 @@ locate:
                             "m4_no_io(c);\n    if (!m4_readable(c) || !publish(c, api, same))")
     tx = src["fk_transaction.inc"].replace("return *api->ready &&", "return m4_readable(c) && *api->ready &&")
     tx = tx.replace("    if (!closed && drain", "    m4_no_io(c);\n    if (!closed && drain")
+    tx = tx.replace("    c->quiet_diag = 0;", "    if (!m4_writer(c)) return FK_CHANGED;\n    c->quiet_diag = 0;")
+    tx = tx.replace("    volatile uint8_t *dst = NC_BODY;", "    if (!m4_transfer(c)) return 0;\n    volatile uint8_t *dst = NC_BODY;")
+    _require(tx.count("!m4_transfer(c)") == 1 and "!m4_writer(c)" in tx, "M4 writer barriers")
+    tx = tx.replace("    uint64_t begin_copy = ticks();", """    uint64_t begin_copy = ticks();
+    m4_timing(c,begin_copy);""")
     # The supervisor owns the only stop retry budget. Propagate interrupted
     # delay from both phases of drain; never retry a sleeping RTOS.
     tx = tx.replace("!healthy(c) || i >= 12 || api->delay(1)", "!healthy(c) || i >= 12")

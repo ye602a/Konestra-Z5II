@@ -12,7 +12,7 @@ LOCK = json.loads((ROOT / "docs" / "upstream.lock.json").read_text())
 
 
 def stage(name, rev, destination):
-    src = ROOT / "work" / "upstream" / name
+    src = Path(os.environ.get("Z5II_UPSTREAM", ROOT / "work" / "upstream")) / name
     if not (src / ".git").is_dir():
         raise FileNotFoundError(f"need ignored checkout work/upstream/{name}")
     tag = LOCK[name][rev]

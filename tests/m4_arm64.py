@@ -222,6 +222,23 @@ def run():
                 "LR/NZCV: "+name)
         require(get(ipu+12)==int(name.startswith("submit")), "pending: "+name)
     require([get(ipu+k) for k in (16,20,28,32,8)]==[2,2,2,1,1], "observer counters")
+    u.mem_write(pool,saved)
+    put(pool,2)
+    put(pool+0x40,8200000)
+    put(gate,1<<31)
+    require(call(sites["ready"][0],until=lr,lr=lr)==1 and not get(gate+4),"RO denied native")
+    put(gate,0)
+    call(sites["ready"][0])
+    for name in ("submit4","complete","submit8","complete","dma_boot","dma_late","reset"):
+        site,target=sites[name]
+        call(site,0,0xa013cc000,0,1,until=target or site+4)
+    require([get(ipu+k) for k in (16,20,28,32,108,112,116)]==[2,2,2,1,0,0,0] and
+            get(pool+0x44)==1, "RO observation")
+    u.mem_write(req,struct.pack("<IHHII",16,1,0x94f0,10,0))
+    require(call(execute,desc,req)==1 and struct.unpack_from("<4I",sent[-1],0x6c)==
+            (0x4f52344d,2,1,8200000) and struct.unpack_from("<2I",sent[-1],0x160)==(2,2) and
+            struct.unpack_from("<2I",sent[-1],0x170)==(2,1), "RO FKB3")
+    print("PASS RO native admission, submit/complete/DMA/reset/unknown and FKB3 low")
     # Invoke the linked EL1 supervisor across a pending then accepted
     # secondary event. Only the secondary half of the generation changes.
     a, inp, out = 0x401ff000, req+0x6000, req+0x6100
@@ -258,6 +275,7 @@ def run():
         put(pool+0x98,1<<(owner*8))
         put(a+0x6a0,owner)
         put(a+4,8)
+        put(a+0x758,1)
         for step in (1,2,3):
             gen = step<<(16*(1-owner))
             put(a+0x6ac,gen)

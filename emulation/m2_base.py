@@ -671,6 +671,7 @@ def run(args, seed=None):
             from scene_proof import verify_pixels
             verify_pixels(args, display, d["menu"])
         if m3 and not (busy or single_seed):
+            ensure(d["power_snapshot"][2:4] == [1, 0], "expected body battery mode and no AC")
             ensure(display.hud == d["hud"] == "Body 0% 0C", "native HUD vs diagnostic")
         if headless:
             ensure(d["ui"][8] and not d["ui"][14] and len(d["menu"]) == 12, "headless menu")

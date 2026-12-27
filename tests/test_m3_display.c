@@ -26,8 +26,10 @@ static atomic_bool reading, finish;
 static pthread_t gui;
 static bool z5_aborted(void) { return false; }
 static bool z5_slot_online(unsigned i) { return i<8; }
-static void *z5_general(unsigned n,unsigned pool) {
+static unsigned available;
+static void *z5_vnvm_alloc(unsigned n,unsigned pool) {
     assert(!pool && n==131168);
+    if (available<7864320u+n+128u) return NULL;
     ++allocations;
     return malloc(n);
 }
@@ -63,6 +65,10 @@ static FxResult fx_port_task_delay_ticks(unsigned n) { assert(n==5); ++ticks; re
 static void transactions(FxSceneSubmission *s) {
     bool mismatch=false;
     FxPlatformOwner owners[8]={0};
+    available=7864320u+Z5_SCENE_BYTES+127u;
+    assert(submit_frame(0,&owners[0],&active,s,&mismatch)==FX_BUDGET);
+    assert(!frame.store && !allocations && !callbacks && atomic_load(&frame.state)==IDLE_FRAME);
+    available=8229552u; /* First hardware FX10 sample, VNVM off. */
     for (unsigned i=0;i<8;i++) {
         FxUiFocus f=active;
         assert(submit_frame(i,&owners[i],&f,s,&mismatch)==FX_OK);
@@ -95,7 +101,25 @@ static void transactions(FxSceneSubmission *s) {
     assert(!frame.store);
 }
 
+static void viewports(void) {
+    const uint16_t cases[][6]={
+        {640,422,12,180,624,408},{720,480,13,204,702,464},
+        {960,640,18,272,936,618},{1024,682,19,290,998,659}
+    };
+    uint16_t v[4];
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        assert(z5_scene_viewport(cases[i][0],cases[i][1],v));
+        assert(!memcmp(v,cases[i]+2,sizeof v));
+    }
+    assert(z5_scene_viewport(320,240,v) && z5_scene_viewport(1920,1280,v));
+    assert(!z5_scene_viewport(319,240,v) && !z5_scene_viewport(320,239,v));
+    assert(!z5_scene_viewport(1921,1280,v) && !z5_scene_viewport(1920,1281,v));
+    assert(!z5_scene_viewport(UINT32_MAX,UINT32_MAX,v));
+    for (unsigned i=0;i<9;i++) assert(z5_scene_device(i)==(i==1 || i==2 || i==4));
+}
+
 int main(void) {
+    viewports();
     static FxSceneStore store;
     static FxSceneCommand pages[2][FX_SCENE_COMMANDS];
     _Static_assert(sizeof pages + sizeof store == Z5_SCENE_BYTES,"scene reserve");

@@ -196,6 +196,9 @@ static const FxPortServicesV3 services = {
 #ifdef Z5_M2_FULL
 #include "dma_card.h"
 #endif
+#ifdef Z5_M4
+#include "fenestra_core_runtime.h"
+#endif
 #include "m2_catalog.h"
 #else
 static FxResult discover(void) {
@@ -373,7 +376,13 @@ static FxResult z5_attach(void) {
     z5_pools[1]=pool_remaining(1);
     z5_pools[2]=z5_pools[0];
 #endif
+#ifdef Z5_M4
+    FxResult r=z5_full_start(borrowed->alias_address);
+    if (r==FX_OK) r=fx_core_runtime_init(&services);
+    if (r==FX_OK) r=load_all();
+#else
     FxResult r = load_all();
+#endif
     borrowed = 0;
 #ifndef Z5_DYNAMIC
     if (r == FX_OK && trace->fault) r = FX_STATE;

@@ -46,7 +46,10 @@ static FxResult submit_frame(unsigned index,FxPlatformOwner *owner,const FxUiFoc
                              const FxSceneSubmission *s,bool *mismatch) {
     if (!transition(IDLE_FRAME,STAGING_FRAME)) return FX_BUSY;
     if (!frame.store) {
-        frame.store=z5_general(Z5_SCENE_BYTES,0);
+        /* Only the shared scene store uses the M3 runtime floor here.
+         * The stricter startup floor can reject the first Play with
+         * VNVM off even when the full scene and menu reserve fit. */
+        frame.store=z5_vnvm_alloc(Z5_SCENE_BYTES,0);
         if (!frame.store) {
             atomic_store(&frame.state,IDLE_FRAME);
             return FX_BUDGET;

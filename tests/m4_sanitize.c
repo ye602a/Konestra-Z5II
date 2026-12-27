@@ -14,7 +14,8 @@ static uintptr_t alias=(uintptr_t)control;
 #define W(off) ((_Atomic unsigned *)(alias+(off)))
 #define FN(va,t) m4_tick
 enum { Z5_VNVM_FLOOR=7864320, Z5_FLOOR=8126464, M3_READY=1 };
-static _Atomic unsigned settings=M3_READY;
+static unsigned grant=1;
+static bool allow754(void) { return grant; }
 static char z5_drive='A';
 static int card;
 static struct { void *card_lock; bool (*lock)(void *); } io;
@@ -23,7 +24,7 @@ static bool z5_vnvm_active(void) { return false; }
 static void release(void *ctx,void *p) { (void)ctx; free(p); }
 #include "m4_monitor.inc"
 static unsigned damage, faults, closed_io, delays, interrupt, reads, closes, opens, event;
-static unsigned depth, transient;
+static unsigned depth, transient, header_mode, claims, releases;
 static bool take(void *p) {
     CHECK(p==(depth ? io.card_lock : &exclusion));
     ++depth;
@@ -34,6 +35,7 @@ static void drop(void *p) {
     --depth;
 }
 static void no_file(void) { closed_io=1; }
+#define Z5_M4
 #define Z5_FX10_TEST
 #define Z5_M2_FULL
 #define Z5_BUILD_TAG "m1-abcdef12"
@@ -80,6 +82,14 @@ static int32_t closed(int fd) { CHECK(fd==1); ++closes; return 0; }
 static int32_t read_part(int fd,void *p,uint32_t n,uint32_t *got) {
     CHECK(fd==1 && n);
     ++reads;
+    if (header_mode && n==64) {
+        uint32_t header[16]={0,1,4,0,FK_PAYLOAD,0,0,FK_HEADER,754};
+        memcpy(header,"Z8M1",4);
+        header[15]=fk_crc32((const uint8_t *)header,60)^(header_mode==1);
+        memcpy(p,header,sizeof header);
+        *got=64;
+        return 0;
+    }
     *(uint8_t *)p='3';
     *got=n>1 || reads%2 ? 1 : 0;
     if (event) atomic_store(W(event),event==4 ? 4 : 1);
@@ -98,6 +108,8 @@ static void reset(void) {
     memset(control,0,sizeof control);
     *(uintptr_t *)(alias+0x750)=(uintptr_t)&resident;
     atomic_store(W(0x758),1);
+    atomic_store(W(0x7cc),1);
+    atomic_store(W(0x7c4),1);
     atomic_store(W(4),8);
     resident.in=(M4Inputs){alias,NULL,no_file,0,0,0};
     delays=interrupt=reads=closes=opens=event=0;
@@ -119,19 +131,59 @@ static void *provide(unsigned n,unsigned pool) {
     CHECK(n==sizeof resident+63 && !pool);
     return &resident;
 }
+static void *claim_stage(unsigned n,unsigned pool) {
+    CHECK(n==1540608 && !pool && reads==3 && !c.telemetry.bytes_written);
+    ++claims;
+    return malloc(n);
+}
+static void free_stage(void *p) {
+    CHECK(p && c.staging_raw==p);
+    ++releases;
+    free(p);
+}
+static void stage_failure(void) {
+    static uint64_t handle[6]={0,0,10114128};
+    base=fk_test_handle=(uintptr_t)handle;
+    bytes=sizeof handle;
+    struct fk_rom api=fk_api;
+    api.alloc=claim_stage;
+    api.release=free_stage;
+    for (header_mode=1;header_mode<=2;header_mode++) {
+        reset();
+        c.staging_raw=NULL;
+        fk_test_digest=NULL;
+        fk_poll(&c,&api);
+        CHECK(c.last_err==(header_mode==1 ? FK_HEADER_CRC : FK_ROM_MISMATCH));
+        CHECK(!c.staging_raw && !c.telemetry.bytes_written && !c.ipu.gate_word);
+        CHECK(claims==header_mode-1 && releases==claims && opens==closes);
+    }
+    header_mode=0;
+    bytes=base=fk_test_handle=0;
+    puts("PASS bad header takes no stage, baseline failure releases stage exactly once");
+}
 static void supervision(void) {
     reset();
+    atomic_store(W(0x758),0);
+    c.id=1;
+    m4_preflight(alias);
+    CHECK(!delays && !opens && !c.ipu.gate_word && !m4_writer(&c));
+    M4Status state={0};
+    CHECK(!m4_tick(&resident.in,&state) && !m4_transfer(&c));
+    atomic_store(W(0x758),1);
+    atomic_store(W(0x7c4),1);
     fk_test_live[0]=0;
-    m4_preflight(alias);
-    CHECK(delays==4 && !opens);
+    CHECK(!m4_tick(&resident.in,&state) && delays==4 && !opens && c.id==2);
+    reset();
+    c.id=1;
+    atomic_store(W(0x7c4),1);
     interrupt=10;
-    m4_preflight(alias);
-    CHECK(delays==5 && !opens);
+    CHECK(!m4_tick(&resident.in,&state) && delays==1 && !opens && c.id==2);
     fk_test_live[0]=20;
+    reset();
+    atomic_store(W(0x758),0);
     *(uintptr_t *)(alias+0x750)=0;
     atomic_store(W(0x6d8),1);
     M4Inputs first={alias,provide,no_file,0,0,0};
-    M4Status state={0};
     CHECK(!m4_tick(&first,&state) && c.raw==(uintptr_t)&resident &&
           c.telemetry.last_failure_offset==UINT32_MAX && c.telemetry.transition_reason==FK_BOOT_INIT &&
           c.telemetry.gate_state==FK_OPEN && !opens);
@@ -140,6 +192,28 @@ static void supervision(void) {
     native_drop=drop;
     io.card_lock=&card;
     io.lock=take_card;
+    uint8_t rec[0x220]={0};
+    memcpy(rec,"observe.flg",12);
+    CHECK(!m4_entry_clear(rec));
+    memcpy(rec,"OBSERV~1.FLA",13);
+    CHECK(!m4_entry_clear(rec));
+    memcpy(rec,"Z5II.REQ",9);
+    CHECK(m4_entry_clear(rec));
+    const char name[]="ObSeRvE.FlAg";
+    for (size_t i=0;i<sizeof name;i++) rec[14+2*i]=name[i];
+    CHECK(!m4_entry_clear(rec));
+    reset();
+    atomic_store(W(0x7cc),0);
+    c.id=1;
+    grant=0;
+    CHECK(!monitor754(false) && !depth && !opens && c.id==2 && (m4_status().flags&256));
+    grant=1;
+    atomic_store(W(0x7cc),1);
+    c.ipu.gap=1;
+    CHECK(!monitor754(false) && !monitor754(true) && !opens && !depth);
+    CHECK(!m4_transfer(&c) && !transfer(&c,model,0) && !publish(&c,&fk_api,0));
+    CHECK(!c.ipu.gate_word && !c.telemetry.bytes_written && !atomic_load(W(0x7c0)));
+    puts("PASS preflight no polling/NC, owner grant, short and long observe, latched RO, no drain/transfer");
     CHECK(take_card(&card));
     drop_card(&card);
     for (unsigned owner=0;owner<2;++owner) {
@@ -184,8 +258,7 @@ static void supervision(void) {
         c.activated=1; c.telemetry.live_gen=1;
         interrupt=i==0 ? 1 : i==1 ? 10 : 0;
         if (i) c.ipu.pending=1;
-        if (i==0) m4_handoff(alias);
-        else CHECK(!monitor754(true));
+        CHECK(!monitor754(true));
         CHECK(c.state==FK_FAULT_ISOLATED && c.telemetry.rollback_pending && c.ipu.gate_word&CLOSED);
         CHECK(delays==(i==0 ? 1 : i==1 ? 13 : 51));
     }
@@ -202,11 +275,12 @@ static void supervision(void) {
     reset();
     atomic_store(W(0x75c),1); atomic_store(W(0x6b0),1); atomic_store(W(0x758),0);
     m4_handoff(alias);
-    CHECK(atomic_load(W(0x758))==1 && !resident.in.stop);
+    CHECK(!atomic_load(W(0x758)) && !resident.in.stop && atomic_load(W(0x7c8)));
     puts("PASS actual resident/monitor, A/B secondary 27/insert/remove, pending, quiet heartbeat, format, active eject, bounded stop 1/13/51, 4 interrupted reads, handoff");
 }
 int main(void) {
     supervision();
+    stage_failure();
     model[58]=1;
     model[59]=4;
     reset();
@@ -242,6 +316,13 @@ int main(void) {
     memset(page+0x750,0x5a,8);
     snapshot(fx,page,9000000,20,1,1);
     CHECK(!memcmp(fx,"FX10",4) && !fx[0x750]);
+    uint32_t extension[]={0x4f52344d,2,37,36,12,1,5,8234100}, magic=0x3246324d;
+    memcpy(page+0x700,&magic,4);
+    memcpy(page+0x7a0,extension,sizeof extension);
+    snapshot(fx,page,9000000,20,1,1);
+    CHECK(!memcmp(fx+0x7a0,extension,sizeof extension) && !fx[0x750] && !fx[0x7c0]);
+    snapshot(fx,page,9000000,20,1,0);
+    CHECK(!fx[0x7a0]);
     base=registry[0]=(uintptr_t)&c;
     bytes=sizeof c;
     c.magic=FK_MAGIC;

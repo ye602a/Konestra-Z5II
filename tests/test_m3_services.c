@@ -54,14 +54,18 @@ static unsigned detached;
 static void scene_detach(unsigned i) { if (i) abort(); ++detached; }
 bool z5_icon_set_enabled(Z5IconEngine *engine,bool on) { atomic_store(&engine->desired,on); return true; }
 static uint64_t now_ms(void) { return now; }
+static unsigned source_mode,ac,p4,p5;
 static void info(void *c,Z5RawPowerInfo140 *out) {
     if (locked || c) abort();
     out->valid=1;
+    out->usb_charge_state=source_mode;
+    out->ac_power=ac;
     out->slot[0].charge_pct=charge;
 }
 static void status(void *c,uint32_t *s) { (void)c; *s=Z5_BATT_OK; }
 static bool temp(void *c,int32_t *s) { (void)c; (void)s; return false; }
-const Z5PowerSource power_source={NULL,info,status,temp,NULL};
+static uint32_t prop(void *c,uint32_t id) { (void)c; return id==0x4f00 ? p4 : p5; }
+const Z5PowerSource power_source={NULL,info,status,temp,prop};
 void z5_full_power(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
 }
@@ -201,6 +205,29 @@ int main(void) {
     CHECK(atomic_load(&z5_power_cache.sequence)==2);
     now=1000; tick_power(false);
     CHECK(call(2,"camera.power.status",1,0,NULL,0)==FX_OK && a.data[12]==42);
+    PortPowerFloor floor_request={45,0};
+    CHECK(call(2,"camera.power.status",PORT_POWER_FLOOR,0,&floor_request,sizeof floor_request)==FX_OK);
+    const struct { unsigned mode,ac,p4,p5; bool external; } cases[]={
+        {1,0,0,0,false}, {3,0,0,0,true}, {4,0,0,0,true}, {1,1,0,0,true},
+        {1,0,1,0,true}, {1,0,0,1,true}, {1,0,0,0,false}, {0,0,0,0,false}
+    };
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        source_mode=cases[i].mode; ac=cases[i].ac; p4=cases[i].p4; p5=cases[i].p5;
+        now+=1000;
+        tick_power(false);
+        bool ext=cases[i].external;
+        Z5PowerSnapshotV1 snapshot;
+        Z5External supply;
+        CHECK(z5_power_read_local(&z5_power_cache,&snapshot,&supply));
+        CHECK(supply.known && supply.active==ext);
+        CHECK(call(2,"camera.power.status",PORT_POWER_READ,0,NULL,0)==FX_OK);
+        PortPowerInfo sample;
+        memcpy(&sample,a.data,sizeof sample);
+        CHECK(sample.source==(ext ? PORT_POWER_EXTERNAL : PORT_POWER_BATTERY));
+        CHECK(sample.percent==(ext ? PORT_POWER_NO_PERCENT : 42));
+        CHECK(sample.floor==45 && !!(sample.flags&PORT_POWER_HOLD_FILES)==!ext);
+        CHECK(m3_power_file_refused(&m3_power)==!ext);
+    }
     CHECK(m3_cleanup(2)==FX_OK);
     Worker w={.owner={.owner=1},.owner_id=1};
     CHECK(z5_icon_resource(1,FX_RESOURCE_ATTACH,&icon_cookie,NULL,NULL)==FX_OK);

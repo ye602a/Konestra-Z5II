@@ -24,7 +24,7 @@ int send_data(Request *r,uint32_t *p,unsigned n,unsigned mode) {
     unsigned leaked=0;
     for (unsigned j=0;j<1024;j++) {
         if (p[0]==0x33424b46u ?
-            ((j>=50 && j<52) || (j>=96 && j<256) || j>=512) : j>=466) leaked|=p[j];
+            ((j>=50 && j<52) || (j>=96 && j<256) || j>=512) : (j>=466 && (j<488 || j>=496))) leaked|=p[j];
     }
     out[4]=leaked;
     return 1;
@@ -32,13 +32,10 @@ int send_data(Request *r,uint32_t *p,unsigned n,unsigned mode) {
 void response(Request *r,unsigned status,unsigned n,void *data,unsigned mode) {
     if (r->tid<5 && !n && !data && !mode) RESULT[6*r->tid+5]=status;
 }
-static void already_exclusive(void) {}
 void probe(uintptr_t alias) {
-    /* Request supervisor stop before the handoff, with no filesystem or
-     * allocation callbacks available. No other M4 poller is active yet. */
-    M4Inputs stop={.alias=alias,.stop=1,.no_io=already_exclusive};
-    M4Status status;
-    ((unsigned (*)(M4Inputs *,M4Status *))0x401d0000)(&stop,&status);
+    /* Simulate native drain through the mailbox. The running supervisor
+     * remains the only writer, including during ROM recovery. */
+    __atomic_store_n((unsigned *)(alias+0x6a8),1,__ATOMIC_RELEASE);
     ((void (*)(uintptr_t))ORIGINAL)(alias);
     Descriptor *d=((Descriptor *(*)(unsigned,unsigned))0x40803f68)(0x94f0,1);
     uint32_t words[1024];

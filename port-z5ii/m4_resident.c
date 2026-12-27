@@ -8,7 +8,7 @@ typedef struct {
     struct fk_control fk;
     M4Inputs in;
     unsigned accepted, scanned, interrupted;
-    uint64_t published;
+    uint64_t supervised;
 } Resident;
 
 static unsigned m4_owner(struct fk_control *c) {
@@ -23,7 +23,7 @@ static unsigned word(uintptr_t addr) {
 static int m4_current(struct fk_control *c) {
     M4Inputs *in=&((Resident *)c)->in;
     uintptr_t a=in->alias;
-    return !in->stop && !(word(a+4)&4) && !word(a+0x6a8) &&
+    return word(a+0x758)==1 && !in->stop && !(word(a+4)&4) && !word(a+0x6a8) &&
            in->owner<2 && word(a+0x6a0)==in->owner &&
            !(((word(a+0x6ac)^in->generation)>>(16*in->owner))&0xffffu);
 }
@@ -33,6 +33,8 @@ static int m4_live(struct fk_control *c) {
 static int m4_readable(struct fk_control *c) {
     Resident *r=(Resident *)c;
     if (!m4_current(c)) return 0;
+    unsigned tail=fk_pool_tail();
+    if (tail && (!c->proc || tail<c->proc)) __atomic_store_n(&c->proc,tail,__ATOMIC_RELEASE);
     if (!m4_live(c) || word(r->in.alias+0x6ac)!=r->accepted) {
         r->interrupted=1;
         return 0;
@@ -49,7 +51,41 @@ static int m4_retry(struct fk_control *c,int error) {
     return 0;
 }
 
+/* Only the running supervisor may enter the writer. The private task
+ * descriptor is unused by this port. id=1 pending, 2 read-only, 0 armed.
+ * The only transition out of pending is the boot decision under card_lock. */
+static int m4_writer(struct fk_control *c) {
+    uintptr_t a=((Resident *)c)->in.alias;
+    return !c->id && word(a+0x7c4)==1 && word(a+0x758)==1;
+}
+static int m4_transfer(struct fk_control *c) {
+    if (!m4_writer(c)) return 0;
+    uintptr_t a=((Resident *)c)->in.alias;
+    __atomic_add_fetch((unsigned *)(a+0x7c0),1,__ATOMIC_RELAXED);
+    return 1;
+}
+static void m4_timing(struct fk_control *c,uint64_t begin);
 #include "worker.inc"
+static void m4_timing(struct fk_control *c,uint64_t begin) {
+    Resident *r=(Resident *)c;
+    if (word(r->in.alias+0x7c0)!=1) return;
+    unsigned *gap=(unsigned *)(r->in.alias+0x774);
+    *gap=r->supervised>begin ? elapsed_us(r->supervised-begin) : 0;
+    *(unsigned *)(r->in.alias+0x7d0)=elapsed_us(begin-r->supervised);
+}
+
+static void m4_sample(struct fk_control *c) {
+    unsigned tail=fk_pool_tail();
+    unsigned staged=word(((Resident *)c)->in.alias+0x7d4);
+    if (staged && staged<tail) tail=staged;
+    if (tail && (!c->proc || tail<c->proc)) __atomic_store_n(&c->proc,tail,__ATOMIC_RELEASE);
+    uintptr_t a=((Resident *)c)->in.alias;
+    unsigned values[]={0x4f52344d,(unsigned)c->id,LOAD(c->ipu.submits),LOAD(c->ipu.completes),
+                       LOAD(c->ipu.dma),LOAD(c->ipu.resets),LOAD(c->priority),LOAD(c->proc)};
+    __atomic_add_fetch((unsigned *)(a+0x688),1,__ATOMIC_ACQ_REL);
+    for (unsigned i=0;i<8;i++) __atomic_store_n((unsigned *)(a+0x7a0+i*4),values[i],__ATOMIC_RELAXED);
+    __atomic_add_fetch((unsigned *)(a+0x688),255,__ATOMIC_RELEASE);
+}
 
 #ifndef FK_SD_HOST_SIM
 void *memcpy(void *to,const void *from,size_t bytes) {
@@ -85,6 +121,7 @@ unsigned m4_tick(const M4Inputs *in,M4Status *out) {
         r=(Resident *)(((uintptr_t)raw+63)&~(uintptr_t)63);
         for (unsigned i=0;i<sizeof *r;i++) ((uint8_t *)r)[i]=0;
         r->in=*in;
+        r->fk.id=1;
         r->fk.raw=(uintptr_t)r; /* permanent, self-authenticating identity */
         r->fk.magic=FK_MAGIC;
         r->fk.hook_hit_count=1;
@@ -98,9 +135,30 @@ unsigned m4_tick(const M4Inputs *in,M4Status *out) {
     }
     struct fk_control *c=&r->fk;
     struct fk_telemetry *t=&c->telemetry;
+    m4_sample(c);
+    if (word(in->alias+0x758)!=1) return 0;
+    if (!r->supervised) r->supervised=ticks();
     r->in.no_io=in->no_io;
     r->in.stop |= in->stop;
-    if (!m4_current(c)) {
+    if (c->id==1) {
+        if (word(in->alias+0x7c4)!=1 || !m4_live(c)) {
+            t->proof_flags|=FK_WRITE_DISABLED_BUILD;
+            __atomic_store_n(&c->id,2,__ATOMIC_RELEASE);
+        } else {
+            for (unsigned i=0;i<4 && !fk_boot_ready() && m4_live(c);++i)
+                if (fk_api.delay(10)) break;
+            if (!fk_boot_ready() || !m4_live(c)) {
+                t->proof_flags|=FK_WRITE_DISABLED_BUILD;
+                __atomic_store_n(&c->id,2,__ATOMIC_RELEASE);
+            } else __atomic_store_n(&c->id,0,__ATOMIC_RELEASE);
+        }
+        __atomic_store_n((unsigned *)(in->alias+0x764),fk_boot_ready(),__ATOMIC_RELEASE);
+    }
+    if (c->id) {
+        /* Even shutdown, a lost event or an unavailable card cannot close
+         * the gate or invoke a rollback on an observation-only boot. */
+        t->proof_flags|=FK_WRITE_DISABLED_BUILD;
+    } else if (!m4_current(c)) {
         r->in.stop=1;
         __atomic_add_fetch(&t->snapshot_seq,1,__ATOMIC_ACQ_REL);
         m4_stop(c);
@@ -113,16 +171,14 @@ unsigned m4_tick(const M4Inputs *in,M4Status *out) {
         struct fk_rom api=fk_api;
         api.alloc=in->allocate;
         fk_poll(c,&api);
-        if (!r->published && t->commit_count) r->published=ticks();
     }
+    m4_sample(c);
     *out=(M4Status){c->state,t->live_754_crc32,LOAD(c->ipu.blocked),LOAD(c->ipu.pending),
                     t->rollback_pending,c->last_err,t->proof_flags};
     return t->rollback_pending && c->state!=FK_FAULT_ISOLATED;
 }
 
-/* Before the Port exists, the bootstrap owns the card exclusively. Use
- * the stricter non-VNVM floor and exactly the General pool allocator.
- * No staging survives this call. The pending menu will allocate later. */
+/* U31 has no writer role, including on error return from run_worker. */
 static void *z5_general(unsigned bytes,unsigned pool) {
     const unsigned floor=31u*262144u;
     if (pool || fk_pool_tail()<(uint64_t)floor+bytes+128) return NULL;
@@ -140,26 +196,9 @@ static M4Inputs early(uintptr_t a,unsigned stop) {
 void m4_preflight(uintptr_t a) {
     M4Inputs in=early(a,0);
     M4Status out={0};
-    unsigned *stats=(unsigned *)(a+0x760);
-    stats[0]=fk_pool_tail();
-    for (unsigned i=0;i<4 && !fk_boot_ready() && !(word(a+4)&4) && !word(a+0x6a8);++i)
-        if (fk_api.delay(10)) return;
-    stats[1]=fk_boot_ready();
-    if (!stats[1]) return;
-    m4_tick(&in,&out);
-    if (out.state==FK_WAIT && !out.error) m4_tick(&in,&out);
-    stats[2]=fk_pool_tail();
-    stats[3]=out.state;
-    stats[4]=out.error;
+    if (!word(a+0x758)) (void)m4_tick(&in,&out);
 }
 void m4_handoff(uintptr_t a) {
-    unsigned owner=0;
-    Resident *r=*(Resident **)(a+0x750);
-    if (r && r->published) *(unsigned *)(a+0x774)=elapsed_us(ticks()-r->published);
-    if ((word(a+4)&12)==8 && word(a+0x6b0) && word(a+0x75c) &&
-        __atomic_compare_exchange_n((unsigned *)(a+0x758),&owner,1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
-        return;
-    M4Inputs in=early(a,1);
-    M4Status out={0};
-    (void)m4_tick(&in,&out);
+    /* Completion marker only. Never borrow the supervisor's control. */
+    __atomic_store_n((unsigned *)(a+0x7c8),1,__ATOMIC_RELEASE);
 }

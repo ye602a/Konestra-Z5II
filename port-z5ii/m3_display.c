@@ -107,6 +107,10 @@ enum { TRIES, LINKED, DRAWS, PRESENTED, WIDTH, HEIGHT,
        KIND,DEVICE,TARGET, WORDS };
 _Atomic unsigned z5_scene_log[WORDS];
 #define LOG(i) z5_scene_log[i]
+/* Captured on APPMENU immediately after the transaction, before redraw. */
+Z5SceneFailure z5_scene_failure(void) {
+    return (Z5SceneFailure){LOG(ERROR),LOG(KIND),LOG(DEVICE),LOG(TARGET),LOG(WIDTH),LOG(HEIGHT)};
+}
 static FxNativeDisplay display;
 static _Atomic bool gate;
 static unsigned producer;
@@ -130,7 +134,13 @@ static void paint(FxNativeDisplay *d) {
     const unsigned *t=(const unsigned *)((const uint8_t *)d->surface+0x108);
     FN(native_graphics_acquire,void (*)(void))();
     /* C 1.20: w3 bit 0 denotes caller ownership of the graphics mutex. */
-    if (!((unsigned (*)(unsigned,unsigned,unsigned,unsigned))0x4034a04c)(t[0],t[1],t[2],1)) {
+    /* 4034a0fc returns success without binding when the buffer is NULL. */
+    unsigned kind=LOG(KIND),device=LOG(DEVICE),target=LOG(TARGET);
+    const uint8_t *record=((const uint8_t *(*)(unsigned,unsigned,unsigned))0x403491d0)
+        (kind,device,target);
+    if (t[0]!=kind || t[1]!=device || t[2]!=target ||
+        !record || !*(const uintptr_t *)(record+0x28) ||
+        !((unsigned (*)(unsigned,unsigned,unsigned,unsigned))0x4034a04c)(kind,device,target,1)) {
         d->error=1;
         FN(native_graphics_release,void (*)(void))();
         return;
@@ -192,18 +202,29 @@ static unsigned draw_locked(FxNativeDisplay *d) {
     if (!mapped(page->content,0x118)) return 2;
     void *surface=(void *)page->content;
     uintptr_t *root=surface;
+    const unsigned *t=(const unsigned *)((uint8_t *)surface+0x108);
+    LOG(KIND)=t[0]; LOG(DEVICE)=t[1]; LOG(TARGET)=t[2];
+    /* Read the indicated record without binding an unexpected surface.
+     * 403491d0 indexes by device unchecked and aliases target >4 to 0. */
+    bool legal=t[0]==1 && z5_scene_device(t[1]) && t[2]<=4;
+    if (legal) {
+        unsigned dim=((unsigned (*)(unsigned,unsigned,unsigned))0x4034c0a0)(t[1],t[0],t[2]);
+        LOG(WIDTH)=d->width=dim&65535;
+        LOG(HEIGHT)=d->height=dim>>16;
+    }
     if (root[0x48/8]!=z5_display.gui_draw_body || root[0xb0/8]!=z5_display.gui_extended_draw_body)
         return 3;
     d->page=page;
     d->surface=surface;
     if (!fxi_native_display_is_current_locked(d)) return 4;
-    unsigned *t=(unsigned *)((uint8_t *)surface+0x108);
-    LOG(KIND)=t[0]; LOG(DEVICE)=t[1]; LOG(TARGET)=t[2];
-    if (t[0]!=1 || t[1]!=4 || t[2]!=2) return 5;
+    /* 403b8ce4..403b8d04 assigns logical layer 2 to page->content.
+     * Modes 0..3 at 429a95b4 select physical layers 2,3,1,2. */
+    if (!legal || t[2]<1 || t[2]>3 ||
+        t[2]!=FN(native_global_target,unsigned (*)(unsigned))(2)) return 5;
     int before=count(surface);
     if (before<1 || before>=64 || find(surface)) return 6;
-    /* Native backing, half-open. Leave both physical rows untouched. */
-    const uint16_t viewport[]={12,180,624,408};
+    uint16_t viewport[4];
+    if (!z5_scene_viewport(d->width,d->height,viewport)) return 7;
     memset(d->object,0,sizeof d->object);
     memcpy(d->object+0x10,viewport,sizeof viewport);
     unsigned id=OBJECT_ID;
@@ -215,9 +236,11 @@ static unsigned draw_locked(FxNativeDisplay *d) {
     d->object[0x28]=d->object[0x2a]=d->object[0x3c]=1;
     fxi_native_display_bind(d);
     unsigned dim=FN(gui_target_dimensions,unsigned (*)(void *))(surface);
-    LOG(WIDTH)=d->width=dim&65535;
-    LOG(HEIGHT)=d->height=dim>>16;
-    if (d->width!=640 || d->height!=422) return 7;
+    if ((dim&65535)!=d->width || (dim>>16)!=d->height) {
+        LOG(WIDTH)=dim&65535;
+        LOG(HEIGHT)=dim>>16;
+        return 7;
+    }
     for (unsigned i=0;i<4;i++) LOG(X0+i)=d->viewport[i]=viewport[i];
     d->error=d->rectangles=0;
     d->exact_colors=1;
@@ -246,6 +269,7 @@ unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) 
     LOG(TRIES)++;
     display.scene=scene;
     LOG(SEQ)++;
+    LOG(ERROR)=LOG(KIND)=LOG(DEVICE)=LOG(TARGET)=LOG(WIDTH)=LOG(HEIGHT)=0;
     FN(native_mutex_acquire,void (*)(uintptr_t))(GUI_LOCK);
     unsigned err=draw_locked(&display);
     FN(native_mutex_release,void (*)(uintptr_t))(GUI_LOCK);

@@ -316,6 +316,8 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
         observer = args.lab / ("observe-timer.so" if getattr(display, "timer_trace", False) else "observe.so")
         if args.observe:
             cmd.extend(["-plugin", str(observer)])
+        if getattr(args, "pool_trace", None):
+            cmd.extend(["-plugin", args.pool_trace])
         if args.single:
             cmd.extend(["-accel", "tcg,thread=single"])
         child = subprocess.Popen(cmd, cwd=tmp, pass_fds=fds[:3], stdin=subprocess.DEVNULL,

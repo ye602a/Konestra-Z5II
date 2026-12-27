@@ -27,6 +27,7 @@ static void no_io(void) {
 }
 static void *budget(unsigned n,unsigned pool) {
     void *p=z5_general(n,pool);
+    if (p) atomic_store(W(0x7d4),z5_pool_remaining());
     if (p && z5_pool_remaining()<(z5_vnvm_active() ? Z5_VNVM_FLOOR : Z5_FLOOR)) {
         release(NULL,p);
         return NULL;
@@ -45,15 +46,26 @@ M4Status m4_status(void) {
 }
 static unsigned monitor754(bool stop) {
     if (atomic_load(W(0x758))!=1) return 0;
+    bool first=!stop && !atomic_load(W(0x7cc));
     if (!stop) {
-        if (atomic_load(W(0x6d8))) return 0;
-        if (!(atomic_load(W(4))&8) || !(atomic_load(&settings)&M3_READY) ||
-            !io.lock(io.card_lock)) return 0;
+        if (atomic_load(W(0x6d8)) || !io.lock(io.card_lock)) return 0;
         file_locked=true;
+        if (first) {
+            atomic_store(W(0x774),UINT32_MAX);
+            atomic_store(W(0x760),z5_pool_remaining());
+            atomic_store(W(0x7c4),allow754() ? 1 : 2);
+        }
     }
     M4Inputs input={alias,budget,no_io,atomic_load(W(0x6c8)),(unsigned)(z5_drive-'A'),stop};
     M4Status m={0};
     unsigned pending=FN(0x401d0000,unsigned (*)(const M4Inputs *,M4Status *))(&input,&m);
+    if (first) {
+        if (m.state==1 && !m.error && file_locked)
+            pending=FN(0x401d0000,unsigned (*)(const M4Inputs *,M4Status *))(&input,&m);
+        atomic_store(W(0x768),z5_pool_remaining());
+        atomic_store(W(0x76c),m.state);
+        atomic_store(W(0x770),m.error);
+    }
     if (!stop) {
         no_io();
         native_drop(&exclusion);

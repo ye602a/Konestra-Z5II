@@ -21,7 +21,22 @@ Z5Package z5_packages[8];
 unsigned z5_count;
 #ifdef Z5_M3_SD
 #include "z5_power_status.h"
+#include "m3_display.h"
 Z5PowerCache z5_power_cache;
+static unsigned source_mode,ac,p4,p5;
+static void power_info(void *ctx,Z5RawPowerInfo140 *raw) {
+    (void)ctx;
+    raw->valid=1;
+    raw->usb_charge_state=source_mode;
+    raw->ac_power=ac;
+    raw->slot[0].charge_pct=77;
+}
+static void power_status(void *ctx,uint32_t *v) { (void)ctx; *v=Z5_BATT_OK; }
+static bool power_temp(void *ctx,int32_t *v) { (void)ctx; *v=-3; return true; }
+static uint32_t power_prop(void *ctx,uint32_t id) { (void)ctx; return id==0x4f00 ? p4 : p5; }
+void z5_full_power(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f) {
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+}
 #endif
 #include "base_functions.h"
 #ifdef Z5_DYNAMIC
@@ -142,12 +157,18 @@ int main(void) {
 #ifdef Z5_M3_SD
     refresh_power();
     CHECK(!app_count && !strcmp(z5_hud,"Power: N/A"));
-    Z5PowerSnapshotV1 sample={.abi=1,.bytes=48,.valid=1,.battery_status=Z5_BATT_OK,
-                              .temp_valid=1,.temp_c=-3,.slot={{.valid=1,.charge_pct=77}}};
-    for (unsigned i=0;i<sizeof sample;++i) z5_power_cache.data[i]=((uint8_t *)&sample)[i];
-    z5_power_cache.sequence=2;
-    refresh_power();
-    CHECK(!strcmp(z5_hud,"Body 77% -3C"));
+    Z5PowerSource source={NULL,power_info,power_status,power_temp,power_prop};
+    z5_power_cache_init(&z5_power_cache);
+    const struct { unsigned mode,ac,p4,p5; bool external; } cases[]={
+        {1,0,0,0,false}, {3,0,0,0,true}, {4,0,0,0,true}, {1,1,0,0,true},
+        {1,0,1,0,true}, {1,0,0,1,true}, {1,0,0,0,false}, {0,0,0,0,false}
+    };
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        source_mode=cases[i].mode; ac=cases[i].ac; p4=cases[i].p4; p5=cases[i].p5;
+        CHECK(z5_power_poll_task_update(&z5_power_cache,&source));
+        refresh_power();
+        CHECK(!strcmp(z5_hud,cases[i].external ? "Body 77% -3C EXT" : "Body 77% -3C"));
+    }
 #endif
     active=7;
     volatile uint32_t status=0;
@@ -231,11 +252,21 @@ int main(void) {
         CHECK(native[0]=='P' && native[1]==(i%2 ? 'a' : 'l'));
     }
 #ifdef Z5_M3_SD
-    z5_scene_summary(apps[1].index,42);
+    unsigned slot=apps[1].index;
+    z5_scene_summary(slot,238);
+    failure[slot]=(Z5SceneFailure){5,1,1,2,640,422};
     scene_label(&apps[1]);
     text(0,LABEL_ROW,&native,&size);
-    const char expected[]="Pause #6 commands 42";
+    const char expected[]="Pause e5 1/1/2 640x422";
     for (unsigned j=0;j<sizeof expected;++j) CHECK(native[j]==(unsigned)expected[j]);
+    failure[slot]=(Z5SceneFailure){10,UINT32_MAX,UINT32_MAX,UINT32_MAX,65535,65535};
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    CHECK(size==2*(TITLE_MAX-1) && !native[TITLE_MAX-1]);
+    z5_scene_summary(slot,0);
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    CHECK(size==16 && native[7]=='6');
 #endif
     release_rows();
     CHECK(project(&apps[7],true)==FX_OK && ui->physical_rows==2);

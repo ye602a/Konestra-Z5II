@@ -374,6 +374,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         # The locked SDK exports every function by default. Relink only the
         # verified Port imports so section GC can discard unused subsystems.
         import build_card_fenestra as b
+        if m4:
+            # Only the disposable M4 Core export changes. Release the 512 KiB
+            # Port file buffer before attach, after install and relocation.
+            from m4_build import defer_attach
+            defer_attach(tmp / "sdk/src/core_port.c")
         original = b.defined_object_functions
         try:
             b.defined_object_functions = lambda objs: set(original(objs)).intersection(meta["imports"])
@@ -451,6 +456,19 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
     base = m1 in MULTI
     with private_build() as tmp:
         sdk = prepare(tmp)
+        if m1 == "m4-furrykon":
+            # Total free is not the contiguous Pool 0 tail. Bound both
+            # loader reads up front rather than depending on hole reuse.
+            payload = sdk / "src/card_payload.c"
+            source = payload.read_text()
+            size = "INITIAL_BUF_CAP=512u*1024u"
+            ensure(source.count(size)==1, "SDK boot read buffer changed")
+            source = source.replace(size,"INITIAL_BUF_CAP=112u*1024u")
+            read = "if(requested>READ_CHUNK)requested=READ_CHUNK;"
+            ensure(source.count(read)==1, "SDK boot read bounds changed")
+            # Consume the remaining capacity before requesting a larger buffer.
+            payload.write_text(source.replace(read, read +
+                "\n        if(loaded<*cap_io && requested>*cap_io-loaded)requested=*cap_io-loaded;"))
         eg = verify.read_eg(p0)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
