@@ -165,6 +165,11 @@ static FxResult load_all(void) {
     r=z5_full_start(borrowed->alias_address);
     if (r!=FX_OK) return r;
 #endif
+#ifdef Z5_M3_SD
+    if (z5_aborted()) return FX_INTERRUPTED;
+    r=z5_workers_start(z5_count);
+    if (r!=FX_OK) return r;
+#endif
     trace->phase=4;
     for (unsigned i=0;i<z5_count;++i) {
         Z5Package *p=&z5_packages[i];

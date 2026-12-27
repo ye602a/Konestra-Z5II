@@ -4,6 +4,7 @@
 #include "m2_base.h"
 #ifdef Z5_M3_SD
 #include "m3_services.h"
+#include "m3_status.h"
 #include "m3_display.h"
 static uint64_t clock_ms(void);
 #endif
@@ -57,7 +58,11 @@ typedef struct {
     volatile SessionTrace *log;
 } Worker;
 #ifdef Z5_M2_BASE
+#ifdef Z5_M3_SD
+#include "m3_workers.h"
+#else
 static Worker workers[Z5_MODULES];
+#endif
 static struct {
     FxPortCardScope *scope;
     uint32_t crc;
@@ -216,6 +221,7 @@ static int32_t readonly_open(const char *path, uint32_t mode, uint32_t flags) {
 #ifdef Z5_M2_BASE
         unsigned j=0;
 #ifdef Z5_M3_SD
+        if (worker_count!=z5_count) return -1;
         while (j<z5_count && !z5_packages[j].pinned_fk) ++j;
 #else
         while (j<z5_count && !(z5_packages[j].allowed & FX_SDK_FILES)) ++j;
@@ -275,6 +281,7 @@ static const FxNamedBinding named[] = {
     DEVICE("core.time",FX_SDK_QUERY),
     DEVICE("core.services",0),
     DEVICE(PORT_POWER_SERVICE,FX_SDK_QUERY),
+    DEVICE(PORT_MEMORY_SERVICE,FX_SDK_QUERY),
 #undef DEVICE
 #endif
     {"card.files", FX_BIND_DEVICE, FX_CALL_DEVICE, 1, 0, FX_SDK_FILES, 0, 1, {0}}
@@ -860,7 +867,11 @@ static void entry(void *ctx) {
 
 FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *pin,
                 const FxModule *module, int short_name, volatile SessionTrace *trace) {
+#ifdef Z5_M3_SD
+    if (index >= worker_count || !module || !pin || !trace) return FX_ARGUMENT;
+#else
     if (index >= sizeof workers / sizeof *workers || !module || !pin || !trace) return FX_ARGUMENT;
+#endif
     Worker *w = &workers[index];
 #ifdef Z5_M1
     uint32_t fresh = 0;
@@ -902,6 +913,13 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
     trace->stage = 2;
     r = fx_port_task_start(&w->task, entry, w, w->buf.kernel_stack, w->buf.stack_bytes);
     trace->task_id = (uint32_t)w->task.id;
+#ifdef Z5_M3_SD
+    if (r!=FX_OK && w->task.id<=0) {
+        ((void (*)(void *))(uintptr_t)Z5_FREE)(w->allocation);
+        w->allocation=NULL;
+        w->session=NULL;
+    }
+#endif
     if (r != FX_OK) return r;
     unsigned wait_ticks = 3000;
 #ifdef Z5_M2_SD

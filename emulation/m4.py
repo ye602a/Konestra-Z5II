@@ -228,6 +228,8 @@ def run(args):
             meta = manifest["port"]
             state["services"] = qmp.words(port+meta["full_offsets"]["z5_full_diag"], 15)
             state["pools"] = qmp.words(port+meta["pools_offset"], 8)
+            if "pool_sample_offset" in meta:
+                state["pool_sample"] = qmp.words(port+meta["pool_sample_offset"], 3)
             state["probe"] = qmp.words(port+meta["extra_offset"], 22)
             for name, va in (("pool_free", 0xa033664e0), ("heap_free", 0xa03366500)):
                 h = menu.ptr(qmp.words(va, 2))
@@ -273,7 +275,7 @@ def run(args):
         print(json.dumps({k: d.get(k) for k in (
             "qemu", "li_units", "shell_banner", "first_rtos_fault", "stops", "cpu_exceptions",
             "monitor_errors", "supervisor", "boot_stats", "writer_rc", "window", "coverage", "observer", "model", "telemetry", "gate", "staging",
-            "nc_word", "services", "pools", "probe", "pool_free", "heap_free", "control")}))
+            "nc_word", "services", "pools", "pool_sample", "probe", "pool_free", "heap_free", "control")}))
         if args.case=="Q3-ptp":
             print("Guest PTP response words", d["ptp"])
             ensure(d["model"][3]==5 and d["telemetry"][5:9]==[1, 1, 0xa00b1350, 0xa00b1350] and
@@ -370,7 +372,10 @@ def run(args):
         ensure(min(d["pool_free"],d["pools"][2],d["supervisor"][7])>=7864320
                and not d["pools"][6], "M3 runtime floor/OOM")
         ensure(d["pools"][7]>= (7864320 if diag[0]==3 or d["supervisor"][13] else 8126464), "post-menu budget")
-        ensure(diag[:3] == [3 if vnvm and diag[0]==3 else 1, 0, 1] and d["probe"][:3] == [6, 0, 35], "M3 services")
+        if "pool_sample_offset" in manifest["port"]:
+            total, largest, tail = d["pool_sample"]
+            ensure(0 < max(largest, tail) <= total <= 0xb00000 and min(largest, tail)>0, "pool stats")
+        ensure(diag[:3] == [3 if vnvm and diag[0]==3 else 1, 0, 1] and d["probe"][:3] == [6, 0, 37 if "pool_sample_offset" in manifest["port"] else 35], "M3 services")
         ro = d["supervisor"]
         ensure(ro[0]==0x4f52344d and ro[7] and ro[11]==1 and d["boot_stats"][0]==1, "supervisor")
         if args.ro:

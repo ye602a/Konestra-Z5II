@@ -39,6 +39,33 @@ class CommunityTests(unittest.TestCase):
                         f"tests/{name}.c", *extra, "-o", exe], cwd=ROOT, check=True)
         subprocess.run([exe], check=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1"))
 
+    def test_worker_table_and_report(self):
+        session = (ROOT / "port-z5ii/session.c").read_text()
+        start = session.index("typedef struct {\n    FxPortModuleSession *session;")
+        end = session.index("} Worker;", start) + len("} Worker;")
+        (self.work / "worker_layout.h").write_text(session[start:end])
+        self.sanitize("test_m3_diet", "-DZ5_M1", "-DZ5_M2_SD", "-DZ5_M2_BASE")
+
+    def test_core_gates(self):
+        import m3_core
+        import struct
+        image = bytearray(1024)
+        struct.pack_into("<QII", image, 136, 144, 3, 192)
+        struct.pack_into("<4Q", image, 296, 336, 448, 608, 704)
+        relocs = [136, 296, 304, 312, 320]
+        m3_core.verify_port(image, len(image), relocs)
+        for off in (336, 607, 700, 775):
+            image[off] = 1
+            with self.assertRaises(ValueError):
+                m3_core.verify_port(image, len(image), relocs)
+            image[off] = 0
+        with self.assertRaises(ValueError):
+            m3_core.verify_port(image, len(image), relocs+[448])
+        with self.assertRaises(ValueError):
+            m3_core.verify_link({}, ["fx_core_ptp"])
+        with self.assertRaises(ValueError):
+            m3_core.checked(self.work / "wl" / m3_core.SOURCE, "wrong")
+
     def test_scene_snapshots(self):
         self.sanitize("test_m3_display", "-pthread", self.work / "wl/src/scene.c", self.work / "wl/src/memory.c")
 

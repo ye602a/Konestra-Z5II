@@ -4,6 +4,7 @@
 #include <string.h>
 #include "m2_base.h"
 #include "m3_services.h"
+#include "m3_status.h"
 #include "fenestra_extensions.h"
 #include "fenestra_module_bus.h"
 
@@ -102,6 +103,12 @@ static FxResult call(unsigned id,const char *name,unsigned cmd,uint64_t arg,
 static FxResult attach(unsigned id,const char *name) {
     return m3_resource(&owners[id],name,FX_RESOURCE_ATTACH,&cookies[id],NULL,NULL,0);
 }
+static bool valid_report;
+bool m3_read_pool(unsigned i,M3Pool *p) {
+    if (i || locked!=1) abort();
+    *p=(M3Pool){10000000,8500000,8200000};
+    return valid_report;
+}
 int main(void) {
     const char *mem="core.memory",*bus="core.services",*time="core.time";
     FxMemoryRequest req={.bytes=16384};
@@ -122,6 +129,15 @@ int main(void) {
     CHECK(call(3,mem,FX_MEMORY_ALLOCATE,0,&req,sizeof req)==FX_BUDGET);
     CHECK(m3_cleanup(2)==FX_OK);
     CHECK(call(3,mem,FX_MEMORY_ALLOCATE,0,&req,sizeof req)==FX_OK);
+    const char *stats=PORT_MEMORY_SERVICE;
+    CHECK(attach(1,stats)==FX_OK);
+    CHECK(call(1,stats,PORT_MEMORY_QUERY,0,NULL,0)==FX_IO);
+    valid_report=true;
+    CHECK(call(1,stats,PORT_MEMORY_QUERY,1,NULL,0)==FX_ARGUMENT);
+    CHECK(call(1,stats,PORT_MEMORY_BORROW,0,NULL,0)==FX_CAPABILITY);
+    CHECK(call(1,stats,PORT_MEMORY_RETURN,0,NULL,0)==FX_CAPABILITY);
+    CHECK(call(1,stats,PORT_MEMORY_QUERY,0,NULL,0)==FX_OK && a.bytes==32 &&
+          a.value[0]==10000000 && a.value[1]==8500000 && a.value[2]==8200000);
     CHECK(attach(1,bus)==FX_OK && attach(2,bus)==FX_OK);
     FxEndpointRequest ep={.name="example.channel",.version=1};
     CHECK(call(1,bus,FX_BUS_PUBLISH,0,&ep,sizeof ep)==FX_OK);

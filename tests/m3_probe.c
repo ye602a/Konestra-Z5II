@@ -19,9 +19,12 @@ static int check(const FxServiceReply *a) {
                       step==16 ? FX_BOUNDS : step==21 ? FX_STALE : step==25 ? FX_IO : FX_OK;
     if (a->result!=expected) return 0;
     switch (step) {
-    case 1: case 5: case 15: case 22: case 24:
+    case 1: case 5: case 15: case 22: case 24: case 33:
         binding=a->value[0];
         return binding!=0;
+    case 34:
+        return a->bytes==32 && word(a,0)==1 && word(a,4)==32 && word(a,12)<=word(a,8)
+            && a->value[0]>=a->value[1] && a->value[0]>=a->value[2] && a->value[2]>0;
     case 2: case 3: case 4: {
         unsigned source=word(a,8),percent=word(a,12);
         return a->bytes==32 && word(a,0)==1 && word(a,4)==32 && source<=2 &&
@@ -112,7 +115,9 @@ int fenestra_module_entry(const FxModuleServices *base) {
         struct { FxFileRequest header; char bytes[3]; } w={{.handle=handle,.bytes=2},"RW"};
         r=CALL(FX_FILE_WRITE,0,&w,sizeof f+2); break;
     }
-    case 33: r=fx_sdk_lifecycle(&client,api,FX_LIFE_FINISH,0); break;
+    case 33: r=OPEN("module.memory"); break;
+    case 34: r=CALL(1,0,NULL,0); break;
+    case 35: r=fx_sdk_lifecycle(&client,api,FX_LIFE_FINISH,0); break;
     default: return 2;
     }
     return r==FX_OK ? 0 : 3;

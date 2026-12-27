@@ -289,7 +289,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
                     ("m3_services", "m3_private_files", "m3_power_status_compat")]
         stage("m6", "revision", out.parent / "m6")
         abi = out.parent / "m6/src/platform/z63_c201/module_services/port_abi"
-        shutil.copyfile(abi / "port_power_status.h", out / "port_power_status.h")
+        for header in ("port_power_status.h", "port_module_memory.h"):
+            shutil.copyfile(abi / header, out / header)
         with (out / "bindings.h").open("a", encoding="ascii") as header:
             seek = "camera.card.seek64"
             ensure(p["evidence"][seek]["level"] in ("LIVE_VERIFIED", "STATIC_HIGH"), "unverified seek64")
@@ -333,6 +334,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
                 relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
     if m2:
         if m3:
+            import m3_core
+            m3_core.verify_port(data, pie["rx_bytes"], pie["relocs"])
+            meta["pool_sample_offset"] = syms["z5_pool_sample"][0]
             meta["scene_offset"] = syms["z5_scene_log"][0]
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
     if m1 in MULTI:
@@ -380,14 +384,25 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
             from m4_build import defer_attach
             defer_attach(tmp / "sdk/src/core_port.c")
         original = b.defined_object_functions
+        sources = b.SHARED
         try:
             b.defined_object_functions = lambda objs: set(original(objs)).intersection(meta["imports"])
+            if m3 or m4:
+                import m3_core
+                runtime = m3_core.compose(tmp / "sdk", tmp / "private", PORT / "port.c")
+                ensure(sources.count(m3_core.SOURCE) == 1, "Core runtime source list")
+                b.SHARED = tuple(runtime if path == m3_core.SOURCE else path for path in sources)
             b.build_core(tmp / "compact")
+            if m3 or m4:
+                meta["runtime"] = m3_core.verify_link(b.symbols(tmp / "compact/main.elf"), meta["imports"])
             core, boot = b.read_core(tmp / "compact")
         finally:
+            b.SHARED = sources
             b.defined_object_functions = original
         ensure(set(core["exports"]) == set(meta["imports"]) and
                core["core_abi_sha256"] == CORE_ABI, "compact Core ABI or import drift")
+    if m4:
+        ensure(max(len(boot), len(port)) < 112 * 1024, "M4 initial read capacity exceeded")
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
              "FENESTRA/hello.wlm": mods["hello"]}
     if m2:

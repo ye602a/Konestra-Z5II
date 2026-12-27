@@ -89,6 +89,14 @@ static int same32(const uint8_t *a, const uint8_t *b) {
 /* General and Heap counters are diagnostic scalars only. No heap handle
  * enters the control page. The stock allocator owns both pool descriptors. */
 _Atomic uint32_t z5_pools[8];
+#ifdef Z5_M3_SD
+#include "m3_status.h"
+/* C 1.20 stock 88-byte report. Only used by a task on explicit QUERY. */
+bool m3_read_pool(unsigned i,M3Pool *out) {
+    return i<2 && m3_sample_pool((const volatile uintptr_t *)(0xa033664e0ull+32*i),
+                                (M3ReadStats)0x4016e038,out);
+}
+#endif
 static uint32_t pool_remaining(unsigned i) {
     const volatile uintptr_t *d=(const volatile uintptr_t *)(0xa033664e0ull+32*i);
     uintptr_t h=d[0], base=d[2];
@@ -386,6 +394,9 @@ static FxResult z5_attach(void) {
     if (r==FX_OK) r=load_all();
 #else
     FxResult r = load_all();
+#endif
+#ifdef Z5_M3_SD
+    z5_workers_release_unused();
 #endif
     borrowed = 0;
 #ifndef Z5_DYNAMIC

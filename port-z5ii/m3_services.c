@@ -5,6 +5,7 @@
 #include "fenestra_module_bus.h"
 #include "m2_base.h"
 #include "m3_services.h"
+#include "m3_status.h"
 #include "bindings.h"
 
 M3Power m3_power={.cache=&z5_power_cache,.read=z5_power_read_local};
@@ -26,6 +27,8 @@ static Client clients[Z5_MODULES];
 static Endpoint endpoints[Z5_MODULES];
 static uint64_t serial;
 static unsigned allocated;
+/* Last completed task sample for offline diagnostics. Never an admission input. */
+volatile M3Pool z5_pool_sample;
 
 static FxResult reply(FxServiceReply *a,const void *src,unsigned n) {
     memcpy(a->data,src,n);
@@ -205,7 +208,7 @@ static FxResult timers(Client *c,const FxServiceRequest *q,FxServiceReply *a,uin
     return FX_STALE;
 }
 
-enum { MEMORY=1, BUS, TIME, SELF, POWER, FILES };
+enum { MEMORY=1, BUS, TIME, SELF, POWER, POOL, FILES };
 static FxResult detach(unsigned owner,unsigned kind) {
     Client *c=&clients[owner-1];
     if (!(c->attached&(1u<<kind))) return FX_OK;
@@ -265,6 +268,18 @@ static FxResult handle(FxPlatformOwner *o,unsigned kind,uint32_t op,uint64_t *co
         if (r==FX_INTERRUPTED) c->attached&=~(1u<<FILES);
         return r;
     }
+    if (kind==POOL) {
+        if (q->arg[2]!=PORT_MEMORY_QUERY) return FX_CAPABILITY;
+        if (q->bytes || q->arg[3]) return FX_ARGUMENT;
+        M3Pool p;
+        if (!m3_read_pool(0,&p)) return FX_IO;
+        z5_pool_sample=p;
+        PortMemoryInfo info=m3_loan_info(p);
+        a->value[0]=p.total;
+        a->value[1]=p.largest;
+        a->value[2]=p.tail;
+        return reply(a,&info,sizeof info);
+    }
     if (kind==POWER) return m3_power_call(&m3_power,id,q,a);
     if (kind==MEMORY) return memory(c,q,a);
     if (kind==BUS) return bus(id,q,a);
@@ -281,6 +296,7 @@ FxResult m3_resource(FxPlatformOwner *o,const char *name,uint32_t op,uint64_t *c
     if (!o || !o->owner || o->owner>Z5_MODULES || o->generation!=1 || !cookie) return FX_STALE;
     unsigned kind=equal_name(name,"core.memory") ? MEMORY : equal_name(name,"core.services") ? BUS :
                   equal_name(name,"core.time") ? TIME : equal_name(name,"core.self") ? SELF :
+                  equal_name(name,PORT_MEMORY_SERVICE) ? POOL :
                   equal_name(name,PORT_POWER_SERVICE) ? POWER : equal_name(name,M3_FILE_SERVICE) ? FILES : 0;
     unsigned required=FX_SDK_BINDING;
     if (kind==MEMORY) required|=FX_SDK_MEMORY;

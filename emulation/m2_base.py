@@ -678,7 +678,7 @@ def run(args, seed=None):
             ensure(len(d["sessions"]) == 1 and d["power_polls"] > 1 and d["full"][6] == 4 and
                    not d["port"]["fault"] and not any(d["rejected"]), "headless admission")
             probe = d["sessions"][0]
-            ensure(probe["stage"] == 6 and probe["returns"] == probe["entries"] == probe["exits"] == 35
+            ensure(probe["stage"] == 6 and probe["returns"] == probe["entries"] == probe["exits"] == 37
                    and not any(probe[k] for k in ("status", "faults", "context_errors", "ui_count", "result"))
                    and not probe["spsr"] & 15, "headless slot zero")
             ensure(d["pools"][1] == d["pools"][3] == d["heap_free"] and
@@ -777,8 +777,8 @@ def run(args, seed=None):
                 if k.endswith(".wlm"):
                     n = (len(v)+511)//512
                     ensure(d["coverage"][k] == [n, n], "package coverage " + k)
-            ensure(fk[:3] == [6, 0, 35] and fk[8:10] == [0, 2] and not fk[14] and not fk[16]
-                   and fk[18:20] == [35, 35] and fk[5:8] == [24, 2, 0] and not fk[20] & 15, "headless EL0 probe")
+            ensure(fk[:3] == [6, 0, 37] and fk[8:10] == [0, 2] and not fk[14] and not fk[16]
+                   and fk[18:20] == [37, 37] and fk[5:8] == [24, 2, 0] and not fk[20] & 15, "headless EL0 probe")
             ensure([r[3] for r in d["probe_requests"]] ==
                    [0,3,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,9,0,0,0,0,6,0], "service replies")
             ensure(d["metrics"][4] > 1 and min(pools[7], pools[2], d["pool_free"]) >= 7864320,
