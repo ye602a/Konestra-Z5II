@@ -54,11 +54,11 @@ static unsigned detached;
 static void scene_detach(unsigned i) { if (i) abort(); ++detached; }
 bool z5_icon_set_enabled(Z5IconEngine *engine,bool on) { atomic_store(&engine->desired,on); return true; }
 static uint64_t now_ms(void) { return now; }
-static unsigned usb,ac,p4,p5;
+static unsigned source_mode,ac,p4,p5;
 static void info(void *c,Z5RawPowerInfo140 *out) {
     if (locked || c) abort();
     out->valid=1;
-    out->usb_charge_state=usb;
+    out->usb_charge_state=source_mode;
     out->ac_power=ac;
     out->slot[0].charge_pct=charge;
 }
@@ -205,16 +205,28 @@ int main(void) {
     CHECK(atomic_load(&z5_power_cache.sequence)==2);
     now=1000; tick_power(false);
     CHECK(call(2,"camera.power.status",1,0,NULL,0)==FX_OK && a.data[12]==42);
-    for (unsigned i=0;i<=5;i++) {
-        usb=i==1; ac=i==2; p4=i==3; p5=i==4;
+    PortPowerFloor floor_request={45,0};
+    CHECK(call(2,"camera.power.status",PORT_POWER_FLOOR,0,&floor_request,sizeof floor_request)==FX_OK);
+    const struct { unsigned mode,ac,p4,p5; bool external; } cases[]={
+        {1,0,0,0,false}, {3,0,0,0,true}, {4,0,0,0,true}, {1,1,0,0,true},
+        {1,0,1,0,true}, {1,0,0,1,true}, {1,0,0,0,false}, {0,0,0,0,false}
+    };
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        source_mode=cases[i].mode; ac=cases[i].ac; p4=cases[i].p4; p5=cases[i].p5;
         now+=1000;
         tick_power(false);
-        bool ext=i>0 && i<5;
+        bool ext=cases[i].external;
+        Z5PowerSnapshotV1 snapshot;
+        Z5External supply;
+        CHECK(z5_power_read_local(&z5_power_cache,&snapshot,&supply));
+        CHECK(supply.known && supply.active==ext);
         CHECK(call(2,"camera.power.status",PORT_POWER_READ,0,NULL,0)==FX_OK);
         PortPowerInfo sample;
         memcpy(&sample,a.data,sizeof sample);
         CHECK(sample.source==(ext ? PORT_POWER_EXTERNAL : PORT_POWER_BATTERY));
         CHECK(sample.percent==(ext ? PORT_POWER_NO_PERCENT : 42));
+        CHECK(sample.floor==45 && !!(sample.flags&PORT_POWER_HOLD_FILES)==!ext);
+        CHECK(m3_power_file_refused(&m3_power)==!ext);
     }
     CHECK(m3_cleanup(2)==FX_OK);
     Worker w={.owner={.owner=1},.owner_id=1};

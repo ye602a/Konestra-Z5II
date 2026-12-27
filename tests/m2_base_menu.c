@@ -23,16 +23,17 @@ unsigned z5_count;
 #include "z5_power_status.h"
 #include "m3_display.h"
 Z5PowerCache z5_power_cache;
-static unsigned usb;
+static unsigned source_mode,ac,p4,p5;
 static void power_info(void *ctx,Z5RawPowerInfo140 *raw) {
     (void)ctx;
     raw->valid=1;
-    raw->usb_charge_state=usb;
+    raw->usb_charge_state=source_mode;
+    raw->ac_power=ac;
     raw->slot[0].charge_pct=77;
 }
 static void power_status(void *ctx,uint32_t *v) { (void)ctx; *v=Z5_BATT_OK; }
 static bool power_temp(void *ctx,int32_t *v) { (void)ctx; *v=-3; return true; }
-static uint32_t power_prop(void *ctx,uint32_t id) { (void)ctx; (void)id; return 0; }
+static uint32_t power_prop(void *ctx,uint32_t id) { (void)ctx; return id==0x4f00 ? p4 : p5; }
 void z5_full_power(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f) {
     (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
 }
@@ -158,14 +159,16 @@ int main(void) {
     CHECK(!app_count && !strcmp(z5_hud,"Power: N/A"));
     Z5PowerSource source={NULL,power_info,power_status,power_temp,power_prop};
     z5_power_cache_init(&z5_power_cache);
-    usb=1;
-    CHECK(z5_power_poll_task_update(&z5_power_cache,&source));
-    refresh_power();
-    CHECK(!strcmp(z5_hud,"Body 77% -3C EXT"));
-    usb=0;
-    CHECK(z5_power_poll_task_update(&z5_power_cache,&source));
-    refresh_power();
-    CHECK(!strcmp(z5_hud,"Body 77% -3C"));
+    const struct { unsigned mode,ac,p4,p5; bool external; } cases[]={
+        {1,0,0,0,false}, {3,0,0,0,true}, {4,0,0,0,true}, {1,1,0,0,true},
+        {1,0,1,0,true}, {1,0,0,1,true}, {1,0,0,0,false}, {0,0,0,0,false}
+    };
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        source_mode=cases[i].mode; ac=cases[i].ac; p4=cases[i].p4; p5=cases[i].p5;
+        CHECK(z5_power_poll_task_update(&z5_power_cache,&source));
+        refresh_power();
+        CHECK(!strcmp(z5_hud,cases[i].external ? "Body 77% -3C EXT" : "Body 77% -3C"));
+    }
 #endif
     active=7;
     volatile uint32_t status=0;

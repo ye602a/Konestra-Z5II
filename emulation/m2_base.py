@@ -281,7 +281,7 @@ class Display(native_menu.Display):
                 self.main_top = frame["top"]
                 self.hud = self.native_text(HUD_ROW)
                 print("native status", repr(self.hud), "first row", self.main_top, flush=True)
-                ensure(self.hud == "Body 0% 0C EXT", "dedicated power status")
+                ensure(self.hud == "Body 0% 0C", "dedicated power status")
                 if self.args.case != "Q3-headless":
                     titles = [self.native_text(i) for i in (0x7f70, 0x7f71)]
                     print("plugin titles", titles, flush=True)
@@ -669,8 +669,8 @@ def run(args, seed=None):
             from scene_proof import verify_pixels
             verify_pixels(args, display, d["menu"])
         if m3 and not (busy or single_seed):
-            ensure(any(d["power_snapshot"][2:4]), "expected USB or AC in the QEMU power sample")
-            ensure(display.hud == d["hud"] == "Body 0% 0C EXT", "native HUD vs diagnostic")
+            ensure(d["power_snapshot"][2:4] == [1, 0], "expected body battery mode and no AC")
+            ensure(display.hud == d["hud"] == "Body 0% 0C", "native HUD vs diagnostic")
         if headless:
             ensure(d["ui"][8] and not d["ui"][14] and len(d["menu"]) == 12, "headless menu")
             ensure(len(d["sessions"]) == 1 and d["power_polls"] > 1 and d["full"][6] == 4 and
