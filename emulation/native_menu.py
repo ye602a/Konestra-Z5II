@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Native-menu QEMU test. Keep the private scanout directory outside the repo."""
 import argparse
 import ast
@@ -202,6 +203,9 @@ class Display:
     def frame_ready(self, frame, step):
         return proof.frame_ready(frame, step, self.landscape)
 
+    def content_changed(self, frame, previous, state, step):
+        return frame["rgb"] != previous["rgb"]
+
     def present(self, item):
         pass
 
@@ -242,7 +246,7 @@ class Display:
                 if frame:
                     changed = not frames or (frame["ticks"] > frames[-1]["frame"]["ticks"] and
                                               frame["seq"] > frames[-1]["frame"]["seq"] and
-                                              frame["rgb"] != frames[-1]["frame"]["rgb"])
+                                              self.content_changed(frame, frames[-1]["frame"], last, step))
                     if changed and self.frame_ready(frame, step):
                         if last_rgb == frame["rgb"]:
                             name = proof.shot_name(index, step)

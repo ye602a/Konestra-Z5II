@@ -235,8 +235,12 @@ def plan(build, root, wanted):
                  or root.resolve() in build.resolve().parents), "Build and card must be separate")
     manifest = child(build, "manifest.json")
     files = None
+    module_limit = 65536
     if manifest.exists():
-        files = read_json(manifest).get("files")
+        metadata = read_json(manifest)
+        if metadata.get("m1_profile") == "m3-sd":
+            module_limit = 256 * 1024
+        files = metadata.get("files")
         require(isinstance(files, dict), "Invalid build manifest")
     else:
         print("WARNING: no manifest. SHA-256 checks transfer only.")
@@ -268,7 +272,7 @@ def plan(build, root, wanted):
         size = src.stat().st_size
         require(size > 0, "Empty build file: " + rel)
         if rel.endswith(".wlm"):
-            require(128 <= size <= 65536, "Module outside 128..65536 bytes: " + rel)
+            require(128 <= size <= module_limit, f"Module outside 128..{module_limit} bytes: " + rel)
         sha = digest(src)
         if files is not None:
             require(files.get(rel) == {"bytes": size, "sha256": sha}, "Manifest mismatch: " + rel)

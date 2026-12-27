@@ -19,7 +19,13 @@ static _Atomic uintptr_t *callback;
 
 enum {
     N = ZUI_STOCK_TEXT_COUNT, L = ZUI_STOCK_LANGUAGE_COUNT, S = ZUI_SETUP_STOCK_ROW_COUNT,
-    LABEL_MAIN=N, LABEL_BACK, LABEL_FIRST, LABEL_ROW=LABEL_FIRST+Z5_MODULES,
+    LABEL_MAIN=N, LABEL_BACK,
+#ifdef Z5_M3_SD
+    LABEL_HUD, ID_HUD=0x7ff2, LABEL_FIRST=LABEL_HUD+1,
+#else
+    LABEL_FIRST,
+#endif
+    LABEL_ROW=LABEL_FIRST+Z5_MODULES,
     ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
     TITLE_MAX=48
 };
@@ -59,6 +65,9 @@ typedef struct {
 #endif
     FxUiControl controls[Z5_CONTROLS];
     uint32_t map[Z5_CONTROLS], count,revision,selected;
+#ifdef Z5_M3_SD
+    bool cancel_row[FX_NATIVE_ROWS];
+#endif
     unsigned terminal;
     bool scene;
 } Resources;
@@ -245,8 +254,13 @@ static void number(char *dst,unsigned pos,unsigned value) {
 static void refresh_power(void) {
     for (unsigned j=0;j<app_count;++j) {
         char name[TITLE_MAX];
+#ifdef Z5_M3_SD
+        append(name,0,z5_packages[apps[j].index].id);
+#else
         unsigned n=append(name,0,z5_packages[apps[j].index].id);
+#endif
         if (name[0]>='a' && name[0]<='z') name[0]-=32;
+#ifndef Z5_M3_SD
         Z5PowerSnapshotV1 s;
 #ifdef Z5_DYNAMIC
         Z5External ext;
@@ -261,8 +275,18 @@ static void refresh_power(void) {
             if (title[5]) append(name,n,title+5);
         }
         if (!j) append(z5_hud,0,name);
+#endif
         label(LABEL_FIRST+j,name);
     }
+#ifdef Z5_M3_SD
+    Z5PowerSnapshotV1 sample;
+    Z5External ext;
+    if (z5_power_read_local(&z5_power_cache,&sample,&ext) && sample.valid) {
+        size_t used=z5_power_format_hud(&sample,z5_hud,sizeof z5_hud);
+        if (ext.known && ext.active && used<TITLE_MAX) append(z5_hud,(unsigned)used," EXT");
+    } else append(z5_hud,0,"Power: N/A");
+    label(LABEL_HUD,z5_hud);
+#endif
 }
 static FxResult text_resources(void) {
     const uintptr_t *attrs=(const uintptr_t *)ZUI_OLD_ATTRS;
@@ -347,7 +371,10 @@ static void row_label(App *app,unsigned row,const FxUiControl *c) {
     char buf[TITLE_MAX];
     unsigned n=append(buf,0,c->label);
 #ifdef Z5_M3_SD
-    if (c->kind==FX_UI_DIALOG) append(buf,n," [Cancel]");
+    if (c->kind==FX_UI_DIALOG) {
+        if (c->text[0]) n=append(buf,append(buf,n," "),c->text);
+        append(buf,n<TITLE_MAX-6 ? n : TITLE_MAX-6," [OK]");
+    }
     else
 #endif
     if (c->kind==FX_UI_SWITCH) append(buf,n,c->value ? " On" : " Off");
@@ -355,11 +382,7 @@ static void row_label(App *app,unsigned row,const FxUiControl *c) {
         append(buf,append(buf,n," "),c->options[c->value]);
     else if (c->text[0]) append(buf,append(buf,n," "),c->text);
     else if (c->kind==FX_UI_ACTION && app->index<z5_count &&
-             (!memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_HELLO_DIGEST,32)
-#ifdef Z5_M3_SD
-              || !memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_COMMUNITY_HELLO,32)
-#endif
-             ))
+             !memcmp(z5_packages[app->index].digest,(const uint8_t[])Z5_HELLO_DIGEST,32))
         number(buf,append(buf,n," "),atomic_load(&app->presses));
     label(LABEL_ROW+row,buf);
 }
@@ -382,8 +405,19 @@ static FxResult project(App *app,bool build) {
 #ifndef Z5_DYNAMIC
         if (!build && (n>=ui->count || c->id!=ui->map[n])) return FX_STALE;
 #endif
+#ifdef Z5_M3_SD
+        if (c->kind==FX_UI_DIALOG && n+2>=FX_NATIVE_ROWS) return FX_BOUNDS;
+        ui->cancel_row[n]=false;
+#endif
         ui->map[n]=c->id;
         row_label(app,n++,c);
+#ifdef Z5_M3_SD
+        if (c->kind==FX_UI_DIALOG) {
+            ui->cancel_row[n]=true;
+            ui->map[n]=c->id;
+            label(LABEL_ROW+n++,"[Cancel]");
+        }
+#endif
     }
 #ifdef Z5_DYNAMIC
     /* The current surface still owns its original number of rows. Rebind
@@ -462,8 +496,8 @@ static FxResult route(App *app,unsigned row) {
         value=(c.value+1)%options;
 #ifdef Z5_M3_SD
     } else if (c.kind==FX_UI_DIALOG) {
-        event=FX_INPUT_CANCEL;
-        value=1;
+        value=ui->cancel_row[row];
+        event=value ? FX_INPUT_CANCEL : FX_INPUT_ACCEPT;
 #endif
     } else if (c.kind!=FX_UI_ACTION) return FX_CAPABILITY;
     return fx_ui_route_observed(app->owner,&c,ui->revision,event,value);
@@ -584,11 +618,19 @@ static FxResult build_pages(void) {
     };
     if (n+1>=FX_NATIVE_EVENTS) return FX_BOUNDS;
     ui->terminal=n;
+#ifdef Z5_M3_SD
+    FxNativeEntry entries[Z5_MODULES+2];
+#else
     FxNativeEntry entries[Z5_MODULES+1];
+#endif
     for (unsigned j=0;j<app_count;++j)
         entries[j]=(FxNativeEntry){LABEL_FIRST+j,ID_MODULE+j,1,0,(uintptr_t)enter_child,ZUI_HELLO};
-    entries[app_count]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_SETUP_PAGE_ID};
-    FxResult r=fx_native_menu_build(&ui->main,&profile,ZUI_MAIN,LABEL_MAIN,entries,app_count+1,callbacks);
+    unsigned main_count=app_count;
+#ifdef Z5_M3_SD
+    entries[main_count++]=(FxNativeEntry){LABEL_HUD,ID_HUD,0,0,(uintptr_t)idle,ZUI_MENU_STAY_SELECTOR};
+#endif
+    entries[main_count++]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_SETUP_PAGE_ID};
+    FxResult r=fx_native_menu_build(&ui->main,&profile,ZUI_MAIN,LABEL_MAIN,entries,main_count,callbacks);
     if (r!=FX_OK) return r;
     navigation(&ui->main,ZUI_SETUP_PAGE_ID,false);
     ui->profile=profile;

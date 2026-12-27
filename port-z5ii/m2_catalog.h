@@ -67,7 +67,11 @@ static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
         if (equal(z5_packages[k].id,p->id)) return 0;
     uint64_t size=0;
     for (unsigned k=0;k<8;++k) size |= (uint64_t)data[0x218+k] << (8*k);
+#ifdef Z5_M3_SD
+    if (size<128 || size>Z5_PACKAGE_LIMIT) return -1;
+#else
     if (size<128 || size>65536) return 0;
+#endif
     p->package_size=(uint32_t)size;
     /* The pinned SDK stages flat logical paths. Resolve a nested file only
      * at our private VFS boundary, and recheck its observed digest on load. */
@@ -108,8 +112,16 @@ static FxResult scan(int plugins) {
         if (err) { trace->native_error=err; result=FX_IO; break; }
         ++trace->dir_count;
         Z5Package *p=&z5_packages[z5_count];
+#ifdef Z5_M3_SD
+        if (data[0x20e]&0x18) continue;
+        int match=candidate(p,data,plugins);
+        if (!match) continue;
+        FxResult r=match<0 ? FX_BOUNDS :
+#else
         if ((data[0x20e]&0x18) || !candidate(p,data,plugins)) continue;
-        FxResult r=fx_card_boot_read(borrowed->io,p->actual,128,p->package_size,25,5000,inspect,p);
+        FxResult r=
+#endif
+            fx_card_boot_read(borrowed->io,p->actual,128,p->package_size,25,5000,inspect,p);
         if (r==FX_OK) {
             trace->seen |= 1u<<z5_count++;
             trace->inspected=trace->seen;

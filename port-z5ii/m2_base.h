@@ -13,7 +13,7 @@ FxResult z5_full_start(uintptr_t alias);
 void z5_full_post_menu(void);
 bool z5_vnvm_active(void);
 #ifdef Z5_M3_SD
-enum { Z5_VNVM_FLOOR=7864320u };
+enum { Z5_VNVM_FLOOR=7864320u, Z5_PACKAGE_LIMIT=256u*1024u };
 #else
 enum { Z5_VNVM_FLOOR=7u*1024u*1024u };
 #endif

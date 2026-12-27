@@ -132,7 +132,12 @@ void *z5_vnvm_alloc(unsigned bytes,unsigned pool) {
 }
 #endif
 void *z5_package_temp(unsigned bytes,unsigned requested) {
+#ifdef Z5_M3_SD
+    /* WL retains one extra byte to detect an overlong read. */
+    if (requested!=1 || bytes>Z5_PACKAGE_LIMIT+1u) return NULL;
+#else
     if (requested!=1 || bytes>65537) return NULL;
+#endif
     atomic_fetch_add(&z5_pools[5],bytes);
     return z5_general(bytes,0);
 }

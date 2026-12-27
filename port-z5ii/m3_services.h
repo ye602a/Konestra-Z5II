@@ -5,6 +5,7 @@
 #include "m3_private_files.h"
 #include "m3_power_status_compat.h"
 
+enum { M3_MEMORY_BYTES=32768, M3_BUFFERS=4, M3_MEMORY_HANDLES=8*M3_BUFFERS };
 extern Z5PowerCache z5_power_cache;
 extern const Z5PowerSource power_source;
 bool m3_lock(bool card);

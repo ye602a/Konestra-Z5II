@@ -6,7 +6,7 @@
 
 #define M3_FILE_SERVICE "card.files"
 enum { M3_FILE_OWNERS = 8, M3_HANDLES = 4, M3_NAME = 64,
-       M3_CHUNK = FX_SERVICE_BYTES - sizeof(FxFileRequest) };
+       M3_WRITE_QUOTA = 1024u * 1024u, M3_CHUNK = FX_SERVICE_BYTES - sizeof(FxFileRequest) };
 
 typedef struct {
     void *ctx;
@@ -32,7 +32,7 @@ typedef struct {
 } M3FileOps;
 
 typedef struct {
-    uint64_t handle;
+    uint64_t handle, position, extent;
     int32_t fd;
     uint32_t mode;
 } M3Stream;
@@ -50,6 +50,8 @@ typedef struct {
 typedef struct {
     M3FileOps ops;
     uint64_t serial;
+    /* Stable boot slot, independent of detachable leases and file handles. */
+    uint32_t written[M3_FILE_OWNERS];
     M3FileOwner owners[M3_FILE_OWNERS];
 } M3Files;
 

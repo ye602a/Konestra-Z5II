@@ -9,7 +9,7 @@
 
 M3Power m3_power={.cache=&z5_power_cache,.read=z5_power_read_local};
 static M3Files files;
-enum { BUFFERS=4, OWNER_BYTES=16384, TOTAL_BYTES=32768, TIMERS=4, QUEUE=2 };
+enum { BUFFERS=M3_BUFFERS, OWNER_BYTES=16384, TOTAL_BYTES=M3_MEMORY_BYTES, TIMERS=4, QUEUE=2 };
 typedef struct { uint64_t id; unsigned bytes; uint8_t *data; } Buffer;
 typedef struct {
     Buffer buffers[BUFFERS];

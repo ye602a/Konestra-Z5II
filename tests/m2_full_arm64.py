@@ -363,8 +363,14 @@ def run():
     boot(1, 9500000, True, 7800000)
     require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "low headroom")
     if manifest.get("m1_profile") == "m3-sd":
-        boot(1, 9500000, True, 8400000)
-        require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "incomplete expansion room")
+        # Three resident blocks, one scene, and four handles per owner.
+        threshold = 7864320 + 505824 + 65632 + 128 + 32768 + 32*128
+        boot(1, 9500000, True, threshold - 1)
+        require(get(sym["z5_full_diag"]) == 1 and 202808 not in allocations, "insufficient scene reserve")
+        boot(1, 9500000, True, threshold)
+        require(get(sym["z5_full_diag"]) == 3, "exact VNVM reserve")
+        boot(1, 9500000, True, 8665392)
+        require(get(sym["z5_full_diag"]) == 3, "two-module budget")
     boot(1, 9500000)
     require(202808 not in allocations, "default no scratch")
     fx10()

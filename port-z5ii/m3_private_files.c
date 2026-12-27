@@ -85,6 +85,7 @@ FxResult m3_files_attach(M3Files *f, uint64_t owner, uint32_t caps, const char *
 {
     if (!(caps & FX_SDK_FILES)) return FX_CAPABILITY;
     if (!owner || !valid_id(id) || (media.drive != 'A' && media.drive != 'B')) return FX_ARGUMENT;
+    if (owner > M3_FILE_OWNERS) return FX_BUDGET;
     if (lookup(f, owner)) return FX_BUSY;
     M3FileOwner *o = lookup(f, 0);
     if (!o) return FX_BUDGET;
@@ -152,6 +153,7 @@ static FxResult open_file(M3Files *f, M3FileOwner *o, const FxServiceRequest *q,
     if (!private_path(path, o, r->name)) return FX_ARGUMENT;
     M3Stream *s = stream(o, 0);
     if (!s || f->serial == UINT64_MAX) return FX_BUDGET;
+    if (r->mode != FX_FILE_READ_ONLY && f->written[o->owner-1] >= M3_WRITE_QUOTA) return FX_BUDGET;
     if (r->mode != FX_FILE_READ_ONLY && refused(f)) return FX_STATE;
     if (!f->ops.live(&o->media)) return FX_INTERRUPTED;
     int32_t fd = f->ops.open(&o->media, path, flags[r->mode]);
@@ -159,6 +161,7 @@ static FxResult open_file(M3Files *f, M3FileOwner *o, const FxServiceRequest *q,
         a->value[3] = (uint32_t)fd;
         return (uint32_t)fd == UINT32_C(0x80000010) ? FX_EMPTY : FX_IO;
     }
+    s->position = s->extent = 0;
     s->fd = fd;
     s->mode = r->mode;
     s->handle = ++f->serial;
@@ -183,15 +186,24 @@ static FxResult transfer(M3Files *f, M3FileOwner *o, const FxServiceRequest *q, 
         status = f->ops.read(&o->media, s->fd, a->data, r.bytes, &done);
     } else {
         if (s->mode == FX_FILE_READ_ONLY) return FX_ARGUMENT;
+        /* Charge actual transfers across all files and leases. A seek past
+         * the known extent must not create an unaccounted sparse gap. */
+        uint32_t *used = &f->written[o->owner-1];
+        uint64_t gap = s->position > s->extent ? s->position - s->extent : 0;
+        if (r.bytes > M3_WRITE_QUOTA - *used || gap > M3_WRITE_QUOTA - *used - r.bytes)
+            return FX_BUDGET;
         if (refused(f)) return FX_STATE;
         if (!f->ops.live(&o->media)) return FX_INTERRUPTED;
         status = f->ops.write(&o->media, s->fd, q->data + sizeof r, r.bytes, &done);
+        if (done) *used += (uint32_t)gap + (done > r.bytes ? r.bytes : done);
     }
     a->value[3] = status;
-    if (done > r.bytes) {
+    if (done > r.bytes || done > UINT64_MAX - s->position) {
         (void)release(f, o, s);
         return FX_INTEGRITY;
     }
+    s->position += done;
+    if (done && s->position > s->extent) s->extent = s->position;
     a->value[0] = done;
     if (status) return FX_IO;
     if (op == FX_FILE_READ) a->bytes = done;
@@ -215,7 +227,7 @@ static FxResult dispatch(M3Files *f, M3FileOwner *o, const FxServiceRequest *q, 
     if (q->arg[3]) return FX_ARGUMENT;
     if (op == FX_FILE_QUERY) {
         if (q->bytes) return FX_ARGUMENT;
-        const FxFileInfo info = {1, sizeof info, 0x7e, M3_CHUNK, 0, M3_NAME, {0, 0}};
+        const FxFileInfo info = {1, sizeof info, 0x7e, M3_CHUNK, M3_WRITE_QUOTA, M3_NAME, {0, 0}};
         copy_bytes(a->data, &info, sizeof info);
         a->bytes = sizeof info;
         return FX_OK;
@@ -229,7 +241,11 @@ static FxResult dispatch(M3Files *f, M3FileOwner *o, const FxServiceRequest *q, 
         M3Stream *s = stream(o, r.handle);
         if (!r.handle || !s) return FX_STALE;
         a->value[3] = f->ops.seek(&o->media, s->fd, r.offset, r.whence, &a->value[0]);
-        return a->value[3] ? FX_IO : FX_OK;
+        if (a->value[3]) return FX_IO;
+        s->position = a->value[0];
+        if (r.whence == FX_SEEK_END && r.offset <= 0 && s->position > s->extent)
+            s->extent = s->position;
+        return FX_OK;
     }
     if (op == FX_FILE_READ || op == FX_FILE_WRITE) return transfer(f, o, q, a);
     return FX_CAPABILITY;

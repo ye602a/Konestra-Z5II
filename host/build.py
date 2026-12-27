@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -33,11 +34,17 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def compiler_id():
+    line = subprocess.check_output(["clang", "--version"], text=True).splitlines()[0]
+    match = re.search(r"\bclang version (\d+\.\d+\.\d+)\b", line)
+    ensure(match is not None, "unrecognized clang version")
+    return "clang-" + match.group(1)
+
+
 def prepare(tmp):
     os.environ["PATH"] = str(LLVM) + os.pathsep + os.environ["PATH"]
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-    ver = subprocess.check_output(["clang", "--version"], text=True).splitlines()[0]
-    ensure("21.1.8" in ver, "requires LLVM 21.1.8")
+    ensure(compiler_id() == "clang-21.1.8", "requires LLVM 21.1.8")
     sdk = tmp / "sdk"
     sys.path.insert(0, str(sdk / "host"))
     return sdk
@@ -218,10 +225,6 @@ def icon_set(out):
     (out / "flight.h").write_text("\n".join(lines) + "\n")
 
 
-M3_GOLDEN = {
-    "wl_hello_default_portable.wlm": "cbf27bf8727fb2e2bda041e8fa33becfa38e146ad2359be0edba7612c2c34df7",
-    "wl_demo_default_portable.wlm": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4",
-}
 RC21 = "c390b825800dafe4c7d9ea6e20412653bbd05ca11cc8cebb6deea3ae6e47925d"
 RC21_FRAGMENT = "dff70ba25a61fd364eb54cd210a2908a2121fa7d2e7ce1aa014f62ac5e433a78"
 RC21_RECIPE = "6a98b6a501f6be0d7a65c606baf374ffbdddfe3e6edd3ad63e7fc20cade7def9"
@@ -282,7 +285,6 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
             seek = "camera.card.seek64"
             ensure(p["evidence"][seek]["level"] in ("LIVE_VERIFIED", "STATIC_HIGH"), "unverified seek64")
             header.write(f"#define Z5_SEEK64 UINT64_C({p['functions'][seek]})\n")
-            header.write("#define Z5_COMMUNITY_HELLO " + initializer(M3_GOLDEN["wl_hello_default_portable.wlm"]) + "\n")
     if m2:
         ensure(m1 in ("m1-menu", *MULTI) and ui, "M2 requires Slim-Menu")
         defines.append("Z5_M2_SD=1")
@@ -392,7 +394,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                         "--output-dir", tmp / "probe"], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
         files["qemu/m3_probe.wlm"] = (tmp / "probe/m3_probe.wlm").read_bytes()
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
-                    target=p["target"], firmware=verify.EG_SHA, compiler="clang-21.1.8",
+                    target=p["target"], firmware=verify.EG_SHA, compiler=compiler_id(),
                     sdk=LOCK["wl"]["revision"], abi=p["abi"], port=meta,
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=FK_SHA if m2 else POC_SHA,
@@ -408,6 +410,10 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     if "profile" in recipe:
         manifest["m1_profile"] = recipe["profile"]
         manifest["build_tag"] = recipe["build_tag"]
+    # This flag describes the payload target. The enclosing QEMU bundle
+    # retains its v1 emulation_only contract (card.py and verdict.py).
+    if m3 or (not m2 or dynamic) and recipe.get("profile") in ("m1-core", "m1-menu", "m2-dynamic", "m2-full"):
+        manifest["hardware_target"] = True
     if m3:
         manifest.update(sd_only=True, nor_units=[], base_plugin_sha256=RC21,
                         base_nor_units=[31, 46, 47, 51, 128, 214, 215], m1_profile="m3-sd")
@@ -449,6 +455,15 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
         return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754, m3=m3)
 
 
+def m3_output(path):
+    dest = (path or OUT / "m3-sd").resolve()
+    relative = dest.relative_to(OUT.resolve())
+    ensure(relative.parts and relative.parts[0].casefold() not in
+           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m2-sd", "ui"},
+           "M3 requires its own output directory under build/")
+    return dest
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--p0", type=Path, required=True)
@@ -461,11 +476,12 @@ if __name__ == "__main__":
     cli.add_argument("--m3-sd", action="store_true", help="SD-only upgrade over pinned RC2.1 NOR")
     args = cli.parse_args()
     if args.m3_sd:
-        if args.m1_profile or args.m1 or args.m2_sd or args.menu or args.out:
-            cli.error("--m3-sd builds only build/m3-sd")
-        args.out = OUT / "m3-sd"
-        if args.out.resolve() != OUT.resolve() / "m3-sd":
-            cli.error("unexpected M3 output symlink")
+        if args.m1_profile or args.m1 or args.m2_sd or args.menu:
+            cli.error("--m3-sd is a separate build")
+        try:
+            args.out = m3_output(args.out)
+        except ValueError as exc:
+            cli.error(str(exc))
     elif args.m1_profile in MULTI:
         args.m1 = True
         args.out = args.out or OUT / args.m1_profile

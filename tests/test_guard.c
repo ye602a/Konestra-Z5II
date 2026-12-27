@@ -571,8 +571,14 @@ static void faults(void)
     fail_at = allocs+2;
     assert(!z5_create(&port) && !used);
     start(2, true);
+    uint8_t *first = g->slot[4].data, *second = g->slot[9].data;
+    assert(first && second && !g->slot[7].data);
+    *first = 23;
+    *second = 45;
     fail_at = allocs+1;
     assert(!write_i(7, 0) && (z5_faults(g) & Z5_DATA_FAULT));
+    assert(!g->slot[7].data && !g->slot[7].dirty);
+    assert(g->slot[4].data == first && *first == 23 && g->slot[9].data == second && *second == 45);
     assert(!z5_dispatch(g, Z5_WRITE_BLOCK, 7, ARG, 1, 0));
     assert(!z5_dispatch(g, Z5_READ_SCHEMA, 16, UINTPTR_MAX, 0, 0));
     assert(fmt(Z5_FORMAT, A) == Z5_PASS);

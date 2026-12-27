@@ -70,6 +70,7 @@ static bool media(void *ctx) {
 static bool usable(const z5_guard *g) { return (!g || !z5_cancelled(g)) && media(NULL); }
 #ifdef Z5_M3_SD
 #include "m3_services.h"
+#include "fenestra_scene.h"
 /* Card calls share the Safe Format/VNVM lock. RAM services never take it. */
 static int32_t m3_svc_lock;
 bool m3_lock(bool card) { return guard && io.lock(card ? io.card_lock : &m3_svc_lock); }
@@ -493,13 +494,12 @@ void z5_full_post_menu(void) {
     if (!running() || !usable(guard) || !io.lock(io.card_lock)) return;
     int32_t fd=FN(Z5_OPEN,Open)(path,0,0);
     if (fd>=0 && !FN(Z5_CLOSE,Close)(fd) && running() && usable(guard)) {
-#ifdef Z5_M3_SD
-        /* Keep enough room for the eight lazy shadows as well as the two
-         * shutdown blocks. Never activate a partially affordable overlay. */
-        uint32_t reserve=Z5_SCRATCH+(Z5_COUNT+1u)*128u;
-        for (unsigned i=0;i<Z5_COUNT;++i) reserve+=z5_specs[i].bytes;
-#else
         uint32_t reserve=Z5_SCRATCH+z5_specs[4].bytes+z5_specs[9].bytes+3*128u;
+#ifdef Z5_M3_SD
+        /* Guaranteed shutdown shadows plus 64 KiB scene and 32 KiB RAM
+         * services. Optional blocks use the same floor on each lazy claim. */
+        reserve+=sizeof(FxSceneStore)+FX_SCENE_COMMANDS*sizeof(FxSceneCommand)+128u;
+        reserve+=M3_MEMORY_BYTES+M3_MEMORY_HANDLES*128u;
 #endif
         if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
             z5_full_diag[FEATURES]=Z5_SAFE_FORMAT|Z5_VNVM;

@@ -19,6 +19,10 @@ static const uint8_t portable[32]=FX_MODULE_PORTABLE_IDENTITY_INIT, identity[32]
 static FxModule catalog[8];
 Z5Package z5_packages[8];
 unsigned z5_count;
+#ifdef Z5_M3_SD
+#include "z5_power_status.h"
+Z5PowerCache z5_power_cache;
+#endif
 #include "base_functions.h"
 #ifdef Z5_DYNAMIC
 static _Atomic uint32_t active;
@@ -28,6 +32,10 @@ bool z5_slot_online(unsigned i) { return (atomic_load(&active)&(1u<<i))!=0; }
 static FxResult put(FxPlatformOwner *o,unsigned kind,unsigned id) {
     FxUiControl c={.abi=1,.bytes=sizeof c,.id=id,.parent=id==1 ? 0 : 1,.kind=kind,
                    .flags=FX_UI_VISIBLE|FX_UI_ENABLED,.label="Control"};
+#ifdef Z5_M3_SD
+    if (kind==FX_UI_DIALOG) memcpy(c.text,"Proceed?",9);
+    if (id==9) memcpy(c.text,"Ready",6);
+#endif
     FxServiceRequest q={.operation=FX_S_UI,.arg={FX_UI_PUT},.bytes=sizeof c};
     FxServiceReply a={0};
     memcpy(q.data,&c,sizeof c);
@@ -44,6 +52,29 @@ static int packages(void) {
     word(pkg+144,FX_READ|FX_EXECUTE); word(pkg+148,4);
     fx_sha256(pkg+128,28,pkg+56);
     uint8_t data[0x220]={0};
+#ifdef Z5_M3_SD
+    Z5Package boundary={0};
+    memcpy(data,"BIG.WLM",8);
+    word(data+0x218,127);
+    CHECK(candidate(&boundary,data,0)==-1);
+    word(data+0x218,128);
+    CHECK(candidate(&boundary,data,0)==1);
+    word(data+0x218,256*1024);
+    CHECK(candidate(&boundary,data,1)==1);
+    word(data+0x218,256*1024+1);
+    CHECK(candidate(&boundary,data,1)==-1);
+    word(data+0x21c,1);
+    word(data+0x218,128);
+    CHECK(candidate(&boundary,data,1)==-1);
+    word(data+0x21c,0);
+    static uint8_t padded[80*1024];
+    memcpy(padded,pkg,sizeof pkg);
+    word(padded+88,sizeof padded);
+    fx_sha256(padded+128,sizeof padded-128,padded+56);
+    word(data+0x218,sizeof padded);
+    CHECK(candidate(&boundary,data,1)==1 && inspect(&boundary,padded,sizeof padded)==FX_OK);
+    CHECK(!z5_count);
+#endif
     word(data+0x218,sizeof pkg);
     for (;z5_count<Z5_MODULES;++z5_count) {
         Z5Package *p=&z5_packages[z5_count];
@@ -108,6 +139,16 @@ int main(void) {
     z5_ui=&log;
     ui->texts=(z5_slim_text_table){ui->slots,Z5_SLOTS,true};
 #ifdef Z5_DYNAMIC
+#ifdef Z5_M3_SD
+    refresh_power();
+    CHECK(!app_count && !strcmp(z5_hud,"Power: N/A"));
+    Z5PowerSnapshotV1 sample={.abi=1,.bytes=48,.valid=1,.battery_status=Z5_BATT_OK,
+                              .temp_valid=1,.temp_c=-3,.slot={{.valid=1,.charge_pct=77}}};
+    for (unsigned i=0;i<sizeof sample;++i) z5_power_cache.data[i]=((uint8_t *)&sample)[i];
+    z5_power_cache.sequence=2;
+    refresh_power();
+    CHECK(!strcmp(z5_hud,"Body 77% -3C"));
+#endif
     active=7;
     volatile uint32_t status=0;
     CHECK(isolate_slot(&active,2,FX_TIMEOUT,&status) && status==FX_TIMEOUT && active==3);
@@ -153,6 +194,13 @@ int main(void) {
         z5_adopt(i);
 #endif
     }
+#ifdef Z5_M3_SD
+    strcpy(z5_packages[0].id,"abcdefghijklmnopqrstuvwxyz12345");
+    refresh_power();
+    text(0,LABEL_FIRST,&native,&size);
+    CHECK(size==62 && native[0]=='A' && native[30]=='5' && !native[31]);
+    CHECK(!strcmp(z5_hud,"Body 77% -3C"));
+#endif
     for (unsigned i=0;i<8;++i) {
         CHECK(z5_power_owner(i)==(i==0));
         CHECK(project(&apps[i],true)==FX_OK && ui->count==2);
@@ -193,11 +241,20 @@ int main(void) {
     CHECK(project(&apps[7],false)==FX_OK && ui->count==2 && ui->physical_rows==2);
     CHECK(project(&apps[7],true)==FX_OK && ui->count==3 && ui->physical_rows==3);
 #ifdef Z5_M3_SD
+    text(0,LABEL_ROW+2,&native,&size);
+    CHECK(size==26 && native[8]=='R' && native[12]=='y');
     CHECK(put(&owners[7],FX_UI_DIALOG,10)==FX_OK);
-    CHECK(project(&apps[7],true)==FX_OK && ui->count==4);
-    CHECK(route(&apps[7],3)==FX_OK);
-    FxUiEvent cancel;
-    CHECK(fx_ui_poll_event(&owners[7],&cancel)==FX_OK && cancel.control==10 && cancel.event==FX_INPUT_CANCEL);
+    CHECK(project(&apps[7],true)==FX_OK && ui->count==5);
+    const char *dialog[]={"Control Proceed? [OK]","[Cancel]"};
+    for (unsigned i=0;i<2;++i) {
+        text(0,LABEL_ROW+3+i,&native,&size);
+        CHECK(size==2*strlen(dialog[i]));
+        for (unsigned j=0;j<size/2;++j) CHECK(native[j]==(uint16_t)dialog[i][j]);
+        CHECK(route(&apps[7],3+i)==FX_OK);
+        FxUiEvent event;
+        CHECK(fx_ui_poll_event(&owners[7],&event)==FX_OK && event.control==10 &&
+              event.event==(i ? FX_INPUT_CANCEL : FX_INPUT_ACCEPT) && event.value==i);
+    }
 #endif
     active=127;
     CHECK(route(&apps[7],0)==FX_STATE);

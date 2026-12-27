@@ -54,13 +54,28 @@ class CommunityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.verify_rc21(None, b"frag", recipe)
 
+    def test_metadata_and_output(self):
+        with patch("subprocess.check_output", return_value="Ubuntu clang version 24.0.2 (test)\n"):
+            self.assertEqual(build.compiler_id(), "clang-24.0.2")
+        with patch("subprocess.check_output", return_value="unknown\n"):
+            with self.assertRaises(ValueError):
+                build.compiler_id()
+        self.assertEqual(build.m3_output(None), build.OUT / "m3-sd")
+        custom = build.OUT / "custom" / "sd"
+        self.assertEqual(build.m3_output(custom), custom)
+        for path in (build.OUT, build.OUT / "../outside", build.OUT / "M2-Full/sub", build.OUT / "m1"):
+            with self.assertRaises(ValueError):
+                build.m3_output(path)
+
     def test_sd_profile(self):
         folder = ROOT / "build/m3-sd"
         if not (folder / "manifest.json").exists():
             self.skipTest("optional private SD build")
         manifest = json.loads((folder / "manifest.json").read_bytes())
         self.assertEqual(manifest["base_plugin_sha256"], build.RC21)
-        self.assertTrue(manifest["sd_only"])
+        self.assertTrue(manifest["sd_only"] and manifest["hardware_target"])
+        self.assertNotIn(bytes.fromhex("cbf27bf8727fb2e2bda041e8fa33becfa38e146ad2359be0edba7612c2c34df7"),
+                         (folder / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes())
         self.assertEqual(manifest["nor_units"], [])
         self.assertEqual(build.sha((folder / "qemu/loader.fragment").read_bytes()), build.RC21_FRAGMENT)
         self.assertEqual(build.sha((folder / "qemu/recipe.json").read_bytes()), build.RC21_RECIPE)

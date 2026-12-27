@@ -307,7 +307,7 @@ static void test_attach(void)
     FxFileInfo info;
     memcpy(&info, a.data, sizeof info);
     assert(a.bytes == 32 && info.abi == 1 && info.bytes == 32 && info.operations == 0x7e);
-    assert(info.max_chunk == 688 && info.path_bytes == 64 && !info.max_module_bytes);
+    assert(info.max_chunk == 688 && info.path_bytes == 64 && info.max_module_bytes == 1024u*1024u);
     assert(!info.reserved[0] && !info.reserved[1]);
     q.bytes = 1;
     assert(call(1) == FX_ARGUMENT);
@@ -516,6 +516,47 @@ static void test_teardown(void)
     assert(card.opens == card.closes + card.retired + 2); /* two failed opens */
 }
 
+static void test_quota(void)
+{
+    files = (M3Files){.ops=files.ops};
+    files.ops.write_refused = NULL;
+    card = (Card){.epoch=22, .limit=3};
+    media = (M3Media){&card, 22, 'A'};
+    assert(attach(1, "quota") == FX_OK && attach(2, "other") == FX_OK);
+    assert(open_as(1, "first", FX_FILE_READ_WRITE) == FX_OK);
+    uint64_t first = a.value[0];
+    assert(io(FX_FILE_WRITE, first, 10) == FX_OK && a.value[0] == 3);
+    assert(close_as(1, first) == FX_OK);
+    assert(open_as(1, "second", FX_FILE_READ_WRITE) == FX_OK);
+    uint64_t second = a.value[0];
+    FxFileSeekRequest seek = {.handle=second, .whence=FX_SEEK_SET, .offset=M3_WRITE_QUOTA};
+    request(FX_FILE_SEEK, &seek, sizeof seek);
+    assert(call(1) == FX_OK && io(FX_FILE_WRITE, second, 1) == FX_BUDGET && card.writes == 1);
+    seek.offset = 0;
+    card.limit = M3_CHUNK;
+    for (unsigned left = M3_WRITE_QUOTA - 4; left;) {
+        uint32_t n = left < M3_CHUNK ? left : M3_CHUNK;
+        request(FX_FILE_SEEK, &seek, sizeof seek);
+        assert(call(1) == FX_OK && io(FX_FILE_WRITE, second, n) == FX_OK);
+        left -= n;
+    }
+    request(FX_FILE_SEEK, &seek, sizeof seek);
+    assert(call(1) == FX_OK);
+    unsigned before = card.writes;
+    assert(io(FX_FILE_WRITE, second, 2) == FX_BUDGET && card.writes == before);
+    assert(io(FX_FILE_WRITE, second, 1) == FX_OK && files.written[0] == M3_WRITE_QUOTA);
+    assert(io(FX_FILE_WRITE, second, 1) == FX_BUDGET && card.writes == before+1);
+    assert(m3_files_detach(&files, 1) == FX_OK && attach(1, "quota") == FX_OK);
+    assert(open_as(1, "third", FX_FILE_WRITE_TRUNCATE) == FX_BUDGET);
+    assert(open_as(1, "second", FX_FILE_READ_ONLY) == FX_OK);
+    assert(open_as(2, "first", FX_FILE_READ_WRITE) == FX_OK);
+    FxFileRequest r = {.handle=a.value[0], .bytes=1};
+    request(FX_FILE_WRITE, &r, sizeof r);
+    q.data[q.bytes++] = 1;
+    assert(call(2) == FX_OK && files.written[1] == 1);
+    assert(m3_files_detach(&files, 1) == FX_OK && m3_files_detach(&files, 2) == FX_OK);
+}
+
 #ifdef M3_COMPARE_POWER
 #include "power_status.h"
 
@@ -576,6 +617,7 @@ int main(void)
     test_io();
     test_floor_and_abort();
     test_teardown();
+    test_quota();
 #ifdef M3_COMPARE_POWER
     differential();
 #endif

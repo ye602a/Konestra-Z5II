@@ -16,11 +16,18 @@ import m2_exfat
 import m2_sd
 import native_menu
 import menu_replay as proof
-from build import OUT, ensure, sha, verify, M3_GOLDEN, RC21, RC21_FRAGMENT, RC21_RECIPE
+from build import OUT, ensure, sha, verify, RC21, RC21_FRAGMENT, RC21_RECIPE
 
 
-# Scratch plus all ten shadows and per-allocation overhead (m2_guard_v2.h).
-M3_VNVM_RESERVE = 202808 + 835120 + 11 * 128
+M3_GOLDEN = {
+    "wl_hello_default_portable.wlm": "cbf27bf8727fb2e2bda041e8fa33becfa38e146ad2359be0edba7612c2c34df7",
+    "wl_demo_default_portable.wlm": "505bf5e3e01f92d40ca01d14a7d83b89b18175fdb1a8fb56b4446b2b614feaf4",
+}
+
+# Scratch and shutdown shadows, scene store + command list, 32 KiB
+# shared copy buffers and 128 B overhead per possible allocation.
+M3_VNVM_RESERVE = 202808 + 99896 + 202736 + 3*128 + 65632 + 128 + 32768 + 32*128
+HUD_ROW = 0x7ff2
 
 
 class Display(native_menu.Display):
@@ -35,6 +42,9 @@ class Display(native_menu.Display):
                 ("demo_back", "down", proof.HELLO, 1),
                 ("back", "ok", proof.MAIN, 1),
                 ("exit", "left", proof.SETUP, 0))]
+
+        self.main_top = None
+        self.hud = None
 
     def stage(self, images, manifest):
         super().stage(images, manifest)
@@ -73,7 +83,7 @@ class Display(native_menu.Display):
             self.failed = "attach"
             return []
         if self.args.case == "Q3-headless":
-            self.plan = []
+            self.plan = self.plan[:11] + [proof.Step("exit", "left", proof.SETUP, 0, 0)]
             until = time.monotonic() + 65
             while not stats.shell and not stats.first_error and time.monotonic() < until:
                 time.sleep(.2)
@@ -86,7 +96,8 @@ class Display(native_menu.Display):
             after = menu.ptr(qmp.words(address, 2))
             print("post-exit power sequence", before, after, flush=True)
             ensure(before >= 2 and after >= before + 2, "resident power polling stopped")
-            return []
+            self.qmp = qmp
+            return super().survey(qmp, stats, ticks)
         if self.args.case == "Q3-vnvm-busy-menu" or getattr(self.args, "seed_only", False):
             self.plan = []
             until = time.monotonic()+65
@@ -110,25 +121,51 @@ class Display(native_menu.Display):
         self.qmp = qmp
         return super().survey(qmp, stats, ticks)
 
-    def demo_text(self):
+    def native_text(self, ident):
         # Native GUI owns two cached pointers. Check both while the VM is frozen.
         qmp = self.qmp
         qmp.call("stop")
         try:
             rows = menu.snapshot(qmp)["content"]
-            row = next(int(r["address"], 16) for r in rows if r["id"] == 0x7fa0)
+            row = next(int(r["address"], 16) for r in rows if r["id"] == ident)
             cache = menu.ptr(qmp.words(row+0x68, 2))
             ptr = menu.ptr(qmp.words(cache+0x28, 2))
             ensure(menu.ddr(ptr) and ptr == menu.ptr(qmp.words(cache+0x80, 2)), "native row cache")
-            return struct.pack("<12I", *qmp.words(ptr, 12)).decode("utf-16le").split("\0")[0]
+            return struct.pack("<24I", *qmp.words(ptr, 24)).decode("utf-16le").split("\0")[0]
         finally:
             qmp.call("cont")
 
+    def content_changed(self, frame, previous, state, step):
+        # Generic ACTIONs need not change their labels. Use the module's
+        # actual BSS and the queue counters, still requiring fresh scanout.
+        if self.args.case in ("Q3-upstream-wlm", "Q3-large-wlm") and step.name in ("ok", "center"):
+            return (state.get("module") == [2, step.presses] and
+                    all(state["ui"][k] == step.presses for k in ("actions", "delivered", "consumed")))
+        return super().content_changed(frame, previous, state, step)
+
     def frame_ready(self, frame, step):
         if self.args.profile in ("m2-full", "m3-sd") and step.name in ("demo", "play", "pause", "demo_back"):
-            label = self.demo_text()
+            label = self.native_text(0x7fa0)
             print(step.name, "native", repr(label), flush=True)
             ensure(label.startswith("Pause" if step.name == "play" else "Play"), "demo placeholder or stale row")
+        if step.page == proof.MAIN and self.args.profile == "m3-sd":
+            if (frame["width"], frame["height"]) != (1280, 960) or not 72 <= frame["rows"] <= 77:
+                return False
+            if not 150000 < frame["lit"] < 520000:
+                return False
+            if self.main_top is None:
+                self.main_top = frame["top"]
+                self.hud = self.native_text(HUD_ROW)
+                print("native status", repr(self.hud), "first row", self.main_top, flush=True)
+                ensure(self.hud == "Body 0% 0C", "dedicated power status")
+                if self.args.case != "Q3-headless":
+                    titles = [self.native_text(i) for i in (0x7f70, 0x7f71)]
+                    print("plugin titles", titles, flush=True)
+                    expected = (["Wl_hello_default_portable", "Wl_demo_default_portable"]
+                                if self.args.case == "Q3-upstream-wlm" else
+                                ["Large" if self.args.case == "Q3-large-wlm" else "Hello", "Demo"])
+                    ensure(titles == expected, "clean plugin titles")
+            return abs(frame["top"] - (self.main_top + 78 * step.row)) <= 2
         if step.page == proof.MAIN:
             return ((frame["width"], frame["height"]) == (1280, 960) and
                     abs(frame["top"] - (237 + 78 * step.row)) <= 2 and
@@ -142,7 +179,12 @@ class Display(native_menu.Display):
                 return False
             state = dict(state, count=41)
         if step.page == proof.MAIN:
-            if state.get("count") != 3:
+            if self.args.profile == "m3-sd":
+                app_rows = [] if self.args.case == "Q3-headless" else [0x7f70, 0x7f71]
+                ids = app_rows + [HUD_ROW, 0x7ff3]
+                if state.get("count") != len(ids) or state.get("rows") != ids:
+                    return False
+            elif state.get("count") != 3:
                 return False
             state = dict(state, count=2)
         return proof.matches(state, step, True)
@@ -260,6 +302,8 @@ def run(args, seed=None):
     fault = args.case == "Q3-fault"
     m3 = args.profile == "m3-sd"
     headless = args.case == "Q3-headless"
+    large = args.case == "Q3-large-wlm"
+    ensure(not large or (m3 and not args.plugins), "large package test needs M3")
     community = headless or args.case == "Q3-upstream-wlm"
     ensure(not community or (m3 and not args.plugins and args.golden_dir), "need m3-sd and --golden-dir")
     full = m3 or args.profile == "m2-full"
@@ -270,7 +314,7 @@ def run(args, seed=None):
     # Use a single resident Hello for the positive control. The actual
     # three-module cases must preserve the shutdown and lazy block budget.
     single_seed = m3 and getattr(args, "seed_only", False)
-    refused = m3 and vnvm and not single_seed
+    refused = m3 and vnvm and not single_seed and not pair
     ensure(not formatting or (full and not args.plugins), "format case requires full root layout")
     ensure(not vnvm or (full and not args.plugins), "VNVM case requires full root layout")
     if busy:
@@ -304,7 +348,7 @@ def run(args, seed=None):
         modules = ["FENESTRA/m3_probe.wlm"] if community else [card.HELLO, "FENESTRA/demo.wlm", m2_sd.FK]
         if single_seed:
             modules = [card.HELLO]
-        elif pair:
+        elif pair or large:
             modules = [card.HELLO, "FENESTRA/demo.wlm"]
         for name in (card.FRAG, card.RECIPE, card.BOOT, card.PORT, *modules):
             key = "qemu/" + Path(name).name if m3 and name in modules else name
@@ -314,6 +358,19 @@ def run(args, seed=None):
         if m3:
             ensure(sha(files[card.FRAG]) == RC21_FRAGMENT and sha(files[card.RECIPE]) == RC21_RECIPE,
                    "RC2.1 drift")
+        if large:
+            # Pad a local portable v2 fixture, keeping the executable
+            # segments and entrypoint intact. Recompute size and body hash.
+            package = bytearray(files.pop(card.HELLO)).ljust(80 * 1024, b"\0")
+            demo = files.pop("FENESTRA/demo.wlm")
+            struct.pack_into("<I", package, 88, len(package))
+            package[56:88] = bytes.fromhex(sha(package[128:]))
+            files["FENESTRA/tiny.wlm"] = bytes(127)
+            files["FENESTRA/oversize.wlm"] = bytes(256 * 1024 + 1)
+            files["FENESTRA/large.wlm"] = bytes(package)
+            files["FENESTRA/demo.wlm"] = demo
+            print("large.wlm", len(package), sha(package), flush=True)
+            return files
         if community:
             if headless:
                 return files
@@ -446,7 +503,10 @@ def run(args, seed=None):
             return
         print("menu steps", len(d["menu"]), flush=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete navigation")
+        if m3 and not (busy or single_seed):
+            ensure(display.hud == d["hud"] == "Body 0% 0C", "native HUD vs diagnostic")
         if headless:
+            ensure(d["ui"][8] and not d["ui"][14] and len(d["menu"]) == 12, "headless menu")
             ensure(len(d["sessions"]) == 1 and d["power_polls"] > 1 and d["full"][6] == 4 and
                    not d["port"]["fault"] and not any(d["rejected"]), "headless admission")
             probe = d["sessions"][0]
@@ -457,7 +517,7 @@ def run(args, seed=None):
                    min(d["pool_free"], d["pools"][2]) >= 7864320, "headless memory")
             vnvm_records(args.out / "written.img", None, probe=True)
             return
-        expected = 1 if single_seed else 3 if pair else 7
+        expected = 1 if single_seed else 3 if pair or large else 7
         ensure(d["port"]["seen"] == expected and d["port"]["prepared"] == (3 if fault else expected) and
                d["control"]["gate"] == 42 and d["hook"] == (full or not dynamic), "attach")
         if full:
@@ -473,7 +533,9 @@ def run(args, seed=None):
             pools = d["pools"]
             ensure(pools[1] == pools[3] == d["heap_free"] and pools[1] > 0, "Heap delta")
             total = sum(len(v)+1 for k, v in original.items() if k.endswith(".wlm"))
-            ensure(pools[5] == (total if community or single_seed or pair else 13094 if fault else 20710)
+            if large:
+                total = len(original["FENESTRA/large.wlm"]) + len(original["FENESTRA/demo.wlm"]) + 2
+            ensure(pools[5] == (total if large or community or single_seed or pair else 13094 if fault else 20710)
                    and not pools[6], "package allocation")
             floor = 7864320 if m3 else 7340032 if vnvm else 8126464
             ensure(min(pools[2], d["pool_free"]) >= floor, "General floor")
@@ -518,7 +580,8 @@ def run(args, seed=None):
         ensure(d["metrics"][4] and d["metrics"][5] and d["metrics"][6:8] == [1, 2], "demo frames")
         ensure((7340031 if vnvm else 7864320) < d["pool_free"] <= 0xb00000, "Pool 0 tail")
         title = "Wl_hello_default_portable" if community else "Hello"
-        ensure(d["hud"] == (title+" 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
+        if not m3:
+            ensure(d["hud"] == (title+" 0% 0C" if dynamic else "Hello | Body 0% 0C"), "power HUD")
         ensure(d["ui"][4] == 256 and 0 < d["ui"][6] < 250000 and d["ui"][19] == 2 and
                d["power_polls"] > 1 and d["menu"][13]["module"] == [2, 2], "menu")
         for session in d["sessions"]:
@@ -527,6 +590,11 @@ def run(args, seed=None):
         if args.plugins:
             ensure(d["coverage"]["FENESTRA/PLUGINS/fk754.wlm"] == [16, 16] and
                    d["coverage"]["FENESTRA/corrupt.wlm"] == [5, 5], "nested scan")
+        if large:
+            ensure(d["rejected"][0] == 2 and d["rejected"][2:] == [9, 0] and
+                   d["port"]["hello"]["size"] == 81920 and d["coverage"]["FENESTRA/large.wlm"] == [160, 160]
+                   and d["metrics"][3] == 2 and d["menu"][13]["module"] == [2, 2], "large admission")
+            return
         if pair:
             ensure(len(d["sessions"]) == 2 and not any(d["fk"]), "two-module capacity")
             return
@@ -562,7 +630,7 @@ if __name__ == "__main__":
         cli.add_argument("--" + arg, type=Path, required=True)
     cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full", "m3-sd"), default="m2-base")
     cli.add_argument("--golden-dir", type=Path)
-    cli.add_argument("--case", choices=("Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
+    cli.add_argument("--case", choices=("Q3-large-wlm", "Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
     cli.add_argument("--plugins", action="store_true", help="nested fk754 plus damaged root module")
     options = cli.parse_args()
     run(options)

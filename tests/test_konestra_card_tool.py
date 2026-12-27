@@ -253,6 +253,17 @@ class CardTests(unittest.TestCase):
         self.cli(*self.args, rc=2)
         self.assertFalse(self.tree())
 
+    def test_m3_module_limit(self):
+        name = "FENESTRA/large.wlm"
+        for size in (256 * 1024, 256 * 1024 + 1):
+            write(self.build / name, b"z" * size)
+            files = {p.relative_to(self.build).as_posix(): {
+                "bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                     for p in (self.build / "FENESTRA").rglob("*") if p.is_file()}
+            write(self.build / "manifest.json", json.dumps({"m1_profile": "m3-sd", "files": files}).encode())
+            self.cli(*self.args, rc=0 if size == 256 * 1024 else 2)
+            self.assertEqual((self.card / name).stat().st_size, 256 * 1024)
+
     def test_all_blocks(self):
         sizes = [32780, 53740, 80748, 80748, 99896, 144692, 64112, 16, 75652, 202736]
         for block, size in zip([7, 13, 14, 15, 16, 17, 76, 79, 85, 87], sizes):
