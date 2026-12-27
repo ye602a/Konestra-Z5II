@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Synthetic Gate 1 checks. No camera, proprietary input or generated build required."""
 import base64
 import shutil
@@ -32,7 +33,7 @@ class TestM1(unittest.TestCase):
             self.assertFalse(pack.inspect_p0_bootloader(head)["bootloader_code_matches_ref"])
 
     def test_canonical_runs(self):
-        size=0xc10000
+        size=(max(max(units) for units in pack.PROFILES.values())+1)*65536-pack.EG_OFFSET
         stock=bytes(size)
         for profile,units in pack.PROFILES.items():
             with self.subTest(profile=profile),patch.object(pack,"EG_SIZE",size):
@@ -91,6 +92,19 @@ class TestM1(unittest.TestCase):
                 diag.parse_fx10_diag(raw[:offset]+b"\xff"+raw[offset+1:])
         with self.assertRaises(ValueError):
             diag.parse_fx10_diag(raw[:-1])
+
+    def test_full_scalars(self):
+        raw = bytearray(diag.make_demo_fx10_payload())
+        self.assertNotIn("m2_full", diag.parse_fx10_diag(raw))
+        struct.pack_into("<4s17I", raw, 0x700, b"M2F2", 3, 16, 1, 1, 1, 1, 7, 0, 2,
+                         0x80005010, 3, 1, 1, 2, 0, 2, 1)
+        result = diag.parse_fx10_diag(raw)
+        self.assertEqual(result["m2_full"]["format_last_rc"], 0x80005010)
+        self.assertEqual(result["power_raw"]["usb_charge_state"], 2)
+        self.assertEqual(result["power_raw"]["prop_5a00"], 1)
+        for offset in (0x88, 0x130, 0x258, 0x458, 0x680, 0x6b0, 0x6c0, 0x6ff, 0x700, 0x748, 4095):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                diag.parse_fx10_diag(raw[:offset]+b"\xff"+raw[offset+1:])
 
     def test_bridge_deadline(self):
         # Use real OS pipes. Never open a device, even on a host with a bridge installed.

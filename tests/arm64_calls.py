@@ -433,6 +433,17 @@ def no_media_calls(t):
     for name, args in (("read", (1, DATA+256, 1, OUT)), ("write", (1, DATA+256, 1, OUT, 0)),
                        ("close", (1,)), ("directory.next", (1, DATA+0x2000)), ("directory.close", (1,))):
         require(t.call("camera.card."+name, *args) == 0x80002000, "no handle " + name)
+    paths = []
+
+    def unlink_path(m, pc, size, ctx):
+        paths.append(m.reg_read(cpu.UC_ARM64_REG_X0))
+
+    hook = t.m.hook_add(uc.UC_HOOK_CODE, unlink_path, begin=0x408cc7e0, end=0x408cc7e0)
+    try:
+        result = t.call("card.unlink", DATA)
+        require(paths == [DATA] and result == 0x80001003, f"unlink x0/rc {paths} {result:#x}")
+    finally:
+        t.m.hook_del(hook)
     require(t.load(lock) == 0xffffffff, "card lock balance")
 
 
@@ -537,6 +548,89 @@ def auxiliary_probes(t):
                 expected in bytes(t.m.mem_read(SP-16384, 16384)), "printf variadic arguments")
 
 
+def scene_calls(t, eg):
+    # C 1.20: exercise the native subscription and single-slot notification,
+    # stopping only at the RTOS signal and the graphics driver boundaries.
+    t.symbols.update({"scene.enable": 0x403bc234, "scene.post": 0x403ee780,
+                      "scene.take": 0x403ee7cc, "scene.flag": 0x403e6b9c,
+                      "scene.signal": 0x403e6c68, "scene.route": 0x4039c680,
+                      "scene.bind": 0x4034a04c, "scene.target": 0x403491d0,
+                      "scene.init": 0x40349134, "scene.size": 0x4034c0a0,
+                      "scene.layer": 0x403fd95c})
+    event = 634
+    header = (Path(__file__).resolve().parents[1] / "port-z5ii/m3_display.h").read_text()
+    require(f"Z5_SCENE_EVENT={event} " in header, "event changed")
+    for start, count in ((0x429a4c98, 536), (0x429a5d58, 305), (0x429a66e0, 24)):
+        require(all(v.word(eg, start+8*i+4) != event for i in range(count)), "native mapping")
+    # Reject any aligned native row record, including inert navigation entries.
+    token = struct.pack("<Q", event)
+    offset = eg.find(token, v.RX_END-v.BASE)
+    while offset >= 0 and offset+32 <= len(eg):
+        if not offset % 8:
+            callback, condition, selector = struct.unpack_from("<QQQ", eg, offset+8)
+            require(selector > 1764 or any(p and not v.RX <= p < v.RX_END
+                                           for p in (callback, condition)), "native event collision")
+        offset = eg.find(token, offset+1)
+    t.store(DATA, DATA+128, 8)
+    t.store(DATA+128, event, 8)
+    t.store(DATA+160, 1015, 8)
+    t.store(0xa0341d9cc+event, 0, 1)
+    t.store(0xa0341dc70+event, 0, 1)
+    require(not t.call("scene.post", event), "unsubscribed")
+    t.call("scene.enable", DATA)
+    require(t.call("scene.post", event) == 1 and not t.call("scene.post", event), "coalesce")
+    require(t.call("ui.event-index", DATA+128, event) == 0, "scene row event")
+    flag = t.call("scene.flag", bits=64)
+    require(flag == 0xa0341ae68, "menu flag")
+    t.store(flag, DATA+64, 8)
+    t.store(DATA+64, 37)
+    trace = []
+
+    def boundary(m, pc, size, ctx):
+        trace.append((pc, [m.reg_read(cpu.UC_ARM64_REG_X0+i) for i in range(5)]))
+        m.reg_write(cpu.UC_ARM64_REG_X0, int(pc == 0x402f093c))
+        m.reg_write(cpu.UC_ARM64_REG_PC, m.reg_read(cpu.UC_ARM64_REG_LR))
+
+    hooks = [t.m.hook_add(uc.UC_HOOK_CODE, boundary, begin=p, end=p) for p in
+             (0x401834a8, 0x4017b5dc, 0x405134a0, 0x402efd30, 0x402efd44,
+              0x40339cf0, 0x402f0be0, 0x402f093c)]
+    try:
+        t.call("scene.signal", flag, 4)
+        require(trace[1][0] == 0x4017b5dc and trace[1][1][:2] == [37, 4], "task set flag")
+        t.store(DATA+0xd0, 1)
+        t.store(DATA+0xe0, 0x405134a0, 8)
+        t.call("scene.route", DATA, 5, 0)
+        require(trace[-1][0] == 0x405134a0 and trace[-1][1][:2] == [5, 0], "menu route")
+        require(t.call("scene.take", event) == 1 and not t.call("scene.take", event), "once")
+        t.store(0xa03064220, 0, 8)
+        for mode, layer in enumerate((2, 3, 1, 2)):
+            t.store(0xa03422184, mode)
+            require(t.call("scene.layer", 2) == layer, "content layer")
+            for bank, device in enumerate((1, 2, 4)):
+                target = t.call("scene.target", 1, device, layer, bits=64)
+                require(target == 0xa03064268 + bank*0x1938 + layer*0x208 + 0xb0, "target bank")
+                require(t.call("scene.init", device, 1, layer, 0xa028340d8, 0) == 1, "init")
+                require(t.call("scene.size", device, 1, layer) == 720 | 480 << 16, "initial dimensions")
+                buf = DATA+512+bank*128
+                t.store(target+0x28, 0, 8)
+                trace.clear()
+                require(t.call("scene.bind", 1, device, layer, 1) == 1 and not trace, "empty bind")
+                t.store(target+0x28, buf, 8)
+                dim = (720 | 480 << 16, 960 | 640 << 16, 640 | 422 << 16)[bank]
+                t.store(target+8, dim)
+                require(t.call("scene.size", device, 1, layer) == dim, "live dimensions")
+                for held in (0, 1):
+                    trace.clear()
+                    require(t.call("scene.bind", 1, device, layer, held) == 1, "bind")
+                    order = [0x40339cf0, 0x402f0be0, 0x402f093c]
+                    require([p for p, _ in trace] == (order if held else [0x402efd30, *order, 0x402efd44]),
+                            "graphics mutex ownership")
+                    require(dict(trace)[0x402f0be0][:3] == [1, buf, dim], "target")
+    finally:
+        for hook in hooks:
+            t.m.hook_del(hook)
+
+
 def run(p0):
     eg = v.read_eg(p0)
     p = v.profile()
@@ -553,6 +647,8 @@ def run(p0):
     pool_calls(t)
     editor_field(t)
     auxiliary_probes(t)
+    t.m.ctl_flush_tb()
+    scene_calls(t, eg)
     require(set(p["functions"]).issubset(t.calls), "unexercised function")
     return {"schema": "fenestra-z5ii.calls/v1", "engine": "unicorn " + uc.__version__,
             "firmware": v.EG_SHA, "environment": "isolated synthetic RAM, no hardware",

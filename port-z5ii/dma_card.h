@@ -4,27 +4,54 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
+#ifdef Z5_M2_FULL
+enum { Z5_CHUNK = 8192 };
+#else
 enum { Z5_CHUNK = 2048 };
+#endif
 
 #ifndef Z5_DMA_TEST
 static inline int z5_mounted(void) {
+#ifdef Z5_M2_FULL
+    uint32_t owner = atomic_load((const _Atomic uint32_t *)0x401ff6a0);
+    if (owner > 1) return 0;
+    uint32_t drive = atomic_load((const _Atomic uint32_t *)0x401ff6d0) - 1u;
+#else
     uint32_t drive = ((uint32_t (*)(const char *))0x408d14c8)("A:");
+#endif
     return drive <= 1 && !((uint32_t (*)(uint32_t))0x408d1468)(drive);
 }
 static inline int z5_media_ready(void) {
+#ifdef Z5_M2_FULL
+    unsigned owner = atomic_load((const _Atomic uint32_t *)0x401ff6a0);
+    if (owner > 1) return 0;
+    uint32_t changed = atomic_load((const _Atomic uint32_t *)0x401ff6ac) ^
+                       atomic_load((const _Atomic uint32_t *)0x401ff6c8);
+    if ((changed >> (16 * owner)) & 0xffffu) return 0;
+#endif
     return !(atomic_load((const _Atomic uint32_t *)0x401ff004) & 4u) && z5_mounted();
 }
+#ifdef Z5_M3_SD
+static inline void z5_sync_range(uint8_t *p, int before, unsigned bytes) {
+#else
 static inline void z5_sync(uint8_t *p, int before) {
+    enum { bytes = Z5_CHUNK };
+#endif
     uint64_t ctr;
     __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
     unsigned stride = 4u << ((ctr >> 16) & 15u);
     if (stride > 64u) stride = 64u;
-    for (unsigned i = 0; i < Z5_CHUNK; i += stride) {
+    for (unsigned i = 0; i < bytes; i += stride) {
         if (before) __asm__ volatile("dc civac, %0" :: "r"(p+i) : "memory");
         else __asm__ volatile("dc ivac, %0" :: "r"(p+i) : "memory");
     }
     __asm__ volatile("dsb sy" ::: "memory");
 }
+#ifdef Z5_M3_SD
+static inline void z5_sync(uint8_t *p, int before) {
+    z5_sync_range(p, before, Z5_CHUNK);
+}
+#endif
 #define Z5_NATIVE_READ ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))0x402e6bd4)
 #endif
 

@@ -20,8 +20,13 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
         return false;
 
     /* Native calls finish before the odd sequence, including any mutex wait. */
+#ifdef Z5_M2_FULL
+    Z5RawPowerInfo140 raw = {0};
+    uint32_t status = UINT32_MAX;
+#else
     Z5RawPowerInfo140 raw;
     uint32_t status;
+#endif
     int32_t temp;
     src->info(src->context, &raw);
 #ifdef Z5_DYNAMIC
@@ -30,6 +35,9 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
 #endif
     src->status(src->context, &status);
     bool measured = src->temperature(src->context, &temp);
+#ifdef Z5_M2_FULL
+    z5_full_power(raw.valid, status, raw.usb_charge_state, raw.ac_power, p4, p5);
+#endif
 
     Z5PowerSnapshotV1 s = {
         .abi = Z5_POWER_ABI, .bytes = sizeof s, .active_slot = Z5_NO_SLOT,
@@ -78,7 +86,16 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
         atomic_store(&cache->data[i], bytes[i]);
 #ifdef Z5_DYNAMIC
     bool known = s.valid && p4 <= 2 && p5 <= 1;
+#ifdef Z5_M3_SD
+    /* Z5RawPowerInfo140 +4 is Nikon power-source mode S (M6GA
+     * power_status.c, R117): 1 = body battery, 3/4 = external AC/PD.
+     * Keep the legacy usb_charge_state name for ABI/source compatibility. */
+    bool mode_ext = (s.usb_charge_state == 3u || s.usb_charge_state == 4u);
+    bool active = s.valid && (p4 == 1 || p5 == 1 || mode_ext || s.ac_power != 0);
+    atomic_store(&cache->external, active ? 2u : known ? 1u : 0u);
+#else
     atomic_store(&cache->external, known ? 1u + (p4 == 1 || p5 == 1) : 0u);
+#endif
 #endif
     atomic_store(&cache->sequence, seq + 2);
     return true;

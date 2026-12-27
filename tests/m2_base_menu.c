@@ -12,10 +12,32 @@
 #include "z5_slim_menu_text.h"
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"line %d: %s\n",__LINE__,#c); return 1; } } while (0)
 
+#ifdef Z5_M2_FULL
+char z5_drive='A';
+#endif
 static const uint8_t portable[32]=FX_MODULE_PORTABLE_IDENTITY_INIT, identity[32]={0};
 static FxModule catalog[8];
 Z5Package z5_packages[8];
 unsigned z5_count;
+#ifdef Z5_M3_SD
+#include "z5_power_status.h"
+#include "m3_display.h"
+Z5PowerCache z5_power_cache;
+static unsigned source_mode,ac,p4,p5;
+static void power_info(void *ctx,Z5RawPowerInfo140 *raw) {
+    (void)ctx;
+    raw->valid=1;
+    raw->usb_charge_state=source_mode;
+    raw->ac_power=ac;
+    raw->slot[0].charge_pct=77;
+}
+static void power_status(void *ctx,uint32_t *v) { (void)ctx; *v=Z5_BATT_OK; }
+static bool power_temp(void *ctx,int32_t *v) { (void)ctx; *v=-3; return true; }
+static uint32_t power_prop(void *ctx,uint32_t id) { (void)ctx; return id==0x4f00 ? p4 : p5; }
+void z5_full_power(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f) {
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+}
+#endif
 #include "base_functions.h"
 #ifdef Z5_DYNAMIC
 static _Atomic uint32_t active;
@@ -25,6 +47,10 @@ bool z5_slot_online(unsigned i) { return (atomic_load(&active)&(1u<<i))!=0; }
 static FxResult put(FxPlatformOwner *o,unsigned kind,unsigned id) {
     FxUiControl c={.abi=1,.bytes=sizeof c,.id=id,.parent=id==1 ? 0 : 1,.kind=kind,
                    .flags=FX_UI_VISIBLE|FX_UI_ENABLED,.label="Control"};
+#ifdef Z5_M3_SD
+    if (kind==FX_UI_DIALOG) memcpy(c.text,"Proceed?",9);
+    if (id==9) memcpy(c.text,"Ready",6);
+#endif
     FxServiceRequest q={.operation=FX_S_UI,.arg={FX_UI_PUT},.bytes=sizeof c};
     FxServiceReply a={0};
     memcpy(q.data,&c,sizeof c);
@@ -41,6 +67,29 @@ static int packages(void) {
     word(pkg+144,FX_READ|FX_EXECUTE); word(pkg+148,4);
     fx_sha256(pkg+128,28,pkg+56);
     uint8_t data[0x220]={0};
+#ifdef Z5_M3_SD
+    Z5Package boundary={0};
+    memcpy(data,"BIG.WLM",8);
+    word(data+0x218,127);
+    CHECK(candidate(&boundary,data,0)==-1);
+    word(data+0x218,128);
+    CHECK(candidate(&boundary,data,0)==1);
+    word(data+0x218,256*1024);
+    CHECK(candidate(&boundary,data,1)==1);
+    word(data+0x218,256*1024+1);
+    CHECK(candidate(&boundary,data,1)==-1);
+    word(data+0x21c,1);
+    word(data+0x218,128);
+    CHECK(candidate(&boundary,data,1)==-1);
+    word(data+0x21c,0);
+    static uint8_t padded[80*1024];
+    memcpy(padded,pkg,sizeof pkg);
+    word(padded+88,sizeof padded);
+    fx_sha256(padded+128,sizeof padded-128,padded+56);
+    word(data+0x218,sizeof padded);
+    CHECK(candidate(&boundary,data,1)==1 && inspect(&boundary,padded,sizeof padded)==FX_OK);
+    CHECK(!z5_count);
+#endif
     word(data+0x218,sizeof pkg);
     for (;z5_count<Z5_MODULES;++z5_count) {
         Z5Package *p=&z5_packages[z5_count];
@@ -57,8 +106,35 @@ static int packages(void) {
         word(pkg+116,1);
         word(pkg+108,FX_SDK_NATIVE);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+#ifdef Z5_M3_SD
+        word(pkg+108,0x370000);
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_OK && !p->pinned_fk && p->allowed==0x370000);
+        Z5Package fake={.id="fk754",.package_size=sizeof pkg};
+        CHECK(inspect(&fake,pkg,sizeof pkg)==FX_CAPABILITY);
+        pkg[24]^=1;
+        CHECK(inspect(p,pkg,sizeof pkg)==FX_INTEGRITY);
+        pkg[24]^=1;
+        uint8_t ext[172]={0};
+        memcpy(ext,pkg,128);
+        memcpy(ext+144,pkg+128,28);
+        word(ext+12,144); word(ext+88,sizeof ext); word(ext+148,168);
+        word(ext+108,FX_SDK_MENU); word(ext+128,FX_SDK_MEMORY|FX_SDK_SIMD);
+        fx_sha256(ext+128,44,ext+56);
+        Z5Package optional={.id="optional",.package_size=sizeof ext};
+        CHECK(inspect(&optional,ext,sizeof ext)==FX_OK && optional.allowed==(FX_SDK_MENU|FX_SDK_MEMORY));
+        word(ext+128,FX_SDK_NATIVE);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)==FX_CAPABILITY);
+        word(ext+128,0); word(ext+136,FX_MODULE_HEADER_FLAG_INIT_ARRAY);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)!=FX_OK);
+        word(ext+136,0); word(ext+160,FX_READ|FX_SEG_NOR_DECL);
+        fx_sha256(ext+128,44,ext+56);
+        CHECK(inspect(&optional,ext,sizeof ext)!=FX_OK);
+#else
         word(pkg+108,FX_SDK_FILES);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_CAPABILITY);
+#endif
         word(pkg+108,FX_SDK_MENU);
         word(pkg+92,1);
         CHECK(inspect(p,pkg,sizeof pkg)==FX_BOUNDS);
@@ -78,6 +154,22 @@ int main(void) {
     z5_ui=&log;
     ui->texts=(z5_slim_text_table){ui->slots,Z5_SLOTS,true};
 #ifdef Z5_DYNAMIC
+#ifdef Z5_M3_SD
+    refresh_power();
+    CHECK(!app_count && !strcmp(z5_hud,"Power: N/A"));
+    Z5PowerSource source={NULL,power_info,power_status,power_temp,power_prop};
+    z5_power_cache_init(&z5_power_cache);
+    const struct { unsigned mode,ac,p4,p5; bool external; } cases[]={
+        {1,0,0,0,false}, {3,0,0,0,true}, {4,0,0,0,true}, {1,1,0,0,true},
+        {1,0,1,0,true}, {1,0,0,1,true}, {1,0,0,0,false}, {0,0,0,0,false}
+    };
+    for (unsigned i=0;i<sizeof cases/sizeof *cases;i++) {
+        source_mode=cases[i].mode; ac=cases[i].ac; p4=cases[i].p4; p5=cases[i].p5;
+        CHECK(z5_power_poll_task_update(&z5_power_cache,&source));
+        refresh_power();
+        CHECK(!strcmp(z5_hud,cases[i].external ? "Body 77% -3C EXT" : "Body 77% -3C"));
+    }
+#endif
     active=7;
     volatile uint32_t status=0;
     CHECK(isolate_slot(&active,2,FX_TIMEOUT,&status) && status==FX_TIMEOUT && active==3);
@@ -96,7 +188,11 @@ int main(void) {
     CHECK(z5_slim_text_resolve(&ui->texts,0,LABEL_ROW,&pin,&size,NULL,NULL)==Z5_TEXT_BORROWED);
     label(LABEL_ROW,"Two");
     text(0,LABEL_ROW,&native,&size);
+#ifdef Z5_M2_FULL
+    CHECK(native==ui->loan[LABEL_ROW-N] && native[0]=='T' && pin[0]=='O' && size==6);
+#else
     CHECK(native==ui->rendered[LABEL_ROW-N] && native[0]=='T' && pin[0]=='O' && size==6);
+#endif
     z5_slim_text_release(ui->slots[LABEL_ROW-N].dynamic,pin);
 #else
     label(3270,"Last");
@@ -119,6 +215,13 @@ int main(void) {
         z5_adopt(i);
 #endif
     }
+#ifdef Z5_M3_SD
+    strcpy(z5_packages[0].id,"abcdefghijklmnopqrstuvwxyz12345");
+    refresh_power();
+    text(0,LABEL_FIRST,&native,&size);
+    CHECK(size==62 && native[0]=='A' && native[30]=='5' && !native[31]);
+    CHECK(!strcmp(z5_hud,"Body 77% -3C"));
+#endif
     for (unsigned i=0;i<8;++i) {
         CHECK(z5_power_owner(i)==(i==0));
         CHECK(project(&apps[i],true)==FX_OK && ui->count==2);
@@ -131,6 +234,43 @@ int main(void) {
         CHECK(route(&apps[i],2)==FX_BOUNDS);
     }
 #ifdef Z5_DYNAMIC
+#ifdef Z5_M2_FULL
+    /* Project no children, just like demo.wlm. Keep a real GUI loan
+     * across every projection to exercise the single free half. */
+    apps[1].root=1234;
+    CHECK(ui->physical_rows==2 && project(&apps[1],false)==FX_OK && ui->scene);
+    text(0,LABEL_ROW+1,&native,&size);
+    CHECK(native[0]=='-' && !native[1]);
+    release_rows();
+    CHECK(project(&apps[1],true)==FX_OK && ui->scene);
+    text(0,LABEL_ROW,&native,&size);
+    for (unsigned i=0;i<6;++i) {
+        apps[1].focus=i%2;
+        z5_metrics[apps[1].index][0]=i+1;
+        CHECK(project(&apps[1],false)==FX_OK && ui->scene);
+        text(0,LABEL_ROW,&native,&size);
+        CHECK(native[0]=='P' && native[1]==(i%2 ? 'a' : 'l'));
+    }
+#ifdef Z5_M3_SD
+    unsigned slot=apps[1].index;
+    z5_scene_summary(slot,238);
+    failure[slot]=(Z5SceneFailure){5,1,1,2,640,422};
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    const char expected[]="Pause e5 1/1/2 640x422";
+    for (unsigned j=0;j<sizeof expected;++j) CHECK(native[j]==(unsigned)expected[j]);
+    failure[slot]=(Z5SceneFailure){10,UINT32_MAX,UINT32_MAX,UINT32_MAX,65535,65535};
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    CHECK(size==2*(TITLE_MAX-1) && !native[TITLE_MAX-1]);
+    z5_scene_summary(slot,0);
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    CHECK(size==16 && native[7]=='6');
+#endif
+    release_rows();
+    CHECK(project(&apps[7],true)==FX_OK && ui->physical_rows==2);
+#endif
     apps[0].queued=3;
     apps[1].queued=1;
     z5_input_consumed(1);
@@ -138,6 +278,22 @@ int main(void) {
     CHECK(put(&owners[7],FX_UI_ACTION,9)==FX_OK);
     CHECK(project(&apps[7],false)==FX_OK && ui->count==2 && ui->physical_rows==2);
     CHECK(project(&apps[7],true)==FX_OK && ui->count==3 && ui->physical_rows==3);
+#ifdef Z5_M3_SD
+    text(0,LABEL_ROW+2,&native,&size);
+    CHECK(size==26 && native[8]=='R' && native[12]=='y');
+    CHECK(put(&owners[7],FX_UI_DIALOG,10)==FX_OK);
+    CHECK(project(&apps[7],true)==FX_OK && ui->count==5);
+    const char *dialog[]={"Control Proceed? [OK]","[Cancel]"};
+    for (unsigned i=0;i<2;++i) {
+        text(0,LABEL_ROW+3+i,&native,&size);
+        CHECK(size==2*strlen(dialog[i]));
+        for (unsigned j=0;j<size/2;++j) CHECK(native[j]==(uint16_t)dialog[i][j]);
+        CHECK(route(&apps[7],3+i)==FX_OK);
+        FxUiEvent event;
+        CHECK(fx_ui_poll_event(&owners[7],&event)==FX_OK && event.control==10 &&
+              event.event==(i ? FX_INPUT_CANCEL : FX_INPUT_ACCEPT) && event.value==i);
+    }
+#endif
     active=127;
     CHECK(route(&apps[7],0)==FX_STATE);
 #endif

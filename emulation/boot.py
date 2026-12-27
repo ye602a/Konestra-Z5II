@@ -271,7 +271,8 @@ def shutdown(child):
 def run(args, *, make_card=card.make, stats_class=Stats, display=None):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.umask(0o077)
-    exe = args.lab / "qemu" / "build" / "qemu-system-aarch64"
+    override = getattr(args, "qemu", None)
+    exe = override.resolve(strict=True) if override else args.lab / "qemu" / "build" / "qemu-system-aarch64"
     root = getattr(args, "m1_build", None) or (OUT / "ui" if display else OUT)
     manifest = (root / "manifest.json").read_bytes()
     profile_id = verify.digest(verify.DEFAULT.read_bytes())
@@ -404,7 +405,7 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
                   "inputs": {"li": LI_SHA, "loader": loader_digest,
                              "poc": sha(files[card.POC]) if not m2 else args.fk_digest},
                   "li_units": units, "single": args.single, "wall_seconds": round(time.monotonic() - start, 2),
-                  "qemu": sha(exe.read_bytes()), "revision": LOCK["qemu"]["pr2"],
+                  "qemu": sha(exe.read_bytes()), "revision": None if override else LOCK["qemu"]["pr2"],
                   "code": child.returncode, "slot1": stats.attached, "dma_log_samples": stats.dma,
                   "sd_other": stats.protocol, "ui_fixture": args.ui_fixture, "gui_shim": args.gui_shim, "menu": pages, "sectors": len(stats.blocks), "events": samples, "observations": stats.events,
                   "coverage": {k: [len(set(v) & stats.blocks), len(v)] for k, v in extents.items()},

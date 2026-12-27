@@ -47,18 +47,18 @@ attached:
     br x16
 #endif
 
-#ifdef Z5_M2_BASE
+#if defined(Z5_M2_BASE) || defined(Z5_M2_FULL)
 // One replaced instruction. Preserve all argument registers on fallthrough.
 // No stack frame or call until the Port publishes its resident dispatcher.
-.macro guard name, op
-    .org 128*(\op+1)
+.macro guard name, op, index, slot=0xf6b0
+    .org 128*\index
     .global m2_\name
 m2_\name:
-    mov x16, #0xf6b0
+    mov x16, #\slot
     movk x16, #0x401f, lsl #16
     ldar x17, [x16]
     cbz x17, 1f
-    sub x16, x16, #0x6ac
+    sub x16, x16, #(\slot-0xf004)
     ldar w16, [x16]
     tbnz w16, #2, 1f
     stp x29, x30, [sp, #-80]!
@@ -78,17 +78,46 @@ m2_\name:
     b 1f
 2:  ldp x29, x30, [sp], #80
     ret
-    .org 128*(\op+1)+112
+    .org 128*\index+112
 1:  .word 0
     b \name\()_continue
 .endm
-guard format, 0
-guard format_mbr, 1
-guard write_block, 2
-guard read_block, 3
-guard read_schema, 4
-guard write_schema, 5
-guard erase_block, 6
+guard format, 0, 1
+guard format_mbr, 1, 2
+guard write_block, 2, 3
+guard read_block, 3, 4
+guard read_schema, 4, 5
+guard write_schema, 5, 6
+guard erase_block, 6, 7
+#endif
+
+#ifdef Z5_M2_FULL
+guard lookup_ptr, 0, 8, 0xf6c0
+guard lookup_map, 1, 9, 0xf6c0
+guard lookup_direct, 2, 10, 0xf6c0
+guard query_b, 3, 11, 0xf6c0
+guard query_a, 4, 12, 0xf6c0
+guard clear_a, 5, 13, 0xf6c0
+
+    .org 128*14
+    .global m2_flag_get
+m2_flag_get:
+    cmp w0, #16
+    b.ne 1f
+    mov x16, #0xf6b8
+    movk x16, #0x401f, lsl #16
+    ldar w17, [x16]
+    cbz w17, 1f
+    sub x16, x16, #0x6b4
+    ldar w17, [x16]
+    tbnz w17, #2, 1f
+    mov w0, #1
+    ret
+    .org 128*14+112
+1:  .word 0
+    b flag_get_continue
+    .org 128*15
+    b m2_resolve
 #endif
 
 .section .rodata.descriptor,"a"

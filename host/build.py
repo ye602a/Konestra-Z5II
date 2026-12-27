@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -12,7 +13,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from deps import ROOT, LOCK, private_build
+from deps import ROOT, LOCK, private_build, stage
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools"))
@@ -33,11 +34,17 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def compiler_id():
+    line = subprocess.check_output(["clang", "--version"], text=True).splitlines()[0]
+    match = re.search(r"\bclang version (\d+\.\d+\.\d+)\b", line)
+    ensure(match is not None, "unrecognized clang version")
+    return "clang-" + match.group(1)
+
+
 def prepare(tmp):
     os.environ["PATH"] = str(LLVM) + os.pathsep + os.environ["PATH"]
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-    ver = subprocess.check_output(["clang", "--version"], text=True).splitlines()[0]
-    ensure("21.1.8" in ver, "requires LLVM 21.1.8")
+    ensure(compiler_id() == "clang-21.1.8", "requires LLVM 21.1.8")
     sdk = tmp / "sdk"
     sys.path.insert(0, str(sdk / "host"))
     return sdk
@@ -107,7 +114,7 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic")
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 == "m2-full")
         native.write_text(code)
     try:
         source.write_text(text)
@@ -190,19 +197,57 @@ def bindings(out, p, core, hello, m2=False, base=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-MULTI = ("m2-base", "m2-dynamic")
+MULTI = ("m2-base", "m2-dynamic", "m2-full")
 
 
-def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
+def icon_set(out):
+    """Build original monochrome flight symbols, with no firmware PNG input."""
+    def chunk(name, data):
+        return (struct.pack(">I", len(data)) + name + data +
+                struct.pack(">I", zlib.crc32(name + data)))
+
+    lines = ["// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0"]
+    for i, (w, height) in enumerate(((72, 36), (24, 32), (28, 36), (64, 32))):
+        raw = bytearray()
+        for y in range(height):
+            raw.append(0)
+            v = (y * 32) // height
+            for x in range(w):
+                u = abs(2 * x + 1 - w) * 12 // min(w, height)
+                body = u < 2 and 2 <= v <= 28
+                wing = u <= 10 and 9 + u <= v <= 15 + u // 2
+                tail = u < 6 and 22 + u <= v <= 25 + u
+                raw.append(255 if body or wing or tail else 0)
+        png = (bytes.fromhex("89504e470d0a1a0a") +
+               chunk(b"IHDR", struct.pack(">IIBBBBB", w, height, 8, 0, 0, 0, 0)) +
+               chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+        lines.append(f"static const uint8_t flight{i}[]={{" + ",".join(map(str, png)) + "};")
+    (out / "flight.h").write_text("\n".join(lines) + "\n")
+
+
+RC21 = "c390b825800dafe4c7d9ea6e20412653bbd05ca11cc8cebb6deea3ae6e47925d"
+RC21_FRAGMENT = "dff70ba25a61fd364eb54cd210a2908a2121fa7d2e7ce1aa014f62ac5e433a78"
+RC21_RECIPE = "6a98b6a501f6be0d7a65c606baf374ffbdddfe3e6edd3ad63e7fc20cade7def9"
+
+
+def verify_rc21(eg, fragment, recipe):
+    from build_m1_zplugin import build_m1_loader_zplugin
+    ensure(sha(fragment) == RC21_FRAGMENT and sha(as_json(recipe)) == RC21_RECIPE,
+           "RC2.1 fragment or recipe drift")
+    plugin, _ = build_m1_loader_zplugin(eg, fragment, recipe, "m2-full")
+    ensure(sha(plugin) == RC21, "RC2.1 plugin drift")
+
+
+def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
-    bindings(out, p, core, hello, m2, m1 == "m2-base")
+    bindings(out, p, core, hello, m2, m1 in ("m2-base", "m2-full"))
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
             '#define FX_PORT_HEAP_ALLOCATE Z5_ALLOC', '#define FX_PORT_HEAP_RELEASE Z5_FREE',
             *(f'#define FX_PORT_TASK_{op} Z5_TASK_{op}' for op in ('CREATE', 'RESUME', 'DELAY')),
             *(f'#define FX_PORT_DDR_{kind} UINT64_C({v})'
               for kind, v in zip(('MIN', 'MAX'), p['ddr_range'], strict=True))]
-    if m1 == "m2-dynamic":
+    if m1 in ("m2-dynamic", "m2-full"):
         # The SDK requests pool 1 for temporary package reads. Redirect only
         # that private adapter. Every other Port allocation requires pool 0.
         conf[2] = "#define FX_PORT_HEAP_ALLOCATE z5_package_temp"
@@ -219,10 +264,28 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
     if m1 in MULTI:
         defines.append("Z5_M2_BASE=1")
         sources[sources.index("src/platform/common/port_module_session.c")] = PORT / "m2_session.c"
-        if m1 == "m2-dynamic":
+        if m1 in ("m2-dynamic", "m2-full"):
             defines.append("Z5_DYNAMIC=1")
+            if m1 == "m2-full":
+                icon_set(out)
+                defines.extend(("Z5_M2_FULL=1", "FX_UNIVERSAL_CORE=1"))
+                sources += [PORT / (name + ".c") for name in (
+                    "m2_full", "m2_guard_v2", "z5_safe_format_vnvm_v2", "z5_dual_slot",
+                    "z5_lang_unlock", "z5_icon_host", "z5_icon_override")]
         else:
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
+    if m3:
+        defines.append("Z5_M3_SD=1")
+        sources.extend([PORT / "m3_display.c", "src/native_vg_call.S"])
+        sources += [PORT / (name + ".c") for name in
+                    ("m3_services", "m3_private_files", "m3_power_status_compat")]
+        stage("m6", "revision", out.parent / "m6")
+        abi = out.parent / "m6/src/platform/z63_c201/module_services/port_abi"
+        shutil.copyfile(abi / "port_power_status.h", out / "port_power_status.h")
+        with (out / "bindings.h").open("a", encoding="ascii") as header:
+            seek = "camera.card.seek64"
+            ensure(p["evidence"][seek]["level"] in ("LIVE_VERIFIED", "STATIC_HIGH"), "unverified seek64")
+            header.write(f"#define Z5_SEEK64 UINT64_C({p['functions'][seek]})\n")
     if m2:
         ensure(m1 in ("m1-menu", *MULTI) and ui, "M2 requires Slim-Menu")
         defines.append("Z5_M2_SD=1")
@@ -253,18 +316,26 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False):
                      syms["fx_core_import_hashes"][0], syms["fx_core_iat"][0])
     struct.pack_into("<I", data, 12, zlib.crc32(data[16:], zlib.crc32(data[:12])) & 0xffffffff)
     hdr = b.HEADER.unpack_from(data)
+    dispatch = "z5_port_dispatch" if m1 == "m2-full" else "z5_dispatch"
     ensure(hdr[:3] == (b.PORT_MAGIC, 3, 144) and hdr[4:6] == (bytes.fromhex(verify.EG_SHA), bytes.fromhex(CORE_ABI))
-           and hdr[-4:] == tuple(syms[name][0] for name in ("z5_install", "z5_attach", "z5_dispatch", "services"))
+           and hdr[-4:] == tuple(syms[name][0] for name in ("z5_install", "z5_attach", dispatch, "services"))
            and all(144 <= addr < pie["rx_bytes"] and not addr % 4 for addr in hdr[-4:]),
            "Port header validation")
     meta = dict(imports=imports, rx=pie["rx_bytes"], rw=pie["rw_mem_bytes"],
                 relocations=len(pie["relocs"]), entries=list(hdr[-4:]))
     if m2:
+        if m3:
+            meta["scene_offset"] = syms["z5_scene_log"][0]
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
     if m1 in MULTI:
-        if m1 == "m2-dynamic":
-            ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
-                   "storage hooks in dynamic Port")
+        if m1 in ("m2-dynamic", "m2-full"):
+            if m1 == "m2-full":
+                meta["full_offsets"] = {key: syms[key][0] for key in
+                                        ("z5_full_diag", "z5_guard_entry", "z5_icon_entry",
+                                         "z5_full_start", "z5_full_post_menu", "z5_drive", "z5_icon_resource")}
+            else:
+                ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
+                       "storage hooks in dynamic Port")
             meta["pools_offset"] = syms["z5_pools"][0]
             meta["rejected_offset"] = syms["z5_rejected"][0]
         meta.update(extra_offset=syms["z5_extra"][0], metrics_offset=syms["z5_metrics"][0],
@@ -287,9 +358,9 @@ def publish(out, files):
         temporary.replace(dest)
 
 
-def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None):
-    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2)
-    dynamic = recipe.get("profile") == "m2-dynamic"
+def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False):
+    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2, m3=m3)
+    dynamic = recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
         # The locked SDK exports every function by default. Relink only the
         # verified Port imports so section GC can discard unused subsystems.
@@ -315,14 +386,27 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     else:
         files.update({"examples/demo.wlm": mods["demo"], "qemu/loader.fragment": frag,
                       "qemu/recipe.json": as_json(recipe)})
+    if m3:
+        # Keep test modules out of the SD upgrade tree.
+        for name in ("hello", "demo", "fk754"):
+            path = f"FENESTRA/{name}.wlm"
+            if path in files:
+                files[f"qemu/{name}.wlm"] = files.pop(path)
+        for test in ("m3_probe", "m3_calib"):
+            subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py",
+                            ROOT / f"tests/{test}.c", "--id", test, "--portable",
+                            "--output-dir", tmp / test], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
+            files[f"qemu/{test}.wlm"] = (tmp / test / f"{test}.wlm").read_bytes()
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
-                    target=p["target"], firmware=verify.EG_SHA, compiler="clang-21.1.8",
+                    target=p["target"], firmware=verify.EG_SHA, compiler=compiler_id(),
                     sdk=LOCK["wl"]["revision"], abi=p["abi"], port=meta,
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=FK_SHA if m2 else POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
     if recipe.get("profile") == "m2-base":
         manifest.update(sd_only=False, nor_units=[31, 46, 51, 128, 214])
+    elif recipe.get("profile") == "m2-full":
+        manifest.update(sd_only=False, nor_units=[31, 46, 47, 51, 128, 214, 215])
     elif recipe.get("profile") == "m2-dynamic":
         manifest.update(sd_only=False, nor_units=[31, 51, 128, 214])
     elif m2:
@@ -330,13 +414,22 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     if "profile" in recipe:
         manifest["m1_profile"] = recipe["profile"]
         manifest["build_tag"] = recipe["build_tag"]
+    # This flag describes the payload target. The enclosing QEMU bundle
+    # retains its v1 emulation_only contract (card.py and verdict.py).
+    if m3 or (not m2 or dynamic) and recipe.get("profile") in ("m1-core", "m1-menu", "m2-dynamic", "m2-full"):
+        manifest["hardware_target"] = True
+    if m3:
+        manifest.update(sd_only=True, nor_units=[], base_plugin_sha256=RC21,
+                        base_nor_units=[31, 46, 47, 51, 128, 214, 215], m1_profile="m3-sd")
     if ui:
         manifest["native_menu"] = ui
     files["manifest.json"] = as_json(manifest)
     return files
 
 
-def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
+def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
+    if m3:
+        m1 = "m2-full"
     base = m1 in MULTI
     with private_build() as tmp:
         sdk = prepare(tmp)
@@ -345,9 +438,12 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
         if base:
             from build_m1_zplugin import check_sites
-            check_sites(eg)
+            check_sites(eg, m1 == "m2-full")
             check_power(eg)
-        if m2:
+        if m3:
+            frag, recipe = boot_fragment(tmp, p, eg, "m2-full")
+            verify_rc21(eg, frag, recipe)
+        elif m2:
             check_power(eg)
             m1 = "m1-menu"
             frag, recipe = None, dict(profile=m1, build_tag="m1-164b5e99")
@@ -360,7 +456,16 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None):
             import menu_profile
             (tmp / "port").mkdir(exist_ok=True)
             ui = menu_profile.write(tmp / "port", p, eg, tmp / "hello" / "module.elf")
-        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754)
+        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754, m3=m3)
+
+
+def m3_output(path):
+    dest = (path or OUT / "m3-sd").resolve()
+    relative = dest.relative_to(OUT.resolve())
+    ensure(relative.parts and relative.parts[0].casefold() not in
+           {"m1", "m1-core", "m1-menu", "m2-base", "m2-dynamic", "m2-full", "m2-sd", "ui"},
+           "M3 requires its own output directory under build/")
+    return dest
 
 
 if __name__ == "__main__":
@@ -372,8 +477,16 @@ if __name__ == "__main__":
     cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu", *MULTI))
     cli.add_argument("--m2-sd", action="store_true", help="SD only, existing m1-menu NOR")
     cli.add_argument("--fk754", type=Path, help="include the pinned optional fk754.wlm in the SD tree")
+    cli.add_argument("--m3-sd", action="store_true", help="SD-only upgrade over pinned RC2.1 NOR")
     args = cli.parse_args()
-    if args.m1_profile in MULTI:
+    if args.m3_sd:
+        if args.m1_profile or args.m1 or args.m2_sd or args.menu:
+            cli.error("--m3-sd is a separate build")
+        try:
+            args.out = m3_output(args.out)
+        except ValueError as exc:
+            cli.error(str(exc))
+    elif args.m1_profile in MULTI:
         args.m1 = True
         args.out = args.out or OUT / args.m1_profile
         if not args.out.resolve().is_relative_to(OUT.resolve() / args.m1_profile):
@@ -405,6 +518,6 @@ if __name__ == "__main__":
     if args.menu and args.out.resolve() == OUT.resolve():
         args.out = OUT / "ui"
     ensure(args.out.resolve().is_relative_to(OUT.resolve()), "outputs must stay under build/")
-    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754)
+    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd)
     publish(args.out, artifacts)
     print(artifacts["manifest.json"].decode())

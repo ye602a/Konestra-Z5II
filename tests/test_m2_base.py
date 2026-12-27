@@ -87,7 +87,13 @@ class TestBase(unittest.TestCase):
     def test_dynamic_ext(self):
         self.sanitize("dynamic_power", "", "-DZ5_DYNAMIC=1", "port-z5ii/z5_power_status.c")
 
-    def compile_menu(self, dynamic):
+    def test_full_menu(self):
+        self.compile_menu(True, True)
+
+    def test_community_menu(self):
+        self.compile_menu(True, True, True)
+
+    def compile_menu(self, dynamic, full=False, community=False):
         # Compile the actual pure routines without dereferencing target GUI addresses.
         port = ROOT / "port-z5ii"
         menu = (port/"m2_menu.c").read_text()
@@ -111,10 +117,13 @@ class TestBase(unittest.TestCase):
             section(menu, "void z5_input_consumed(" if dynamic else "static void label(",
                     "static unsigned append(" if dynamic else "static void text(") +
             section(menu, "static unsigned append(", "static void refresh_power(") +
+            (section(menu, "static void refresh_power(void) {", "static FxResult text_resources(")
+             if community else "") +
             section(menu, "static void blur(", "static uint32_t closed(") +
-            section(menu, "static void row_label(", "static FxResult child_page(") +
+            section(menu, "static void row_label(", "#ifdef Z5_M3_SD\nenum { SETTINGS_ROWS") +
             section(menu, "static FxResult route(", "static uint32_t activate("))
         self.sanitize("m2_base_menu", "platform platform_bindings platform_ui_store platform_ui_events "
                       "platform_ui_snapshot binding_store memory services native_call slot_pool "
                       "card_payload module sha256", "port-z5ii/z5_slim_menu_text.c",
-                      *(["-DZ5_DYNAMIC=1"] if dynamic else []))
+                      *(["-DZ5_DYNAMIC=1"] if dynamic else []), *(["-DZ5_M2_FULL=1"] if full else []),
+                      *(["-DZ5_M3_SD=1", "port-z5ii/z5_power_status.c"] if community else []))

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Native-menu QEMU test. Keep the private scanout directory outside the repo."""
 import argparse
 import ast
@@ -34,11 +35,15 @@ class Trace(boot.Stats):
         self.rotation, self.ready_masks = [], []
         self.serial_stats = {}
         self.clocked = []
+        self.key_frames = 0
+        self.log_capped = False
+        self.dwell = 0
         self.temperature = []
         self.switch = threading.Condition()
         self.power_down = None
         self.nv12 = False
         self.lut_ignored = False
+        self.gfx_skips = 0
 
     def now(self):
         return round(time.monotonic() - self.started, 5)
@@ -46,6 +51,8 @@ class Trace(boot.Stats):
     def monitor(self, stream):
         def forward():
             for line in stream:
+                if b"Z63_GFX:" in line and b"skip" in line:
+                    self.gfx_skips += 1
                 if line.startswith(b"Z5UI "):
                     _, cpu, pc, lr, a, b, c = line.decode("ascii").split()
                     self.ui.append([self.now(), int(cpu), pc, lr, int(a), int(b), int(c)])
@@ -69,10 +76,20 @@ class Trace(boot.Stats):
                     self.ready_masks.append(int(line.split(b"bits=")[1]))
                 elif b"Z63_MCU: key report sent, held:" in line:
                     key = line.split(b"held:")[-1].strip().decode("ascii")
-                    self.keys.append([self.now(), "" if key == "(none)" else key])
+                    with self.switch:
+                        self.keys.append([self.now(), "" if key == "(none)" else key])
+                        self.switch.notify_all()
+                elif b"Z63_MCU: further frames not logged" in line:
+                    with self.switch:
+                        self.log_capped = True
+                        self.switch.notify_all()
                 elif b"Z63_MCU:" in line and b" frame " in line:
                     m = re.search(rb"(<-|->) frame (\d+): family (\d+) route (\d+) len (\d+)", line)
                     if m:
+                        if (m[1], m[3], m[4], m[5]) == (b"->", b"2", b"2", b"124"):
+                            with self.switch:
+                                self.key_frames += 1
+                                self.switch.notify_all()
                         tag = m[1].decode() + "/".join(p.decode() for p in m.groups()[2:])
                         self.serial_stats[tag] = self.serial_stats.get(tag, 0) + 1
                 elif b"Z63_SCANOUT: direct input (live view)" in line and b"1280x852 NV12" in line:
@@ -178,10 +195,26 @@ class Display:
     @staticmethod
     def key(qmp, stats, value):
         with stats.switch:
-            index = len(stats.clocked)
+            index, reports, frames = len(stats.clocked), len(stats.keys), stats.key_frames
         qmp.call("qom-set", path="/machine", property="mcu-keys", value=value)
         with stats.switch:
-            return stats.switch.wait_for(lambda: len(stats.clocked) == index + 1, timeout=3.0)
+            def delivered():
+                if len(stats.keys) <= reports or stats.keys[reports][1] != value:
+                    return False
+                # FXPEER precedes held on the instrumented lab transport.
+                if stats.peer or stats.clocked:
+                    return len(stats.clocked) == index + 1
+                return stats.key_frames > frames or stats.log_capped
+
+            if not stats.switch.wait_for(delivered, timeout=3.0):
+                return False
+            if stats.clocked or stats.key_frames > frames:
+                return True
+            stats.dwell += 1
+        # Mainline suppresses frame logs after 400. Keep the exact held
+        # acknowledgement and allow the queued report to reach the guest.
+        time.sleep(.18)
+        return True
 
     def tap(self, qmp, stats, name):
         pressed = stats.now()
@@ -201,6 +234,15 @@ class Display:
 
     def frame_ready(self, frame, step):
         return proof.frame_ready(frame, step, self.landscape)
+
+    def content_changed(self, frame, previous, state, step):
+        return frame["rgb"] != previous["rgb"]
+
+    def observe(self, qmp, step, frame):
+        pass
+
+    def stable(self, step, frame, previous):
+        return previous == frame["rgb"]
 
     def present(self, item):
         pass
@@ -234,6 +276,8 @@ class Display:
                     frame = None
                     if self.matches(last, step):
                         frame = frozen_frame(self.scanout, self.live, dest)
+                        if frame:
+                            self.observe(qmp, step, frame)
                     elapsed = stats.now()
                     if elapsed - ticks[-1][0] >= 4:
                         ticks.append([elapsed, *(cpu["IRQ"] for cpu in stats.exc[:3])])
@@ -242,9 +286,9 @@ class Display:
                 if frame:
                     changed = not frames or (frame["ticks"] > frames[-1]["frame"]["ticks"] and
                                               frame["seq"] > frames[-1]["frame"]["seq"] and
-                                              frame["rgb"] != frames[-1]["frame"]["rgb"])
+                                              self.content_changed(frame, frames[-1]["frame"], last, step))
                     if changed and self.frame_ready(frame, step):
-                        if last_rgb == frame["rgb"]:
+                        if self.stable(step, frame, last_rgb):
                             name = proof.shot_name(index, step)
                             dest.rename(self.folder / name)
                             item = dict(last, name=step.name, key=step.key, frame=frame, png=name,

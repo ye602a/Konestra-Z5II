@@ -2,6 +2,9 @@
 /* Two verified dormant native page slots. Rebuild the child only while the
  * parent is active. All projected labels have GUI-owned stable storage. */
 #include "m2_base.h"
+#ifdef Z5_M3_SD
+#include "m3_display.h"
+#endif
 #include "fenestra_memory.h"
 #include "fenestra_native_menu.h"
 #include "fenestra_native_font.h"
@@ -19,10 +22,20 @@ static _Atomic uintptr_t *callback;
 
 enum {
     N = ZUI_STOCK_TEXT_COUNT, L = ZUI_STOCK_LANGUAGE_COUNT, S = ZUI_SETUP_STOCK_ROW_COUNT,
-    LABEL_MAIN=N, LABEL_BACK, LABEL_FIRST, LABEL_ROW=LABEL_FIRST+Z5_MODULES,
+    LABEL_MAIN=N, LABEL_BACK,
+#ifdef Z5_M3_SD
+    LABEL_HUD, LABEL_SETTINGS, ID_SETTINGS=0x7ff1, ID_HUD=0x7ff2, LABEL_FIRST=LABEL_SETTINGS+1,
+#else
+    LABEL_FIRST,
+#endif
+    LABEL_ROW=LABEL_FIRST+Z5_MODULES,
     ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
     TITLE_MAX=48
 };
+#ifdef Z5_M3_SD
+static _Atomic unsigned summary[Z5_MODULES];
+static Z5SceneFailure failure[Z5_MODULES]; /* APPMENU only */
+#endif
 typedef struct {
     FxPlatformOwner *owner;
     unsigned index, root;
@@ -47,13 +60,22 @@ typedef struct {
      * to the slim table's empty string until a page uses them. */
     z5_dynamic_text dynamic[LABEL_ROW-N+FX_NATIVE_ROWS];
     uint16_t halves[LABEL_ROW-N+FX_NATIVE_ROWS][2*TITLE_MAX];
+#ifdef Z5_M2_FULL
+    uint16_t titles[Z5_MODULES][TITLE_MAX];
+    _Atomic(const uint16_t *) loan[LABEL_ROW-N+FX_NATIVE_ROWS];
+#else
     uint16_t rendered[LABEL_ROW-N+FX_NATIVE_ROWS][TITLE_MAX];
+#endif
     unsigned physical_rows;
 #else
     uint16_t labels[Z5_SLOTS][TITLE_MAX];
 #endif
     FxUiControl controls[Z5_CONTROLS];
     uint32_t map[Z5_CONTROLS], count,revision,selected;
+#ifdef Z5_M3_SD
+    bool settings;
+    bool cancel_row[FX_NATIVE_ROWS];
+#endif
     unsigned terminal;
     bool scene;
 } Resources;
@@ -145,7 +167,15 @@ bool z5_power_owner(unsigned i) { return atomic_load(&power_owner)==i+1; }
 bool z5_power_owner(unsigned i) { return apps[0].index==i; }
 #endif
 
+#ifdef Z5_M3_SD
+void z5_scene_summary(unsigned i,unsigned commands) {
+    atomic_store(&summary[i],commands);
+}
+#endif
 void z5_scene_frame(unsigned i,unsigned commands) {
+#ifdef Z5_M3_SD
+    atomic_store(&summary[i],0);
+#endif
     atomic_store(&z5_metrics[i][1],commands);
     atomic_fetch_add(&z5_metrics[i][0],1);
 }
@@ -169,11 +199,27 @@ static void label(unsigned id,const char *s) {
     if (i>=Z5_SLOTS) return;
 #ifdef Z5_DYNAMIC
     if (i>=sizeof ui->dynamic/sizeof *ui->dynamic) return;
+#ifdef Z5_M2_FULL
+    if (id>=LABEL_FIRST && id<LABEL_ROW) {
+        uint16_t *title=ui->titles[id-LABEL_FIRST];
+        ui->slots[i].label=title;
+        ui->slots[i].bytes=z5_ascii_utf16(title,TITLE_MAX,s);
+        return;
+    }
+#endif
     z5_dynamic_text *d=&ui->dynamic[i];
     if (!ui->slots[i].dynamic) {
         if (!z5_slim_text_init(d,ui->halves[i],TITLE_MAX)) return;
         ui->slots[i].dynamic=d;
     }
+#ifdef Z5_M2_FULL
+    /* Skip unchanged projections so an entry key release cannot consume
+     * the only unpinned half before the first real edit. */
+    const uint16_t *current=d->buf[atomic_load(&d->active)];
+    unsigned k=0;
+    while (k<TITLE_MAX-1 && s[k] && current[k]==(unsigned char)s[k]) ++k;
+    if (current[k] || s[k]) (void)z5_slim_text_update(d,s);
+#else
     const uint16_t *src;
     uint32_t bytes;
     if (!z5_slim_text_update(d,s) ||
@@ -182,6 +228,7 @@ static void label(unsigned id,const char *s) {
      * Workers publish scalar metrics, never a native pointer or string. */
     memcpy(ui->rendered[i],src,bytes+2u);
     z5_slim_text_release(d,src);
+#endif
 #else
     ui->slots[i].label=ui->labels[i];
     ui->slots[i].bytes=z5_ascii_utf16(ui->labels[i],TITLE_MAX,s);
@@ -192,8 +239,14 @@ static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 #ifdef Z5_DYNAMIC
     if (z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL)==Z5_TEXT_BORROWED) {
         unsigned i=(unsigned)id-N;
+#ifdef Z5_M2_FULL
+        /* Native UI holds this half until its next resolve of the same ID. */
+        const uint16_t *prev=atomic_exchange(&ui->loan[i],*p);
+        if (prev) z5_slim_text_release(ui->slots[i].dynamic,prev);
+#else
         z5_slim_text_release(ui->slots[i].dynamic,*p);
         *p=ui->rendered[i];
+#endif
     }
 #else
     (void)z5_slim_text_resolve(&ui->texts,language,id,p,n,NULL,NULL);
@@ -208,17 +261,22 @@ static unsigned append(char *dst,unsigned pos,const char *s) {
     dst[pos]=0;
     return pos;
 }
-static void number(char *dst,unsigned pos,unsigned value) {
+static unsigned number(char *dst,unsigned pos,unsigned value) {
     char digits[11]={0};
     unsigned j=10;
     do { digits[--j]=(char)('0'+value%10); value/=10; } while (value);
-    append(dst,pos,digits+j);
+    return append(dst,pos,digits+j);
 }
 static void refresh_power(void) {
     for (unsigned j=0;j<app_count;++j) {
         char name[TITLE_MAX];
+#ifdef Z5_M3_SD
+        append(name,0,z5_packages[apps[j].index].id);
+#else
         unsigned n=append(name,0,z5_packages[apps[j].index].id);
+#endif
         if (name[0]>='a' && name[0]<='z') name[0]-=32;
+#ifndef Z5_M3_SD
         Z5PowerSnapshotV1 s;
 #ifdef Z5_DYNAMIC
         Z5External ext;
@@ -233,8 +291,19 @@ static void refresh_power(void) {
             if (title[5]) append(name,n,title+5);
         }
         if (!j) append(z5_hud,0,name);
+#endif
         label(LABEL_FIRST+j,name);
     }
+#ifdef Z5_M3_SD
+    Z5PowerSnapshotV1 sample;
+    Z5External ext;
+    if (z5_power_read_local(&z5_power_cache,&sample,&ext) && sample.valid) {
+        size_t used=z5_power_format_hud(&sample,z5_hud,sizeof z5_hud);
+        if (ext.known && ext.active && used<TITLE_MAX) append(z5_hud,(unsigned)used," EXT");
+    } else append(z5_hud,0,"Power: N/A");
+    label(LABEL_HUD,z5_hud);
+    label(LABEL_SETTINGS,"Settings");
+#endif
 }
 static FxResult text_resources(void) {
     const uintptr_t *attrs=(const uintptr_t *)ZUI_OLD_ATTRS;
@@ -265,7 +334,18 @@ static void blur(App *app) {
         atomic_store(&wake[app->index],1);
     }
 }
+#ifdef Z5_M2_FULL
+static void release_rows(void) {
+    for (unsigned i=LABEL_ROW-N;i<LABEL_ROW-N+FX_NATIVE_ROWS;++i) {
+        const uint16_t *old=atomic_exchange(&ui->loan[i],NULL);
+        if (old) z5_slim_text_release(ui->slots[i].dynamic,old);
+    }
+}
+#endif
 static uint32_t closed(void *p) {
+#ifdef Z5_M2_FULL
+    if (p==SLOT(ZUI_HELLO)) release_rows();
+#endif
     if (p==SLOT(ZUI_HELLO) && !stopped()) blur(&apps[ui->selected]);
     ++z5_ui->close;
     return 1;
@@ -284,6 +364,20 @@ static uint32_t go_back(void *p) {
 }
 static uint32_t released(void *);
 static uint32_t activate(void *);
+#ifdef Z5_M3_SD
+bool z5_scene_focused(unsigned index,const FxUiFocus *focus) {
+    if (stopped() || ui->settings || !ui->scene || ui->selected>=app_count) return false;
+    App *app=&apps[ui->selected];
+    return app->index==index && app->focus && (app->focus>>33)==focus->epoch &&
+        app->root==focus->control && z5_slot_online(index);
+}
+void z5_scene_fallback(unsigned index,unsigned commands) {
+    Z5SceneFailure current=z5_scene_failure();
+    bool changed=memcmp(&failure[index],&current,sizeof current)!=0;
+    failure[index]=current;
+    if (!atomic_exchange(&summary[index],commands) || changed) (void)released(NULL);
+}
+#endif
 static const uintptr_t callbacks[]={(uintptr_t)opened,(uintptr_t)closed,(uintptr_t)idle,
                                     (uintptr_t)idle,(uintptr_t)idle};
 static void navigation(FxNativeMenu *m,unsigned back,bool child) {
@@ -291,6 +385,12 @@ static void navigation(FxNativeMenu *m,unsigned back,bool child) {
     for (unsigned row=0;row<m->descriptor.count;++row) {
         FxNativeEvent *events=m->handlers[row];
         if (child) {
+#ifdef Z5_M3_SD
+            if (ui->scene && !ui->settings) {
+                events[n+2]=events[n];
+                events[n+1]=(FxNativeEvent){Z5_SCENE_EVENT,(uintptr_t)z5_scene_gui_draw,0,ZUI_MENU_STAY_SELECTOR};
+            } else
+#endif
             events[n+1]=events[n];
             events[n]=(FxNativeEvent){677,(uintptr_t)released,0,ZUI_MENU_STAY_SELECTOR};
         }
@@ -307,6 +407,13 @@ static void navigation(FxNativeMenu *m,unsigned back,bool child) {
 static void row_label(App *app,unsigned row,const FxUiControl *c) {
     char buf[TITLE_MAX];
     unsigned n=append(buf,0,c->label);
+#ifdef Z5_M3_SD
+    if (c->kind==FX_UI_DIALOG) {
+        if (c->text[0]) n=append(buf,append(buf,n," "),c->text);
+        append(buf,n<TITLE_MAX-6 ? n : TITLE_MAX-6," [OK]");
+    }
+    else
+#endif
     if (c->kind==FX_UI_SWITCH) append(buf,n,c->value ? " On" : " Off");
     else if (c->kind==FX_UI_CHOICE && c->value<FX_UI_OPTIONS && c->value<c->option_count)
         append(buf,append(buf,n," "),c->options[c->value]);
@@ -320,7 +427,18 @@ static void scene_label(App *app) {
     char buf[TITLE_MAX];
     unsigned frames=atomic_load(&z5_metrics[app->index][0]);
     unsigned n=append(buf,0,app->focus ? "Pause" : "Play");
-    if (frames) number(buf,append(buf,n," #"),frames);
+#ifdef Z5_M3_SD
+    const Z5SceneFailure *f=&failure[app->index];
+    if (atomic_load(&summary[app->index]) && f->error) {
+        n=number(buf,append(buf,n," e"),f->error);
+        n=number(buf,append(buf,n," "),f->kind);
+        n=number(buf,append(buf,n,"/"),f->device);
+        n=number(buf,append(buf,n,"/"),f->target);
+        n=number(buf,append(buf,n," "),f->width);
+        number(buf,append(buf,n,"x"),f->height);
+    } else
+#endif
+    if (frames) n=number(buf,append(buf,n," #"),frames);
     label(LABEL_ROW,buf);
 }
 static FxResult project(App *app,bool build) {
@@ -335,15 +453,31 @@ static FxResult project(App *app,bool build) {
 #ifndef Z5_DYNAMIC
         if (!build && (n>=ui->count || c->id!=ui->map[n])) return FX_STALE;
 #endif
+#ifdef Z5_M3_SD
+        if (c->kind==FX_UI_DIALOG && n+2>=FX_NATIVE_ROWS) return FX_BOUNDS;
+        ui->cancel_row[n]=false;
+#endif
         ui->map[n]=c->id;
         row_label(app,n++,c);
+#ifdef Z5_M3_SD
+        if (c->kind==FX_UI_DIALOG) {
+            ui->cancel_row[n]=true;
+            ui->map[n]=c->id;
+            label(LABEL_ROW+n++,"[Cancel]");
+        }
+#endif
     }
 #ifdef Z5_DYNAMIC
     /* The current surface still owns its original number of rows. Rebind
      * visible rows now, retire deleted rows, rebuild geometry on re-entry. */
     if (build) ui->physical_rows=n ? n : 1;
     else {
+#ifdef Z5_M2_FULL
+        /* Scene row zero is still live. Leave its free half for scene_label. */
+        for (unsigned j=n ? n : 1;j<ui->physical_rows;++j) label(LABEL_ROW+j,"-");
+#else
         for (unsigned j=n;j<ui->physical_rows;++j) label(LABEL_ROW+j,"-");
+#endif
         if (n>ui->physical_rows) {
             n=ui->physical_rows;
             label(LABEL_FIRST+(unsigned)(app-apps),"Updated | Reopen for more");
@@ -358,10 +492,47 @@ static FxResult project(App *app,bool build) {
     if (!n) scene_label(app);
     return FX_OK;
 }
+#ifdef Z5_M3_SD
+enum { SETTINGS_ROWS=4 };
+_Static_assert(Z5_MODULES+3<=FX_NATIVE_ROWS && LABEL_ROW-N+FX_NATIVE_ROWS<=Z5_SLOTS,
+               "settings menu capacity");
+static void settings_labels(void) {
+    unsigned s=m3_settings_status();
+    label(LABEL_ROW,s&M3_FORMAT ? "Safe Format: Active" : "Safe Format: Off");
+    label(LABEL_ROW+1,z5_vnvm_active() ? "Virtual NVM: Active" :
+          s&M3_LOW_RAM ? "Virtual NVM: Declined (Low RAM)" : "Virtual NVM: Standby (Off)");
+    label(LABEL_ROW+2,s&M3_VIRTUAL ? "VNVM: On (Next Boot)" : "VNVM: Off (Next Boot)");
+    label(LABEL_ROW+3,s&M3_SAFE ? "Safe Mode: Armed (SAFE.FLG)" : "Safe Mode: Off");
+    if (s&M3_PENDING) label(LABEL_ROW+1,"Saving - reopen to check");
+    else if (s&M3_LOW_POWER) label(LABEL_ROW+1,"Low battery - no change");
+    else if (s&M3_FAILED) label(LABEL_ROW+1,"Check card - settings error");
+}
+#endif
 static FxResult child_page(unsigned index) {
+#ifdef Z5_M3_SD
+    ui->settings=index==app_count;
+    if (ui->settings) {
+        release_rows();
+        settings_labels();
+        ui->physical_rows=SETTINGS_ROWS;
+        FxNativeEntry entries[SETTINGS_ROWS+1];
+        for (unsigned j=0;j<SETTINGS_ROWS;++j)
+            entries[j]=(FxNativeEntry){LABEL_ROW+j,ID_ACTION+j,0,0,
+                (uintptr_t)(j<2 ? idle : activate),ZUI_MENU_STAY_SELECTOR};
+        entries[SETTINGS_ROWS]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
+        memset(&ui->child,0,sizeof ui->child);
+        FxResult r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_SETTINGS,
+                                       entries,SETTINGS_ROWS+1,callbacks);
+        if (r==FX_OK) navigation(&ui->child,ZUI_MAIN,true);
+        return r;
+    }
+#endif
     if (index>=app_count) return FX_BOUNDS;
     App *app=&apps[index];
     ui->selected=index;
+#ifdef Z5_M2_FULL
+    release_rows();
+#endif
     FxResult r=project(app,true);
     if (r!=FX_OK) return r;
     FxNativeEntry entries[FX_NATIVE_ROWS];
@@ -383,6 +554,9 @@ static uint32_t enter_child(void *p) {
     if (r!=FX_OK) { ++z5_ui->rejected; return 0; }
     *SLOT(ZUI_HELLO)=ui->child.page;
     ++z5_ui->hello_enter;
+#ifdef Z5_M3_SD
+    if (ui->settings) return 1;
+#endif
     atomic_fetch_add(&z5_metrics[apps[index].index][2],1);
     return 1;
 }
@@ -405,6 +579,11 @@ static FxResult route(App *app,unsigned row) {
         if (!options) return FX_BOUNDS;
         event=FX_INPUT_CHANGE;
         value=(c.value+1)%options;
+#ifdef Z5_M3_SD
+    } else if (c.kind==FX_UI_DIALOG) {
+        value=ui->cancel_row[row];
+        event=value ? FX_INPUT_CANCEL : FX_INPUT_ACCEPT;
+#endif
     } else if (c.kind!=FX_UI_ACTION) return FX_CAPABILITY;
     return fx_ui_route_observed(app->owner,&c,ui->revision,event,value);
 }
@@ -413,6 +592,13 @@ static uint32_t activate(void *p) {
     if (stopped()) return 1;
     App *app=&apps[ui->selected];
     unsigned row=fx_native_page_row_index(SLOT(ZUI_HELLO));
+#ifdef Z5_M3_SD
+    if (ui->settings) {
+        if (row==2 || row==3)
+            z5_ui->last_route=m3_settings_request(row==2 ? M3_VIRTUAL : M3_SAFE) ? FX_OK : FX_BUSY;
+        return 1;
+    }
+#endif
     FxResult r=route(app,row);
     z5_ui->last_route=r;
     if (r==FX_OK) {
@@ -425,9 +611,43 @@ static uint32_t activate(void *p) {
     } else ++z5_ui->rejected;
     return 1;
 }
+#ifdef Z5_M2_FULL
+/* C120 caches the text twice. Only the GUI release callback, between
+ * draws, may move an existing row from its own pinned half to the next. */
+static void refresh_row(void *row,unsigned i) {
+    uintptr_t cache=READ((uintptr_t)row+0x68);
+    unsigned idx=LABEL_ROW-N+i;
+    if (i>=FX_NATIVE_ROWS || (cache&7) || cache<0xa1702b000ull ||
+        cache>0xa17b2b000ull-0x88 || READ(cache)!=(uintptr_t)row) return;
+    z5_dynamic_text *d=ui->slots[idx].dynamic;
+    const uint16_t *old=atomic_load(&ui->loan[idx]);
+    if (!d || !old || (old!=d->buf[0] && old!=d->buf[1]) ||
+        READ(cache+0x28)!=(uintptr_t)old || READ(cache+0x80)!=(uintptr_t)old) return;
+    uint32_t *length=(uint32_t *)(cache+0x30);
+    uint32_t n=d->bytes[old==d->buf[1]];
+    if (length[0]!=n || length[1]!=n) return;
+    const uint16_t *src;
+    if (z5_slim_text_resolve(&ui->texts,0,LABEL_ROW+(int32_t)i,&src,&n,NULL,NULL)
+        !=Z5_TEXT_BORROWED) return;
+    READ(cache+0x28)=(uintptr_t)src;
+    READ(cache+0x80)=(uintptr_t)src;
+    length[0]=length[1]=n;
+    old=atomic_exchange(&ui->loan[idx],src);
+    if (old) z5_slim_text_release(d,old);
+}
+#endif
 static uint32_t released(void *arg) {
     (void)arg;
     if (stopped()) return 1;
+#ifdef Z5_M3_SD
+    if (ui->settings) {
+        /* Allow one 100-tick flush interval. Never wait for a card lock. */
+        for (unsigned i=0;i<40 && (m3_settings_status()&M3_PENDING);++i)
+            CALL(Z5_TASK_DELAY,int32_t,uint32_t)(5);
+        if (stopped()) return 1;
+        settings_labels();
+    } else {
+#endif
     App *app=&apps[ui->selected];
 #ifdef Z5_DYNAMIC
     unsigned wanted=atomic_load(&app->queued);
@@ -438,6 +658,9 @@ static uint32_t released(void *arg) {
 #endif
         CALL(Z5_TASK_DELAY,int32_t,uint32_t)(1);
     if (stopped() || project(app,false)!=FX_OK) return 1;
+#ifdef Z5_M3_SD
+    }
+#endif
     FxNativePage *page=SLOT(ZUI_HELLO);
     if (!page->content) return 1;
 #ifdef Z5_DYNAMIC
@@ -446,11 +669,18 @@ static uint32_t released(void *arg) {
     for (unsigned i=0;i<(ui->count ? ui->count : 1);++i) {
 #endif
         void *row=CALL(ZUI_GUI_FIND_ROW,void *,uint32_t,void *)(ID_ACTION+i,(void *)page->content);
-        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW)
+        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW) {
+#ifdef Z5_M2_FULL
+            refresh_row(row,i);
+#endif
             CALL(ZUI_GUI_MARK_DIRTY,void,void *,uint32_t)(row,1);
+        }
     }
     CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
     CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);
+#ifdef Z5_M3_SD
+    if (ui->settings) return 1;
+#endif
     if (!ui->scene) z5_ui->repaint=z5_ui->consumed;
     return 1;
 }
@@ -493,18 +723,35 @@ static FxResult build_pages(void) {
         .back_event=689, .select_events={690,695,715,730}, .stay=ZUI_MENU_STAY_SELECTOR,
         .back=ZUI_SETUP_PAGE_ID
     };
+#ifdef Z5_M3_SD
+    if (n+2>=FX_NATIVE_EVENTS) return FX_BOUNDS;
+#else
     if (n+1>=FX_NATIVE_EVENTS) return FX_BOUNDS;
+#endif
     ui->terminal=n;
+#ifdef Z5_M3_SD
+    FxNativeEntry entries[Z5_MODULES+3];
+#else
     FxNativeEntry entries[Z5_MODULES+1];
+#endif
     for (unsigned j=0;j<app_count;++j)
         entries[j]=(FxNativeEntry){LABEL_FIRST+j,ID_MODULE+j,1,0,(uintptr_t)enter_child,ZUI_HELLO};
-    entries[app_count]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_SETUP_PAGE_ID};
-    FxResult r=fx_native_menu_build(&ui->main,&profile,ZUI_MAIN,LABEL_MAIN,entries,app_count+1,callbacks);
+    unsigned main_count=app_count;
+#ifdef Z5_M3_SD
+    entries[main_count++]=(FxNativeEntry){LABEL_SETTINGS,ID_SETTINGS,1,0,(uintptr_t)enter_child,ZUI_HELLO};
+    entries[main_count++]=(FxNativeEntry){LABEL_HUD,ID_HUD,0,0,(uintptr_t)idle,ZUI_MENU_STAY_SELECTOR};
+#endif
+    entries[main_count++]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_SETUP_PAGE_ID};
+    FxResult r=fx_native_menu_build(&ui->main,&profile,ZUI_MAIN,LABEL_MAIN,entries,main_count,callbacks);
     if (r!=FX_OK) return r;
     navigation(&ui->main,ZUI_SETUP_PAGE_ID,false);
     ui->profile=profile;
     ui->profile.back=ZUI_MAIN;
+#ifdef Z5_M3_SD
+    if ((r=child_page(0))!=FX_OK) return r;
+#else
     if (app_count && (r=child_page(0))!=FX_OK) return r;
+#endif
     r = fx_native_menu_link(ui->entry, ui->nav, profile.terminal, profile.select_events,
                              (uintptr_t)enter_main, ZUI_MAIN);
     if (r != FX_OK) return r;
@@ -523,6 +770,17 @@ static FxResult build_pages(void) {
     return FX_OK;
 }
 
+#ifdef Z5_M2_FULL
+static uint32_t publication_busy(FxNativePage *setup,FxNativePage *cur) {
+    return (!roots_ok() ? 1u : 0u) |
+           (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
+           (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
+           (setup->content ? 8u : 0u) |
+           (setup->surface ? 16u : 0u) |
+           ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
+}
+#endif
+
 /* Publish only while the setup page is dormant, on an otherwise empty GUI
  * stack. Previous stock indices resolve to identical bytes on either side of
  * the swap. Publish the expanded descriptor last. */
@@ -534,6 +792,22 @@ FxResult z5_menu_publish(void) {
         if (i == 500u) return FX_TIMEOUT;
         if (CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1)) return FX_IO;
     }
+#ifdef Z5_M2_FULL
+    /* A stock Setup surface can stay live for the entire retry window.
+     * Avoid building a text bank on every busy poll. Recheck at the swap. */
+    lock();
+    FxNativePage *current = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+    uint32_t busy = publication_busy(SLOT(ZUI_SETUP_PAGE_ID),current);
+    if (busy) {
+        z5_ui->publication = 4;
+        z5_ui->last_route = busy;
+        z5_ui->last_page = current ? (current->identity >> 16) : 0u;
+        z5_ui->reason = FX_BUSY;
+    }
+    unlock();
+    if (busy) return FX_BUSY;
+    z5_ui->reason = FX_OK;
+#endif
     ui = reserve(0, sizeof(*ui));
     if (!ui) return FX_BUDGET;
     memset(ui, 0, sizeof(*ui));
@@ -557,12 +831,16 @@ FxResult z5_menu_publish(void) {
         lock();
         FxNativePage *setup = SLOT(ZUI_SETUP_PAGE_ID);
         FxNativePage *cur = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+#ifdef Z5_M2_FULL
+        uint32_t busy_mask = publication_busy(setup,cur);
+#else
         uint32_t busy_mask = (!roots_ok() ? 1u : 0u) |
                              (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
                              (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
                              (setup->content ? 8u : 0u) |
                              (setup->surface ? 16u : 0u) |
                              ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
+#endif
         if (z5_aborted() || atomic_load(&cancelled)) r=FX_INTERRUPTED;
         else if (busy_mask) {
             /* Physical Z5II boots straight into LiveView page 1590 (stack depth 1).
@@ -577,7 +855,11 @@ FxResult z5_menu_publish(void) {
             READ(ZUI_TEXT_ATTR_ROOT) = (uintptr_t)ui->bank->attributes;
             atomic_store_explicit(callback,(uintptr_t)text,memory_order_release);
             *SLOT(ZUI_MAIN) = ui->main.page;
+#ifdef Z5_M3_SD
+            *SLOT(ZUI_HELLO) = ui->child.page;
+#else
             if (app_count) *SLOT(ZUI_HELLO) = ui->child.page;
+#endif
             atomic_thread_fence(memory_order_release);
             *(volatile uintptr_t *)&setup->descriptor = (uintptr_t)&ui->setup;
             z5_ui->publication = 5;

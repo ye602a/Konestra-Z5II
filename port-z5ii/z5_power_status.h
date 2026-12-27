@@ -89,6 +89,9 @@ bool z5_power_read_local(const Z5PowerCache *, Z5PowerSnapshotV1 *, Z5External *
 #endif
 
 /* Initialize before publication. Exactly one normal task may poll. */
+#ifdef Z5_M2_FULL
+void z5_full_power(uint32_t valid, uint32_t status, uint32_t usb, uint32_t ac, uint32_t p4, uint32_t p5);
+#endif
 void z5_power_cache_init(Z5PowerCache *cache);
 bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *source);
 /* Three attempts. On false the caller keeps its previous snapshot. */

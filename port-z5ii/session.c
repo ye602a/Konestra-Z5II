@@ -2,6 +2,11 @@
 /* Each EL0 package owns a separate native task stack. */
 #ifdef Z5_M2_BASE
 #include "m2_base.h"
+#ifdef Z5_M3_SD
+#include "m3_services.h"
+#include "m3_display.h"
+static uint64_t clock_ms(void);
+#endif
 #include "fenestra_scene.h"
 #endif
 #include <stdatomic.h>
@@ -34,8 +39,13 @@ typedef struct {
     uint32_t open_errors;
 #endif
 #ifdef Z5_M2_BASE
+#ifndef Z5_M3_SD
     FxSceneStore *scene;
+#endif
     unsigned registered, delivered;
+#ifdef Z5_M3_SD
+    bool scene_submit, output_mismatch;
+#endif
 #ifdef Z5_DYNAMIC
     _Atomic unsigned admission;
 #endif
@@ -94,7 +104,10 @@ static uint32_t property(void *ctx, uint32_t id) {
     (void)ctx;
     return ((uint32_t (*)(uint32_t))0x406af528)(id);
 }
-static const Z5PowerSource power_source = {NULL, power_info, battery_status, battery_temp, property};
+#ifndef Z5_M3_SD
+static
+#endif
+const Z5PowerSource power_source = {NULL, power_info, battery_status, battery_temp, property};
 #else
 static const Z5PowerSource power_source = {NULL, power_info, battery_status, battery_temp};
 #endif
@@ -120,6 +133,9 @@ static int32_t catalog_open(void *ctx, const char *name, uint32_t mode) {
     while (i<z5_count && !same(name,z5_packages[i].native)) ++i;
     if (i==z5_count) return -1;
     name=z5_packages[i].actual;
+#ifdef Z5_M2_FULL
+    if (*name!=z5_drive || !z5_media_ready()) return -1;
+#endif
     reads[i].scope=scope;
     reads[i].crc=UINT32_MAX;
 #elif defined(Z5_M2_SD)
@@ -192,10 +208,18 @@ static int32_t readonly_open(const char *path, uint32_t mode, uint32_t flags) {
     };
 #endif
     for (unsigned i = 0; i < sizeof names / sizeof *names; ++i) {
+#ifdef Z5_M2_FULL
+        if (*path!=z5_drive || !same(path+1,names[i]+1)) continue;
+#else
         if (!same(path, names[i])) continue;
+#endif
 #ifdef Z5_M2_BASE
         unsigned j=0;
+#ifdef Z5_M3_SD
+        while (j<z5_count && !z5_packages[j].pinned_fk) ++j;
+#else
         while (j<z5_count && !(z5_packages[j].allowed & FX_SDK_FILES)) ++j;
+#endif
         if (j==z5_count || !workers[j].log) return -1;
         workers[j].log->path_mask |= 1u<<i;
 #else
@@ -233,6 +257,10 @@ static const FxNamedBinding named[] = {
 #endif
     INTERNAL("camera.card.close", Z5_CLOSE),
 #ifdef Z5_M2_SD
+#ifdef Z5_M2_FULL
+    {Z5_ICON_SERVICE, FX_BIND_DEVICE, FX_CALL_DEVICE, Z5_ICON_ABI, 0,
+        FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING, 0, 1, {0}},
+#endif
     {Z5_POWER_SERVICE, FX_BIND_DEVICE, FX_CALL_DEVICE, Z5_POWER_ABI, 0,
         FX_SDK_QUERY | FX_SDK_BINDING, 0, 1, {0}},
 #endif
@@ -240,17 +268,45 @@ static const FxNamedBinding named[] = {
     {"camera.display.scene", FX_BIND_DEVICE, FX_CALL_DEVICE, 1, 0,
         FX_SDK_MENU | FX_SDK_BINDING, 0, 1, {0}},
 #endif
+#ifdef Z5_M3_SD
+#define DEVICE(name,cap) {name, FX_BIND_DEVICE, FX_CALL_DEVICE, 1, 0, (cap)|FX_SDK_BINDING, 0, 1, {0}}
+    DEVICE("core.memory",FX_SDK_MEMORY),
+    DEVICE("core.self",FX_SDK_QUERY),
+    DEVICE("core.time",FX_SDK_QUERY),
+    DEVICE("core.services",0),
+    DEVICE(PORT_POWER_SERVICE,FX_SDK_QUERY),
+#undef DEVICE
+#endif
     {"card.files", FX_BIND_DEVICE, FX_CALL_DEVICE, 1, 0, FX_SDK_FILES, 0, 1, {0}}
 };
 #ifdef Z5_M2_BASE
+#ifdef Z5_M3_SD
+static void post_scene(void) {
+    /* C 1.20 subscribes from row zero. Notify the menu event group even
+     * on coalescing: native dispatch consumes this id at most once. */
+    (void)((unsigned (*)(unsigned))0x403ee780)(Z5_SCENE_EVENT);
+    atomic_thread_fence(memory_order_seq_cst);
+    uintptr_t flag=((uintptr_t (*)(void))0x403e6b9c)();
+    ((void (*)(uintptr_t,unsigned))0x403e6c68)(flag,4);
+}
+#include "m3_scene_mailbox.h"
+#endif
 /* This menu backend validates page scenes and presents their frame statistics.
  * No framebuffer address is given to a module. */
 static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
                            const FxServiceRequest *q, FxServiceReply *a) {
     if (!cookie) return FX_ARGUMENT;
+#ifdef Z5_M3_SD
+    uint64_t lease=((uint64_t)atomic_load(&w->generation)<<32)|w->owner_id;
+    if (op==FX_RESOURCE_ATTACH) { *cookie=lease; return FX_OK; }
+    if (*cookie!=lease) return FX_STALE;
+    if (op==FX_RESOURCE_DETACH || op==FX_RESOURCE_PANIC) { scene_detach(w->index); *cookie=0; return FX_OK; }
+    if (op!=FX_RESOURCE_CALL || !q || !a || q->arg[3]) return FX_ARGUMENT;
+#else
     if (op==FX_RESOURCE_ATTACH) { *cookie=1; return FX_OK; }
     if (op==FX_RESOURCE_DETACH || op==FX_RESOURCE_PANIC) { *cookie=0; return FX_OK; }
     if (*cookie!=1 || op!=FX_RESOURCE_CALL || !q || !a || q->arg[3]) return FX_ARGUMENT;
+#endif
     if (q->arg[2]==FX_SCENE_QUERY && !q->bytes) {
         FxSceneInfo info={1,sizeof info,FX_SCENE_COMMANDS,FX_SCENE_EXTENT,0,1,1,FX_SCENE_CAP_PAGE};
         memcpy(a->data,&info,sizeof info);
@@ -258,11 +314,21 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
         return FX_OK;
     }
     if (q->arg[2]!=FX_SCENE_SUBMIT || q->bytes!=sizeof(FxSceneSubmission)) return FX_CAPABILITY;
+#ifdef Z5_M3_SD
+    w->scene_submit=true; /* reached only via a resolved scene lease */
+#endif
     FxSceneSubmission s;
     memcpy(&s,q->data,sizeof s);
+#ifdef Z5_M3_SD
+    if (s.abi!=FX_SCENE_ABI || s.bytes!=sizeof s) return FX_ARGUMENT;
+    if (s.page==FX_SCENE_GLOBAL_PAGE) return FX_CAPABILITY;
+#endif
     FxUiFocus focus;
     if (fx_ui_focus_read(&w->owner,&focus)!=FX_OK || !focus.foreground ||
         focus.control!=s.page) return FX_STATE;
+#ifdef Z5_M3_SD
+    return submit_frame(w->index,&w->owner,&focus,&s,&w->output_mismatch);
+#else
     if (!w->scene) {
 #ifdef Z5_DYNAMIC
         /* Only statistics survive a submission. No renderer retains a
@@ -274,7 +340,7 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
         w->scene=((void *(*)(uint32_t,uint32_t))Z5_ALLOC)(size,0);
         if (!w->scene) return FX_BUDGET;
         FxSceneCommand *first=(FxSceneCommand *)(w->scene+1);
-#ifdef Z5_DYNAMIC
+#if defined(Z5_DYNAMIC) && !defined(Z5_M3_SD)
         fx_scene_init(w->scene,first,first);
 #else
         fx_scene_init(w->scene,first,first+FX_SCENE_COMMANDS);
@@ -286,6 +352,7 @@ static FxResult scene_call(Worker *w, uint32_t op, uint64_t *cookie,
         z5_scene_frame(w->index,s.count);
     }
     return r;
+#endif
 }
 #endif
 
@@ -299,10 +366,27 @@ static FxResult resource(void *ctx, uint32_t op, const FxNamedBinding *b, FxPlat
 #else
     if (!w || !b || owner != &w->owner) return FX_CAPABILITY;
 #ifdef Z5_M2_BASE
+#ifdef Z5_M2_FULL
+    if (same(b->name,Z5_ICON_SERVICE)) {
+        const unsigned mask=FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING;
+        if ((w->caps & mask)!=mask || w->owner_id!=w->index+1 ||
+#ifdef Z5_M3_SD
+            ((op!=FX_RESOURCE_DETACH && op!=FX_RESOURCE_PANIC) &&
+             (!z5_slot_online(w->index) || z5_aborted()))) return FX_CAPABILITY;
+#else
+            !z5_slot_online(w->index) || z5_aborted()) return FX_CAPABILITY;
+#endif
+        return z5_icon_resource(w->owner_id,op,cookie,req,rep);
+    }
+#endif
     if (same(b->name,"camera.display.scene")) return scene_call(w,op,cookie,req,rep);
     if (same(b->name,"card.files") && !(w->caps & FX_SDK_FILES)) return FX_CAPABILITY;
 #endif
     if (same(b->name, Z5_POWER_SERVICE)) return power_resource(op, cookie, req, rep);
+#ifdef Z5_M3_SD
+    if (!same(b->name,"card.files") || !z5_packages[w->index].pinned_fk)
+        return m3_resource(owner,b->name,op,cookie,req,rep,clock_ms());
+#endif
     if (!same(b->name, "card.files")) return FX_CAPABILITY;
 #endif
     if (op == FX_RESOURCE_CALL) {
@@ -323,7 +407,11 @@ static FxResult resource(void *ctx, uint32_t op, const FxNamedBinding *b, FxPlat
             memcpy(&info, rep->data, sizeof info);
             info.operations &= FILE_OPS;
 #ifdef Z5_M2_SD
+#ifdef Z5_M2_FULL
+            info.reserved[0] = (uint8_t)z5_drive;
+#else
             info.reserved[0] = 0x41u;
+#endif
 #endif
             memcpy(rep->data, &info, sizeof info);
         }
@@ -340,7 +428,21 @@ static FxResult resource(void *ctx, uint32_t op, const FxNamedBinding *b, FxPlat
 }
 static FxResult dispatch(void *ctx, const FxServiceRequest *q, FxServiceReply *a) {
     Worker *w = ctx;
+#ifdef Z5_M3_SD
+    FxResult r=fx_platform_dispatch(&w->owner,q,a);
+    if (r==FX_OK && q->operation==FX_S_UI && q->arg[0]==FX_UI_QUERY && a->bytes==sizeof(FxUiInfo)) {
+        FxUiInfo info;
+        memcpy(&info,a->data,sizeof info);
+        /* No native text editor, document viewer or modal picker. */
+        info.capabilities&=FX_UI_CAP_ROOT|FX_UI_CAP_FOCUS|FX_UI_CAP_EVENT_REVISION|
+                          FX_UI_CAP_REMOVE|FX_UI_CAP_REORDER|FX_UI_CAP_MOVE|FX_UI_CAP_QUEUE;
+        if (info.controls>Z5_CONTROLS) info.controls=Z5_CONTROLS;
+        memcpy(a->data,&info,sizeof info);
+    }
+    return r;
+#else
     return fx_platform_dispatch(&w->owner, q, a);
+#endif
 }
 static FxResult stop(void *ctx, uint32_t panic) {
     Worker *w = ctx;
@@ -388,6 +490,9 @@ static FxResult wait_for_input(Worker *w, const FxServiceReply *reply, FxResult 
     if (!w->registered) {
         unsigned count=0;
         FxResult r=z5_register(w->index,&w->owner,&count);
+#ifdef Z5_M3_SD
+        if (r==FX_EMPTY) return fx_port_task_delay_ticks(5);
+#endif
         if (r!=FX_OK) return r;
         t->ui_count=count;
         w->registered=1;
@@ -405,7 +510,11 @@ static FxResult wait_for_input(Worker *w, const FxServiceReply *reply, FxResult 
         FxUiEvent event;
         if (reply->bytes!=sizeof event) return FX_INTEGRITY;
         memcpy(&event,reply->data,sizeof event);
-        if (event.event==FX_INPUT_ACTIVATE || event.event==FX_INPUT_CHANGE) {
+        if (event.event==FX_INPUT_ACTIVATE || event.event==FX_INPUT_CHANGE
+#ifdef Z5_M3_SD
+            || event.event==FX_INPUT_CANCEL || event.event==FX_INPUT_ACCEPT
+#endif
+           ) {
             z5_ui->serial=(uint32_t)event.serial;
             z5_ui->control=event.control;
             z5_ui->event=event.event;
@@ -417,13 +526,21 @@ static FxResult wait_for_input(Worker *w, const FxServiceReply *reply, FxResult 
     if (poll!=FX_EMPTY) return poll;
     z5_trace_epoch(255);
     FxResult delay=FX_OK;
+#ifdef Z5_M3_SD
+    while (!cancelled(w) && z5_menu_pending()>=0) {
+#else
     while (!cancelled(w) && z5_menu_pending()>=0 && !z5_wake(w->index)) {
         if (z5_power_owner(w->index) && clock_ms()>=w->next_poll_ms) {
             (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
             w->next_poll_ms=clock_ms()+1000;
         }
+#endif
         delay=fx_port_task_delay_ticks(5);
         if (delay!=FX_OK) break;
+#ifdef Z5_M3_SD
+        /* Even a continuously rearmed timer must yield to the RTOS. */
+        if (z5_wake(w->index) || m3_wake(w->index,clock_ms())) break;
+#endif
     }
     z5_trace_epoch(1);
     return z5_menu_pending()<0 ? FX_INTERRUPTED : delay;
@@ -527,6 +644,9 @@ static FxResult process(Worker *w) {
     if (i) limit = 8192;
 #endif
 #endif
+#ifdef Z5_M3_SD
+    unsigned stalled=0;
+#endif
     for (unsigned n = 0; n < limit; ++n) {
 #ifdef Z5_M1
         if (cancelled(w)) return FX_INTERRUPTED;
@@ -554,6 +674,10 @@ static FxResult process(Worker *w) {
         t->sequence = q.sequence;
         t->last_op = q.operation;
         t->last_sub = (uint32_t)q.arg[0];
+#ifdef Z5_M3_SD
+        if (q.bytes>FX_SERVICE_BYTES || q.generation!=1 || !q.sequence || q.sequence!=t->returns) return FX_INTEGRITY;
+        w->scene_submit=w->output_mismatch=false;
+#endif
         r = fx_service_dispatch(&w->service, &q, &a);
         memcpy(&exchange->reply, &a, sizeof a);
         t->last_reply = (uint32_t)r;
@@ -567,14 +691,33 @@ static FxResult process(Worker *w) {
         t->app_phase = atomic_load(&w->owner.phase);
         if (w->service.fault || q.sequence != t->returns || a.sequence != q.sequence) return FX_INTEGRITY;
 #ifdef Z5_M2_BASE
+#ifdef Z5_M3_SD
+        if (a.bytes>FX_SERVICE_BYTES || a.result!=(uint32_t)r) return FX_INTEGRITY;
+        if (r==FX_OK || scene_progress(r,w->output_mismatch) || (q.operation==FX_S_UI && q.arg[0]==FX_UI_POLL && r==FX_EMPTY)) {
+            stalled=0;
+        } else if (++stalled>=256) {
+            return FX_TIMEOUT;
+        } else if (!(stalled%32) && fx_port_task_delay_ticks(5)!=FX_OK) {
+            return FX_INTERRUPTED;
+        }
+        if (r==FX_ARGUMENT || r==FX_BOUNDS || r==FX_CAPABILITY || r==FX_STALE ||
+            r==FX_BUDGET || ((r==FX_BUSY || r==FX_STATE) && !w->scene_submit)) continue;
+#endif
         if (q.operation==FX_S_UI && q.arg[0]==FX_UI_POLL) {
             r=wait_for_input(w,&a,r);
             if (r!=FX_OK) return r;
+#ifdef Z5_M3_SD
+            if (!w->registered) continue; /* keep the startup deadline */
+#endif
             n=0;
             continue;
         }
         if (q.operation==FX_S_PLATFORM && q.arg[0]==FX_BIND_CALL &&
+#ifdef Z5_M3_SD
+            w->scene_submit && (r==FX_OK || r==FX_BUSY || r==FX_STATE)) {
+#else
             q.arg[2]==FX_SCENE_SUBMIT && w->scene && (r==FX_OK || r==FX_STATE)) {
+#endif
             z5_trace_epoch(255);
             r=fx_port_task_delay_ticks(33);
             z5_trace_epoch(1);
@@ -649,6 +792,15 @@ static FxResult process(Worker *w) {
     return FX_TIMEOUT;
 }
 
+#ifdef Z5_M3_SD
+static FxResult stop_worker(Worker *w,FxResult r) {
+    (void)fx_platform_stop(&w->owner,r!=FX_OK);
+    scene_detach(w->index);
+    FxResult cleaned=m3_cleanup(w->owner_id);
+    return r==FX_OK ? cleaned : r;
+}
+#endif
+
 static void entry(void *ctx) {
     Worker *w = ctx;
     volatile SessionTrace *t = w->log;
@@ -663,6 +815,9 @@ static void entry(void *ctx) {
 #ifdef Z5_M2_BASE
 #ifdef Z5_DYNAMIC
     z5_slot_stopped(w->index);
+#ifdef Z5_M3_SD
+    r=stop_worker(w,r);
+#endif
 #else
     if (w->registered) { z5_ui->task_error=(uint32_t)r; z5_menu_cancel(); }
 #endif
@@ -721,7 +876,9 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
     memcpy(w->pin, pin, 32);
 #ifdef Z5_M2_SD
     if (short_name) return FX_INTEGRITY;
+#ifndef Z5_M3_SD
     if (!index) z5_power_cache_init(&z5_power_cache);
+#endif
 #else
     if (index == 1) use_alias = short_name;
 #endif
@@ -748,7 +905,9 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
     if (r != FX_OK) return r;
     unsigned wait_ticks = 3000;
 #ifdef Z5_M2_SD
-#if defined(Z5_DYNAMIC)
+#if defined(Z5_M3_SD)
+    wait_ticks = z5_packages[index].pinned_fk ? 60000u : 5000u;
+#elif defined(Z5_DYNAMIC)
     wait_ticks = (caps & FX_SDK_FILES) ? 60000u : 12000u;
 #elif defined(Z5_M2_BASE)
     wait_ticks = 12000;
