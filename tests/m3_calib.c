@@ -12,6 +12,8 @@ static const FxSceneCommand pattern[]={
     {FX_SCENE_RECT,12,198,24,18,0x2460ef},
     {FX_SCENE_RECT,576,198,24,18,0xeab414},
     {FX_SCENE_RECT,24,21,45,24,0xb030c0},
+    {FX_SCENE_RECT,90,60,54,24,0x12ccee},
+    {FX_SCENE_RECT,111,48,18,48,0x12ccee},
     {FX_SCENE_GLYPH,282,81,'A',9,0xffffff}
 };
 static const FxSceneCommand baseline={FX_SCENE_CLEAR,0,0,0,FX_SCENE_CLEAR_TRANSPARENT,0};

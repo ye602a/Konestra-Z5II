@@ -230,6 +230,13 @@ int main(void) {
         text(0,LABEL_ROW,&native,&size);
         CHECK(native[0]=='P' && native[1]==(i%2 ? 'a' : 'l'));
     }
+#ifdef Z5_M3_SD
+    z5_scene_summary(apps[1].index,42);
+    scene_label(&apps[1]);
+    text(0,LABEL_ROW,&native,&size);
+    const char expected[]="Pause #6 commands 42";
+    for (unsigned j=0;j<sizeof expected;++j) CHECK(native[j]==(unsigned)expected[j]);
+#endif
     release_rows();
     CHECK(project(&apps[7],true)==FX_OK && ui->physical_rows==2);
 #endif

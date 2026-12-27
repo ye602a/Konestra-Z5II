@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "m3_display.h"
 #include <assert.h>
+#include <stdlib.h>
+#include <stdatomic.h>
+#include <pthread.h>
+#include <sched.h>
 #include <string.h>
 
 static FxSceneCommand source[]={
@@ -14,6 +18,83 @@ FxResult fx_platform_module_transfer(FxPlatformOwner *owner,uint64_t addr,void *
     memcpy(out,source,bytes);
     return FX_OK;
 }
+enum { Z5_MODULES=8 };
+#define Z5_FREE free
+static unsigned allocations, mode, ticks, draws, callbacks;
+static FxUiFocus active={.epoch=1,.foreground=1,.control=1};
+static atomic_bool reading, finish;
+static pthread_t gui;
+static bool z5_aborted(void) { return false; }
+static bool z5_slot_online(unsigned i) { return i<8; }
+static void *z5_general(unsigned n,unsigned pool) {
+    assert(!pool && n==131168);
+    ++allocations;
+    return malloc(n);
+}
+FxResult fx_ui_focus_read(const FxPlatformOwner *o,FxUiFocus *f) {
+    (void)o;
+    *f=active;
+    return FX_OK;
+}
+bool z5_scene_focused(unsigned i,const FxUiFocus *f) { return i<8 && f->epoch==active.epoch; }
+void z5_scene_fallback(unsigned i,unsigned n) { assert(i<8 && n==3); }
+static void z5_scene_frame(unsigned i,unsigned n) { assert(i<8 && n==3); ++draws; }
+unsigned z5_present(unsigned i,const FxUiFocus *f,const FxScene *s) {
+    assert(z5_scene_focused(i,f) && s && s->count==3);
+    ++callbacks;
+    if (mode==1) {
+        atomic_store(&reading,true);
+        while (!atomic_load(&finish)) sched_yield();
+        assert(s->commands[1].rgb==123);
+    }
+    return mode==5 || mode==7 ? mode : 0;
+}
+static void *draw(void *ptr) { z5_scene_gui_draw(ptr); return NULL; }
+static void post_scene(void) {
+    if (mode==1) {
+        assert(!pthread_create(&gui,NULL,draw,NULL));
+        while (!atomic_load(&reading)) sched_yield();
+    } else if (mode==2) ++active.epoch;
+    else if (mode!=3) z5_scene_gui_draw(NULL);
+}
+static FxResult fx_port_task_delay_ticks(unsigned n) { assert(n==5); ++ticks; return FX_OK; }
+#include "m3_scene_mailbox.h"
+
+static void transactions(FxSceneSubmission *s) {
+    bool mismatch=false;
+    FxPlatformOwner owners[8]={0};
+    for (unsigned i=0;i<8;i++) {
+        FxUiFocus f=active;
+        assert(submit_frame(i,&owners[i],&f,s,&mismatch)==FX_OK);
+        assert(frame.store->frames==1 && draws==i+1 && allocations==1);
+        scene_detach((i+1)%8);
+    }
+    for (mode=5;mode<=7;mode+=2) {
+        assert(submit_frame(7,&owners[7],&active,s,&mismatch)==FX_STATE);
+        assert(scene_progress(FX_STATE,mismatch) && draws==8);
+    }
+    mode=2;
+    FxUiFocus old=active;
+    assert(submit_frame(7,&owners[7],&old,s,&mismatch)==FX_STATE);
+    z5_scene_gui_draw(NULL);
+    mode=3;
+    ticks=0;
+    assert(submit_frame(7,&owners[7],&active,s,&mismatch)==FX_STATE && ticks==200);
+    assert(callbacks==10 && allocations==1);
+    mode=1;
+    assert(submit_frame(7,&owners[7],&active,s,&mismatch)==FX_STATE);
+    source[1].rgb=666;
+    scene_detach(7);
+    assert(submit_frame(0,&owners[0],&active,s,&mismatch)==FX_BUSY);
+    atomic_store(&finish,true);
+    assert(!pthread_join(gui,NULL));
+    assert(!frame.store && atomic_load(&frame.state)==IDLE_FRAME);
+    mode=0;
+    assert(submit_frame(0,&owners[0],&active,s,&mismatch)==FX_OK && allocations==2);
+    scene_detach(0);
+    assert(!frame.store);
+}
+
 int main(void) {
     static FxSceneStore store;
     static FxSceneCommand pages[2][FX_SCENE_COMMANDS];
@@ -53,5 +134,6 @@ int main(void) {
     assert(first->commands[1].rgb==0xffffff && store.frames==1);
     fx_scene_commit(&store);
     assert(store.frames==2 && store.scene[store.front].commands[1].rgb==123);
+    transactions(&sub);
     return 0;
 }

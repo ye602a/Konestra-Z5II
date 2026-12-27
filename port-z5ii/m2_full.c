@@ -339,6 +339,69 @@ static void disarm(void) {
     atomic_store(W(0x6b8),0);
     atomic_store(PTR(0x6c0),0);
 }
+#ifdef Z5_M3_SD
+/* Single mailbox. The GUI never takes a card lock and the resident
+ * consumer never calls GUI code. Only the boot probe may enable VNVM. */
+static _Atomic unsigned settings;
+enum { REQUEST_SHIFT=8 };
+
+unsigned m3_settings_status(void) {
+    unsigned s=atomic_load(&settings);
+    if (guard && (atomic_load(&z5_full_diag[FEATURES])&Z5_SAFE_FORMAT) &&
+        !z5_aborted() && !z5_cancelled(guard) && z5_state(guard)==Z5_RUNNING)
+        s|=M3_FORMAT;
+    return s;
+}
+bool m3_settings_request(unsigned marker) {
+    unsigned s=atomic_load(&settings);
+    if ((marker!=M3_VIRTUAL && marker!=M3_SAFE) || !(s&M3_READY) || (s&M3_PENDING))
+        return false;
+    unsigned next=(s&~(unsigned)(M3_FAILED|M3_LOW_POWER))|M3_PENDING|(marker<<REQUEST_SHIFT);
+    return atomic_compare_exchange_strong(&settings,&s,next);
+}
+static bool marker_ready(const M3Media *m) {
+    return running() && !atomic_load(W(0x6d8)) && live(m) && !draining();
+}
+static int marker_read(const M3Media *m,const char *path) {
+    if (!marker_ready(m)) return -1;
+    int32_t fd=FN(Z5_OPEN,Open)(path,0,0);
+    if (fd==(int32_t)0x80000010u) return 0;
+    return fd>=0 && live(m) && !FN(Z5_CLOSE,Close)(fd) ? 1 : -1;
+}
+static unsigned marker_change(unsigned s,unsigned bit) {
+    char vnvm[]="A:\\FENESTRA\\VNVM.ON", safe[]="A:\\SAFE.FLG";
+    char *path=bit==M3_VIRTUAL ? vnvm : safe;
+    M3Media m=m3_media();
+    path[0]=m.drive;
+    int exists=marker_read(&m,path);
+    if (exists<0 || !marker_ready(&m)) return s|M3_FAILED;
+    /* A card edited out of band must not invert the displayed intention. */
+    if (exists!=!!(s&bit)) return (s^bit)|M3_FAILED;
+    if (m3_power_file_refused(&m3_power)) return s|M3_LOW_POWER;
+    if (!marker_ready(&m)) return s|M3_FAILED;
+    bool ok;
+    if (exists) ok=!FN(Z5_UNLINK,uint32_t (*)(const char *))(path);
+    else {
+        int32_t fd=FN(Z5_OPEN,Open)(path,0x301u,0); /* CREATE_EXCLUSIVE */
+        ok=fd>=0 && live(&m) && !FN(Z5_CLOSE,Close)(fd);
+    }
+    int after=marker_read(&m,path);
+    if (after==!exists) s^=bit;
+    return ok && after==!exists ? s : s|M3_FAILED;
+}
+static void settings_tick(void) {
+    unsigned request=atomic_load(&settings);
+    if (!(request&M3_PENDING)) return;
+    unsigned s=request&(M3_VIRTUAL|M3_SAFE|M3_READY|M3_LOW_RAM);
+    if (!running() || draining() || !m3_lock(true)) s|=M3_FAILED;
+    else {
+        s=marker_change(s,request>>REQUEST_SHIFT);
+        m3_unlock(true);
+    }
+    atomic_store(&settings,s);
+}
+#endif
+
 static void flush_task(void *unused) {
     (void)unused;
     unsigned errors=0;
@@ -357,6 +420,9 @@ static void flush_task(void *unused) {
             (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
             last_power=now_ms();
         }
+#endif
+#ifdef Z5_M3_SD
+        settings_tick();
 #endif
         /* Native remount can transiently fail the VFS status probe. Do not
          * re-scan either drive, start a write or release the dispatcher. */
@@ -493,17 +559,26 @@ void z5_full_post_menu(void) {
     path[0]=z5_drive;
     if (!running() || !usable(guard) || !io.lock(io.card_lock)) return;
     int32_t fd=FN(Z5_OPEN,Open)(path,0,0);
+#ifdef Z5_M3_SD
+    /* The boot resolver already excludes all supported SAFE aliases. */
+    unsigned initial=fd==(int32_t)0x80000010u ? M3_READY : M3_FAILED;
+#endif
     if (fd>=0 && !FN(Z5_CLOSE,Close)(fd) && running() && usable(guard)) {
         uint32_t reserve=Z5_SCRATCH+z5_specs[4].bytes+z5_specs[9].bytes+3*128u;
 #ifdef Z5_M3_SD
         /* Guaranteed shutdown shadows plus two scene buffers and 32 KiB RAM
          * services. Optional blocks use the same floor on each lazy claim. */
+        initial=M3_READY|M3_VIRTUAL;
         reserve+=Z5_SCENE_BYTES+128u;
         reserve+=M3_MEMORY_BYTES+M3_MEMORY_HANDLES*128u;
+        if (z5_pool_remaining()<z5_vnvm_floor()+reserve) initial|=M3_LOW_RAM;
 #endif
         if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
             z5_full_diag[FEATURES]=Z5_SAFE_FORMAT|Z5_VNVM;
     }
+#ifdef Z5_M3_SD
+    atomic_store(&settings,initial);
+#endif
     io.unlock(io.card_lock);
     publish_diag();
 }

@@ -61,6 +61,15 @@ class CardTests(unittest.TestCase):
         self.assertEqual(result, rc, stream.getvalue())
         return stream.getvalue()
 
+    def test_in_camera_markers(self):
+        self.cli(*self.args)
+        write(self.card / tool.VNVM)
+        write(self.card / "SAFE.FLG")
+        result = self.cli("inspect-card", self.card)
+        self.assertIn("SAFE markers: 1/8", result)
+        self.assertIn("VNVM.ON: requested", result)
+        self.assertIn("SAFE.FLG present", result)
+
     def diag(self, obj, rc=0):
         path = write(self.base / "fx.json", json.dumps(obj).encode())
         return self.cli("diagnose-json", path, rc=rc)

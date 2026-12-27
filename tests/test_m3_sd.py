@@ -40,7 +40,7 @@ class CommunityTests(unittest.TestCase):
         subprocess.run([exe], check=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1"))
 
     def test_scene_snapshots(self):
-        self.sanitize("test_m3_display", self.work / "wl/src/scene.c", self.work / "wl/src/memory.c")
+        self.sanitize("test_m3_display", "-pthread", self.work / "wl/src/scene.c", self.work / "wl/src/memory.c")
 
     def test_rc21_replay(self):
         recipe = {"hooks": [1]}
@@ -92,6 +92,13 @@ class CommunityTests(unittest.TestCase):
         self.sanitize("test_m3_modules", "-DM3_COMPARE_POWER",
                       self.work / "m6/src/platform/z63_c201/module_services/core/power_status.c")
 
+    def test_settings(self):
+        src = (ROOT / "port-z5ii/m2_full.c").read_text()
+        self.work.joinpath("settings.h").write_text(
+            src[src.index("static bool live("):src.index("static int32_t private_open(")] +
+            src[src.index("static _Atomic unsigned settings;"):src.index("#endif\n\nstatic void flush_task")])
+        self.sanitize("test_m3_settings")
+
     def test_services(self):
         # Exercise the production adapters with native entrypoints replaced
         # by deterministic host callbacks. No camera addresses run on host.
@@ -110,10 +117,16 @@ class CommunityTests(unittest.TestCase):
             block(worker, "    wait_ticks = z5_packages[index]", "#elif") + "return wait_ticks; }\n" +
             "static FxResult pacing(Worker *w) {\n" +
             block(worker, "    FxResult delay=FX_OK;", "    z5_trace_epoch(1);") + "return delay; }\n" +
-            "static FxResult miss_loop(void) { unsigned stalled=0; FxServiceRequest q={0}; "
-            "FxResult r=FX_CAPABILITY; for (unsigned i=0;i<256;i++) {\n" +
-            block(worker, "        if (r==FX_OK || (q.operation==FX_S_UI", "        if (r==FX_ARGUMENT") +
+            block((ROOT / "port-z5ii/m3_scene_mailbox.h").read_text(), "static bool scene_progress", "#endif") +
+            "static FxResult miss_loop(FxResult r,bool mismatch) { unsigned stalled=0; FxServiceRequest q={0}; "
+            "Worker sample={.output_mismatch=mismatch}, *w=&sample; for (unsigned i=0;i<512;i++) {\n" +
+            block(worker, "        if (r==FX_OK || scene_progress", "        if (r==FX_ARGUMENT") +
             "} return FX_OK; }\n" +
+            "static FxResult scene_pace(FxResult r,bool submit) { Worker fake={.scene_submit=submit}, *w=&fake; "
+            "FxServiceRequest q={.operation=FX_S_PLATFORM,.arg={FX_BIND_CALL}}; unsigned n=1; do {\n" +
+            block(worker, "        if (q.operation==FX_S_PLATFORM && q.arg[0]==FX_BIND_CALL &&",
+                  "        if (q.operation==FX_S_LIFECYCLE") +
+            "} while(0); return n ? FX_EMPTY : FX_OK; }\n" +
             "static void start_power(void) {\n" +
             block(full, "    z5_power_cache_init(", "#endif") + "}\n" +
             "static void tick_power(bool drain) {\n" +

@@ -49,7 +49,9 @@ static uint32_t release_fd(const M3Media *m,int32_t fd,bool valid) {
 #define Z5_OPEN native_open
 #define Z5_MKDIR make_dir
 #define Z5_FREE free
-typedef struct { FxPlatformOwner owner; unsigned owner_id,index; void *scene; } Worker;
+typedef struct { FxPlatformOwner owner; unsigned owner_id,index; bool output_mismatch,scene_submit; } Worker;
+static unsigned detached;
+static void scene_detach(unsigned i) { if (i) abort(); ++detached; }
 bool z5_icon_set_enabled(Z5IconEngine *engine,bool on) { atomic_store(&engine->desired,on); return true; }
 static uint64_t now_ms(void) { return now; }
 static void info(void *c,Z5RawPowerInfo140 *out) {
@@ -63,12 +65,14 @@ const Z5PowerSource power_source={NULL,info,status,temp,NULL};
 void z5_full_power(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
 }
-static unsigned sleeps;
+static unsigned sleeps, paced;
+#define z5_trace_epoch(x) ((void)(x))
 static bool cancelled(Worker *w) { return !w; }
 static int z5_menu_pending(void) { return 0; }
 bool z5_wake(unsigned index) { (void)index; return false; }
 static uint64_t clock_ms(void) { return now; }
 static FxResult fx_port_task_delay_ticks(unsigned ticks) {
+    if (ticks==33 && !locked) { ++paced; return FX_OK; }
     if (ticks!=5 || locked || ++sleeps>10) abort();
     now+=ticks;
     return FX_OK;
@@ -135,7 +139,11 @@ int main(void) {
     CHECK(call(3,time,FX_TIME_ARM,0,&timer,sizeof timer)==FX_OK);
     z5_packages[2].pinned_fk=true;
     CHECK(deadline(0)==5000 && deadline(2)==60000);
-    CHECK(miss_loop()==FX_TIMEOUT && sleeps==7);
+    CHECK(miss_loop(FX_CAPABILITY,false)==FX_TIMEOUT && sleeps==7);
+    CHECK(miss_loop(FX_STATE,true)==FX_OK && sleeps==7);
+    CHECK(scene_pace(FX_STATE,false)==FX_EMPTY && !paced);
+    CHECK(scene_pace(FX_STATE,true)==FX_OK && paced==1);
+    CHECK(scene_pace(FX_BUSY,true)==FX_OK && paced==2);
     CHECK(!m3_wake(2,109) && m3_wake(2,135));
     CHECK(call(3,time,FX_TIME_POLL,timer.token,NULL,0)==FX_OK);
     FxTimerInfo t;
@@ -194,9 +202,9 @@ int main(void) {
     now=1000; tick_power(false);
     CHECK(call(2,"camera.power.status",1,0,NULL,0)==FX_OK && a.data[12]==42);
     CHECK(m3_cleanup(2)==FX_OK);
-    Worker w={.owner={.owner=1},.owner_id=1,.scene=malloc(32)};
-    CHECK(w.scene && z5_icon_resource(1,FX_RESOURCE_ATTACH,&icon_cookie,NULL,NULL)==FX_OK);
-    CHECK(stop_worker(&w,FX_TIMEOUT)==FX_TIMEOUT && !w.scene && !icon_cookie);
+    Worker w={.owner={.owner=1},.owner_id=1};
+    CHECK(z5_icon_resource(1,FX_RESOURCE_ATTACH,&icon_cookie,NULL,NULL)==FX_OK);
+    CHECK(stop_worker(&w,FX_TIMEOUT)==FX_TIMEOUT && detached==1 && !icon_cookie);
     CHECK(z5_icon_resource(2,FX_RESOURCE_ATTACH,&icon_cookie,NULL,NULL)==FX_OK);
     CHECK(stop_worker(&w,FX_TIMEOUT)==FX_TIMEOUT && icon_cookie==2 && !locked);
     puts("PASS RW/exclusive, abort/eject, cancel drain, split locks, headless power, panic cleanup");

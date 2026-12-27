@@ -104,20 +104,16 @@ const FxNativeDisplayProfile z5_display={
 enum { OBJECT_ID=0x7fe0 };
 enum { TRIES, LINKED, DRAWS, PRESENTED, WIDTH, HEIGHT,
        X0,Y0,X1,Y1, VG_BEFORE,VG_AFTER, ERROR, READERS, REMOVED, QUADS, SEQ,
-       DEVICE,KIND,TARGET, WORDS };
+       KIND,DEVICE,TARGET, WORDS };
 _Atomic unsigned z5_scene_log[WORDS];
 #define LOG(i) z5_scene_log[i]
 static FxNativeDisplay display;
-static atomic_flag drawing=ATOMIC_FLAG_INIT;
 static _Atomic bool gate;
-static FxPlatformOwner *producer;
+static unsigned producer;
 static FxUiFocus expected;
 
 static bool focused(void) {
-    FxUiFocus now;
-    return !z5_aborted() && fx_ui_focus_read(producer,&now)==FX_OK &&
-        now.phase==FX_OWNER_RUNNING && now.foreground &&
-        now.control==expected.control && now.epoch==expected.epoch;
+    return !z5_aborted() && z5_slot_online(producer) && z5_scene_focused(producer,&expected);
 }
 
 void fxi_native_display_bind(FxNativeDisplay *d) {
@@ -130,25 +126,24 @@ uint32_t fxi_native_display_is_current_locked(const FxNativeDisplay *d) {
 }
 static void paint(FxNativeDisplay *d) {
     const uint16_t *v=d->viewport;
-    /* Native brush and VG have slightly different pixel origins. Keep
-     * the priming pixel strictly inside the area overwritten by CLEAR. */
-    const uint16_t touch[]={v[0]+4,v[1]+4,v[0]+5,v[1]+5};
-    const unsigned size=d->width|(d->height<<16);
     const unsigned rgba=(d->scene->commands[0].rgb<<8)|255u;
-    const struct {unsigned type,pad;uint64_t rgba;} brush={2,0,rgba};
-    FN(native_constant_paint_rectangle,void (*)(const void *,const void *,const void *,void *))
-        (touch,&size,&brush,NULL);
-    /* Neither native rectangle service may run under the graphics lock.
-     * The acquire/release pair below owns C 1.20 graphics mutex 0xa02fb9d40. */
+    const unsigned *t=(const unsigned *)((const uint8_t *)d->surface+0x108);
     FN(native_graphics_acquire,void (*)(void))();
+    /* C 1.20: w3 bit 0 denotes caller ownership of the graphics mutex. */
+    if (!((unsigned (*)(unsigned,unsigned,unsigned,unsigned))0x4034a04c)(t[0],t[1],t[2],1)) {
+        d->error=1;
+        FN(native_graphics_release,void (*)(void))();
+        return;
+    }
     unsigned before=FN(vgGetError,unsigned (*)(void))();
     LOG(VG_BEFORE)|=before;
     if (!before) {
-        const unsigned keys[]={0x1131,0x1100,0x1102,0x1104,0x1105,0x1130,0x1170};
-        const unsigned values[]={0,0x1400,1,0x2001,0x1f00,0,0};
-        unsigned saved[7],matrix[9],clear[4],color[4];
+        const unsigned keys[]={0x1131,0x1100,0x1101,0x1102,0x1104,0x1105,0x1130,0x1170};
+        const unsigned values[]={0,0x1400,0x1901,1,0x2001,0x1f00,0,0};
+        enum { STATES=sizeof keys/sizeof *keys };
+        unsigned saved[STATES],matrix[9],clear[4],color[4];
         const unsigned unit[]={0x3f800000,0,0,0,0x3f800000,0,0,0,0x3f800000};
-        for (unsigned i=0;i<7;i++) {
+        for (unsigned i=0;i<STATES;i++) {
             saved[i]=FN(vgGeti,unsigned (*)(unsigned))(keys[i]);
             FN(vgSeti,void (*)(unsigned,unsigned))(keys[i],values[i]);
         }
@@ -164,7 +159,7 @@ static void paint(FxNativeDisplay *d) {
         draw_scene_commands(d,NULL,0);
         FN(vgSetfv,void (*)(unsigned,unsigned,const void *))(0x1121,4,clear);
         FN(vgLoadMatrix,void (*)(const void *))(matrix);
-        for (unsigned i=7;i--;) FN(vgSeti,void (*)(unsigned,unsigned))(keys[i],saved[i]);
+        for (unsigned i=STATES;i--;) FN(vgSeti,void (*)(unsigned,unsigned))(keys[i],saved[i]);
         d->error|=FN(vgGetError,unsigned (*)(void))();
         LOG(VG_AFTER)|=d->error;
     } else d->error=before;
@@ -203,7 +198,7 @@ static unsigned draw_locked(FxNativeDisplay *d) {
     d->surface=surface;
     if (!fxi_native_display_is_current_locked(d)) return 4;
     unsigned *t=(unsigned *)((uint8_t *)surface+0x108);
-    LOG(DEVICE)=t[0]; LOG(KIND)=t[1]; LOG(TARGET)=t[2];
+    LOG(KIND)=t[0]; LOG(DEVICE)=t[1]; LOG(TARGET)=t[2];
     if (t[0]!=1 || t[1]!=4 || t[2]!=2) return 5;
     int before=count(surface);
     if (before<1 || before>=64 || find(surface)) return 6;
@@ -242,31 +237,26 @@ static unsigned draw_locked(FxNativeDisplay *d) {
     LOG(REMOVED)++;
     return d->error || LOG(DRAWS)!=calls+1 ? 10 : 0;
 }
-FxResult z5_present(unsigned index,FxPlatformOwner *owner,const FxUiFocus *focus,const FxScene *scene) {
-    if (!scene || !scene->count || !scene->commands) return FX_ARGUMENT;
-    if (!owner || !focus || index>=Z5_MODULES || !z5_slot_online(index) || z5_aborted()) return FX_STATE;
-    if (atomic_flag_test_and_set(&drawing)) return FX_BUSY;
-    LOG(TRIES)++;
-    producer=owner;
+/* Only the native menu task calls this function, including submission. */
+unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) {
+    if (LOG(ERROR)==9) return 9;
+    producer=index;
     expected=*focus;
+    if (!focused()) return 1;
+    LOG(TRIES)++;
     display.scene=scene;
     LOG(SEQ)++;
     FN(native_mutex_acquire,void (*)(uintptr_t))(GUI_LOCK);
     unsigned err=draw_locked(&display);
     FN(native_mutex_release,void (*)(uintptr_t))(GUI_LOCK);
-    /* Only synchronous dispatch can borrow the snapshot. Never free a
-     * borrowed frame, even when a lifecycle transition races this call. */
-    while (LOG(READERS)) (void)fx_port_task_delay_ticks(1);
     display.scene=NULL;
-    if (!err && (!z5_slot_online(index) || !focused())) err=11;
-    producer=NULL;
+    if (!err && !focused()) err=11;
     if (!err) {
         FN(native_menu_compositor_submit,void (*)(uintptr_t,unsigned,unsigned))
             (z5_display.native_menu_progress,3,7);
         LOG(PRESENTED)++;
     } else LOG(ERROR)=err;
     LOG(SEQ)++;
-    if (err!=9) atomic_flag_clear(&drawing);
-    return err || z5_aborted() ? FX_STATE : FX_OK;
+    return err;
 }
 #endif

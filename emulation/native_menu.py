@@ -35,6 +35,9 @@ class Trace(boot.Stats):
         self.rotation, self.ready_masks = [], []
         self.serial_stats = {}
         self.clocked = []
+        self.key_frames = 0
+        self.log_capped = False
+        self.dwell = 0
         self.temperature = []
         self.switch = threading.Condition()
         self.power_down = None
@@ -73,10 +76,20 @@ class Trace(boot.Stats):
                     self.ready_masks.append(int(line.split(b"bits=")[1]))
                 elif b"Z63_MCU: key report sent, held:" in line:
                     key = line.split(b"held:")[-1].strip().decode("ascii")
-                    self.keys.append([self.now(), "" if key == "(none)" else key])
+                    with self.switch:
+                        self.keys.append([self.now(), "" if key == "(none)" else key])
+                        self.switch.notify_all()
+                elif b"Z63_MCU: further frames not logged" in line:
+                    with self.switch:
+                        self.log_capped = True
+                        self.switch.notify_all()
                 elif b"Z63_MCU:" in line and b" frame " in line:
                     m = re.search(rb"(<-|->) frame (\d+): family (\d+) route (\d+) len (\d+)", line)
                     if m:
+                        if (m[1], m[3], m[4], m[5]) == (b"->", b"2", b"2", b"124"):
+                            with self.switch:
+                                self.key_frames += 1
+                                self.switch.notify_all()
                         tag = m[1].decode() + "/".join(p.decode() for p in m.groups()[2:])
                         self.serial_stats[tag] = self.serial_stats.get(tag, 0) + 1
                 elif b"Z63_SCANOUT: direct input (live view)" in line and b"1280x852 NV12" in line:
@@ -182,10 +195,26 @@ class Display:
     @staticmethod
     def key(qmp, stats, value):
         with stats.switch:
-            index = len(stats.clocked)
+            index, reports, frames = len(stats.clocked), len(stats.keys), stats.key_frames
         qmp.call("qom-set", path="/machine", property="mcu-keys", value=value)
         with stats.switch:
-            return stats.switch.wait_for(lambda: len(stats.clocked) == index + 1, timeout=3.0)
+            def delivered():
+                if len(stats.keys) <= reports or stats.keys[reports][1] != value:
+                    return False
+                # FXPEER precedes held on the instrumented lab transport.
+                if stats.peer or stats.clocked:
+                    return len(stats.clocked) == index + 1
+                return stats.key_frames > frames or stats.log_capped
+
+            if not stats.switch.wait_for(delivered, timeout=3.0):
+                return False
+            if stats.clocked or stats.key_frames > frames:
+                return True
+            stats.dwell += 1
+        # Mainline suppresses frame logs after 400. Keep the exact held
+        # acknowledgement and allow the queued report to reach the guest.
+        time.sleep(.18)
+        return True
 
     def tap(self, qmp, stats, name):
         pressed = stats.now()
