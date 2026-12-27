@@ -90,3 +90,57 @@ python3 -B host/test_upstream.py --lab "$LAB" --mounts --windows-r17 -j 3
 ## 6　失败时检查
 
 检查 `results.json` 的 `failures`，再看同名记录中的 `events`、`coverage`、`first_rtos_fault`、`cpu_exceptions`、`ticks`、`control`、`port` 和 `sessions`。缺少终态、只进入一次就绪阶段、RTOS 核停止推进、模块返回不平衡、非预期日志、数据扇区缺失、载荷变化或 QEMU 异常退出都会导致重验失败。每次重跑使用新目录，保留失败记录。
+
+## 7　v0.2.0：纯净上游 `emf37/z5ii-qemu` 与 `m2-full` / `m3-sd` 复现
+
+`emf37/z5ii-qemu` 上游主线（`main`）现已合入 Slot 1 SDHCI/ADMA2 与菜单按键输入补丁（PR #2 / #3 / #4），`v0.2.0` 的 7 单元 `m2-full` 与纯 SD `m3-sd` 均可在**零本地补丁的纯净上游 QEMU** 上直接运行完整冷启动与图形回归。
+
+### 7.1　构建 `m2-full`（7 单元 NOR）与 `m3-sd`（纯 SD）
+
+```sh
+python3 -B host/build.py --p0 "$P0" --m1 --m1-profile m2-full --out build/m2-full
+python3 -B host/build_m1_zplugin.py --p0 "$P0" --profile m2-full --build build/m2-full \
+  --out build/m2-full/konestra-z5ii-m2-full-c120.zplugin
+
+python3 -B host/build.py --p0 "$P0" --m1 --m1-profile m3-sd --out build/m3-sd
+```
+
+### 7.2　在纯净上游 `z5ii-qemu` 上运行 `m3-sd` 串行回归
+
+令 `$QEMU` 指向由上游 `emf37/z5ii-qemu` 直接编译出的 `qemu-system-aarch64`，`$LAB` 指向仅含虚拟 NAND/SNOR 辅助资源的实验目录，`$G` 指向空目录用于保存对比截图：
+
+```sh
+for c in Q3-upstream-wlm Q3-scene-calib Q3-scene-interrupt Q3-menu-toggles; do
+  python3 -B emulation/m2_base.py \
+    --profile m3-sd \
+    --case "$c" \
+    --p0 "$P0" \
+    --li "$LI" \
+    --lab "$LAB" \
+    --golden-dir "$G/$c" \
+    --qemu "$QEMU"
+done
+```
+
+四组用例分别覆盖：未改字节的上游便携 `wl_hello` + `wl_demo` 字符雨渲染与私有文件回读（`Q3-upstream-wlm`）、OpenVG 场景坐标与色块校准（`Q3-scene-calib`）、播放动画中连续三次 `←`/`MENU` 中断退出零残留（`Q3-scene-interrupt`），以及同卡三次冷启动切换机内 `Settings`（`VNVM.ON` / `SAFE.FLG`）并校验 exFAT 一致性（`Q3-menu-toggles`）。
+
+### 7.3　SD 卡布局与离线诊断
+
+```sh
+python3 -B host/konestra_card_tool.py prepare-card --build build/m3-sd --card <CARD_ROOT>
+python3 -B host/konestra_card_tool.py inspect-card --card <CARD_ROOT>
+python3 -B host/konestra_card_tool.py verify-nvm --card <CARD_ROOT>
+python3 -B host/konestra_card_tool.py diagnose-json --profile m3-sd <fx10_snapshot.json>
+```
+
+### 7.4　`v0.3.0` 9 单元单底座（`m4-furrykon`）构建与配对 SD 升级
+
+设 `$FK_LOADER` 指向双许可的 [FurryKON `z5ii/sd_loader`](https://github.com/ye602a/FurryKON/blob/main/z5ii/sd_loader/LICENSE-DUAL.md) 目录（7 个 SHA-256 锁定输入，`host/m4_build.py` 自动校验）：
+
+```sh
+FK_SD_LOADER="$FK_LOADER" python3 -B host/build.py --p0 "$P0" --m1 --m1-profile m4-furrykon --out build/m4-furrykon
+python3 -B host/build_m1_zplugin.py --p0 "$P0" --profile m4-furrykon --build build/m4-furrykon \
+  --out build/m4-furrykon/konestra-z5ii-m4-furrykon-c120.zplugin
+```
+
+> **配对升级约束**：`v0.3.0` 精简了 `BOOT.BIN` 内休眠 Core 结构体布局并改为动态 Worker 表，`FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN` **必须成对替换**，严禁与旧版 `v0.2.0` 或不同配置混用。
