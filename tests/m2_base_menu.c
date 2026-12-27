@@ -20,6 +20,7 @@ static FxModule catalog[8];
 Z5Package z5_packages[8];
 unsigned z5_count;
 #ifdef Z5_M3_SD
+static const uint16_t focus[]={0x517d,0x88c5,0x5bf9,0x7126,0x8bbe,0x7f6e,0};
 #include "z5_power_status.h"
 #include "m3_display.h"
 Z5PowerCache z5_power_cache;
@@ -68,21 +69,39 @@ static int packages(void) {
     fx_sha256(pkg+128,28,pkg+56);
     uint8_t data[0x220]={0};
 #ifdef Z5_M3_SD
+    uint16_t u[10]={0};
+    CHECK(z5_ascii_utf16(u,10,"ASCII")==10 && u[4]=='I' && !u[5]);
+    CHECK(z5_ascii_utf16(u,10,"兽装对焦设置")==12 && !memcmp(u,focus,sizeof focus));
+    CHECK(z5_ascii_utf16(u,10,"あア。")==6 && u[0]==0x3042 && u[1]==0x30a2 && u[2]==0x3002);
+    CHECK(z5_ascii_utf16(u,10,"A焦é!")==8 && u[1]==0x7126 && u[2]==233 && u[3]=='!');
+    u[3]=0xdead;
+    CHECK(z5_ascii_utf16(u,3,"兽装对")==4 && u[1]==focus[1] && !u[2] && u[3]==0xdead);
+    CHECK(!z5_ascii_utf16(u,1,"焦") && !u[0]);
+    CHECK(!z5_ascii_utf16(NULL,0,"x"));
+    const char *invalid[]={"\x80","\xc0\x80","\xc1\xbf","\xe0\x80\xbf","\xed\xa0\x80","\xed\xbf\xbf",
+                           "\xf0\x9f\x98\x80","\xf4\x90\x80\x80","\xe4","\xe4\xbd","\xff"};
+    for (unsigned i=0;i<sizeof invalid/sizeof *invalid;++i)
+        CHECK(z5_ascii_utf16(u,10,invalid[i])==2 && u[0]=='?' && !u[1]);
+    CHECK(z5_ascii_utf16(u,10,"\xe4X\xa0")==6 && u[0]=='?' && u[1]=='X' && u[2]=='?');
+    CHECK(z5_ascii_utf16(u,10,"\xc2\x80\xe0\xa0\x80\xef\xbf\xbf")==6 &&
+          u[0]==128 && u[1]==2048 && u[2]==65535);
     Z5Package boundary={0};
     memcpy(data,"BIG.WLM",8);
     word(data+0x218,127);
     CHECK(candidate(&boundary,data,0)==-1);
     word(data+0x218,128);
     CHECK(candidate(&boundary,data,0)==1);
-    word(data+0x218,256*1024);
+    word(data+0x218,368*1024);
     CHECK(candidate(&boundary,data,1)==1);
-    word(data+0x218,256*1024+1);
+    word(data+0x218,1024*1024);
+    CHECK(candidate(&boundary,data,1)==1);
+    word(data+0x218,1024*1024+1);
     CHECK(candidate(&boundary,data,1)==-1);
     word(data+0x21c,1);
     word(data+0x218,128);
     CHECK(candidate(&boundary,data,1)==-1);
     word(data+0x21c,0);
-    static uint8_t padded[80*1024];
+    static uint8_t padded[368*1024];
     memcpy(padded,pkg,sizeof pkg);
     word(padded+88,sizeof padded);
     fx_sha256(padded+128,sizeof padded-128,padded+56);
@@ -252,6 +271,14 @@ int main(void) {
         CHECK(native[0]=='P' && native[1]==(i%2 ? 'a' : 'l'));
     }
 #ifdef Z5_M3_SD
+    FxUiControl chinese={.kind=FX_UI_ACTION,.label="兽装对焦设置"};
+    row_label(&apps[1],0,&chinese);
+    z5_dynamic_text *dyn=&ui->dynamic[LABEL_ROW-N];
+    unsigned half=atomic_load(&dyn->active);
+    CHECK(!memcmp(dyn->buf[half],focus,sizeof focus));
+    row_label(&apps[1],0,&chinese);
+    CHECK(atomic_load(&dyn->active)==half);
+    release_rows();
     unsigned slot=apps[1].index;
     z5_scene_summary(slot,238);
     failure[slot]=(Z5SceneFailure){5,1,1,2,640,422};

@@ -304,6 +304,20 @@ int main(void) {
     reset();
     c.ipu.service=1;
     CHECK(!publish(&c,&fk_api,0) && c.last_err==FK_BUSY_IPU && !c.ipu.gate_word && nc_equals_rom());
+    /* Exercise the installed worker's actual backoff. A bad header lets
+     * the test identify the first new validation without an NC write. */
+    c.staging_raw=NULL;
+    c.ipu.service=0;
+    atomic_store(W(0x7cc),0);
+    header_mode=1;
+    for (unsigned n=4;n;--n) {
+        CHECK(c.busy_backoff==n && !monitor754(false));
+        CHECK(m4_status().state==FK_WAIT && m4_status().error==FK_BUSY_IPU && !depth);
+    }
+    CHECK(!c.busy_backoff && !monitor754(false) && c.last_err==FK_HEADER_CRC);
+    CHECK(!atomic_load(W(0x7cc)) && !depth && !c.telemetry.bytes_written);
+    header_mode=0;
+    puts("PASS actual Busy -> four scans -> validation before startup release");
     reset();
     c.ipu.gap=1;
     CHECK(!publish(&c,&fk_api,0) && !c.telemetry.bytes_written);

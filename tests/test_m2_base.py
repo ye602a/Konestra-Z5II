@@ -68,12 +68,15 @@ class TestBase(unittest.TestCase):
         sdk = self.work / "sdk"
         out = self.work / name
         subprocess.run(["gcc-13", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
-                        "-no-pie", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                        "-no-pie", "-fsanitize=address,undefined,leak", "-fno-sanitize-recover=all",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-Iport-z5ii", "-I", self.work, "-I", sdk/"include", "-I", sdk/"src",
                         *(sdk/"src"/(src+".c") for src in sources.split()),
                         "tests/"+name+".c", *extra, "-o", out], cwd=ROOT, check=True)
         subprocess.run([out], check=True)
+
+    def test_m4_start(self):
+        self.sanitize("m4_start", "", "-DZ5_M4=1", "-DZ5_M3_SD=1")
 
     def test_guard(self):
         self.sanitize("m2_base_guard", "memory nvm_virtual_codec", "port-z5ii/z5_safe_format_vnvm.c")

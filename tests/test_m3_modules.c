@@ -307,7 +307,7 @@ static void test_attach(void)
     FxFileInfo info;
     memcpy(&info, a.data, sizeof info);
     assert(a.bytes == 32 && info.abi == 1 && info.bytes == 32 && info.operations == 0x7e);
-    assert(info.max_chunk == 688 && info.path_bytes == 64 && info.max_module_bytes == 1024u*1024u);
+    assert(info.max_chunk == 688 && info.path_bytes == 64 && info.max_module_bytes == 8u*1024u*1024u);
     assert(!info.reserved[0] && !info.reserved[1]);
     q.bytes = 1;
     assert(call(1) == FX_ARGUMENT);

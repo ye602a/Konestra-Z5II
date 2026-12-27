@@ -373,6 +373,7 @@ static bool allow754(void) {
     return atomic_load(W(0x6ac))==atomic_load(W(0x6c8)) && same_card(NULL);
 }
 #include "m4_monitor.inc"
+#include "m4_start.inc"
 #endif
 
 unsigned m3_settings_status(void) {
@@ -449,7 +450,7 @@ static void flush_task(void *unused) {
         }
     }
     if (!(atomic_load(W(4))&4) && atomic_load(W(0x758))==1) {
-        (void)monitor754(false);
+        m4_first_poll();
         atomic_store(W(0x7cc),1);
     }
 #endif
@@ -634,22 +635,7 @@ FxResult z5_full_start(uintptr_t base) {
             return FX_INTERRUPTED;
         }
     }
-    /* Native startup may have pinned the tail above the released stage.
-     * The owner keeps supervising while we wait for contiguous capacity
-     * for Core, sessions and the menu. Never infer headroom from a free. */
-    for (unsigned i=0;atomic_load(W(0x7d4)) && z5_pool_remaining()<Z5_FLOOR+1572864u;i++) {
-        /* A sustained low tail still admits a smaller configuration.
-         * Retain the strict per-session checks in that case. */
-        if (i==60 && z5_pool_remaining()>=Z5_FLOOR+1048576u) break;
-        if (i==60 || !running() || !same_card(NULL) || atomic_load(W(0x758))!=1 ||
-            fx_port_task_delay_ticks(50)!=FX_OK) {
-            atomic_fetch_or(W(4),4);
-            return FX_INTERRUPTED;
-        }
-        atomic_fetch_add(W(0x7d8),1);
-    }
-    atomic_store(W(0x7dc),z5_pool_remaining());
-    if (!running() || atomic_load(W(0x758))!=1) return FX_INTERRUPTED;
+    if (!m4_settle()) return FX_INTERRUPTED;
 #endif
     z5_full_diag[STEP]=6;
     publish_diag();

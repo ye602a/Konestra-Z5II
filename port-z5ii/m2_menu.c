@@ -216,9 +216,15 @@ static void label(unsigned id,const char *s) {
     /* Skip unchanged projections so an entry key release cannot consume
      * the only unpinned half before the first real edit. */
     const uint16_t *current=d->buf[atomic_load(&d->active)];
+#ifdef Z5_M3_SD
+    uint16_t tmp[TITLE_MAX];
+    unsigned bytes=z5_ascii_utf16(tmp,TITLE_MAX,s);
+    if (memcmp(tmp,current,bytes+2u)) (void)z5_slim_text_update(d,s);
+#else
     unsigned k=0;
     while (k<TITLE_MAX-1 && s[k] && current[k]==(unsigned char)s[k]) ++k;
     if (current[k] || s[k]) (void)z5_slim_text_update(d,s);
+#endif
 #else
     const uint16_t *src;
     uint32_t bytes;
@@ -256,7 +262,11 @@ static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 static unsigned append(char *dst,unsigned pos,const char *s) {
     while (*s && pos<TITLE_MAX-1) {
         unsigned char c=(unsigned char)*s++;
+#ifdef Z5_M3_SD
+        dst[pos++]=(c<32 || c==127) ? '?' : (char)c;
+#else
         dst[pos++]=(c<32 || c>126) ? '?' : (char)c;
+#endif
     }
     dst[pos]=0;
     return pos;

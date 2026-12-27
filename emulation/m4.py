@@ -53,6 +53,38 @@ class SettingsDisplay(m2_base.Display):
         return abs(frame["top"] - (self.settings_top + 77 * step.row)) <= 3
 
 
+class ChineseDisplay(m2_base.Display):
+    """The virtual card carries a portable Hello with a UTF-8 action."""
+    def __init__(self, args):
+        super().__init__(args)
+        self.plan = self.plan[:12]
+        self.checked = False
+
+    def frame_ready(self, frame, step):
+        if step.name == "hello":
+            locale = self.qmp.words(0xa03058e28, 1)[0]
+            print("native locale", locale, flush=True)
+            ensure(locale == 8, "Simplified Chinese locale inactive")
+            label = self.native_text(0x7fa0)
+            print("native UTF16", repr(label), "RGB", frame["rgb"], flush=True)
+            ensure(label == "焦AF", "UTF-8 action was corrupted")
+        return super().frame_ready(frame, step)
+
+    def present(self, item):
+        super().present(item)
+        if item["name"] == "hello":
+            # The English bank returns the same UTF-16 but draws a missing
+            # character. Pin the verified Simplified Chinese scanout as well.
+            from PIL import Image
+            with Image.open(self.folder/item["png"]) as image:
+                glyph = image.convert("RGB").crop((267, 320, 317, 380))
+            digest = sha(glyph.tobytes())
+            ensure(digest == "16d46b524616d89c1a51eedcb25633223ef93bd77eabcbffc96798228359e52e",
+                   "Simplified Chinese glyph mismatch")
+            print("PASS native glyph", digest)
+            self.checked = True
+
+
 class PtpDisplay(m2_base.Display):
     """Separate instrumented guest. Only transport is simulated, no USB."""
     def stage(self, images, manifest):
@@ -109,10 +141,13 @@ def synthetic(p0):
 
 def run(args):
     args.profile = args.m1_profile = "m4-furrykon"
-    args.m1_build = OUT / args.profile
+    pinned = args.case in ("Q3-m4-pinned", "Q3-m4-pinned-format", "Q3-m4-eject")
+    eject = args.case == "Q3-m4-eject"
+    chinese = args.case == "Q3-m4-cjk"
+    args.m1_build = (OUT / "r158" / ("eject" if eject else "pinned")) if pinned else OUT / args.profile
     manifest = json.loads((args.m1_build / "manifest.json").read_bytes())
     safe = args.case in ("Q2", "Q2-long", "Q2-8k")
-    formatting = args.case == "Q3-m4-format"
+    formatting = args.case in ("Q3-m4-format", "Q3-m4-pinned-format")
     vnvm = args.case == "Q3-m4-vnvm"
     if formatting or vnvm:
         args.case = "Q3-format" if formatting else "Q3-vnvm"
@@ -144,6 +179,18 @@ def run(args):
                 files["FENESTRA/"+name] = data
                 print("verified", name, digest)
             files["FENESTRA/m3_probe.wlm"] = probe
+        if chinese:
+            import hashlib
+            data = bytearray(files[card.HELLO])
+            ensure(data.count(b"Press\0")==1, "unknown Hello action")
+            data = data.replace(b"Press\0","焦AF\0".encode())
+            data[56:88] = hashlib.sha256(data[128:]).digest()
+            files[card.HELLO] = bytes(data)
+            # C 1.20 language property 26 selects Simplified Chinese (index 8).
+            # An English bank can show a missing glyph even for valid UTF-16.
+            header = struct.pack("<4sII", b"LANG", 1, 4)
+            value = struct.pack("<I", 26)
+            files["FENESTRA/LANG.CFG"] = header + struct.pack("<I", zlib.crc32(header+value)) + value
         if args.ro:
             flag = "OBSERVE.FLAG" if args.case=="Q3-m4-long" else "OBSERVE.FLG"
             files["FURRYKON/"+flag] = b"1"
@@ -204,6 +251,10 @@ def run(args):
         display = None if safe or args.case=="probe" else m2_base.Display(args)
         if args.case=="Q3-ptp":
             display = PtpDisplay(args)
+        if chinese:
+            display = ChineseDisplay(args)
+        if eject:
+            display.survey = lambda qmp, stats, ticks: []
         if pool:
             display.survey = PtpDisplay.survey.__get__(display)
         if args.case == "Q3-settings" or args.ro:
@@ -236,6 +287,20 @@ def run(args):
                 identity = [int.from_bytes(b"FX10", "little"), 1] if i in (0, 2) else [0x33424b46, 2]
                 ensure(reply[:3]==identity+[4096] and reply[4:]==[0, 0x2001], "bad guest PTP")
             return
+        if pinned:
+            tail = d["boot_stats"][4]
+            ensure(8400000 <= tail <= 8574000 and d["supervisor"][14] == 0 and
+                   d["boot_stats"][5:8] == [7,0,0] and d["supervisor"][11]==1,
+                   "released stage not pinned at physical tail")
+            print("Pinned after release",tail,"settled",d["supervisor"][15], flush=True)
+        if eject:
+            ensure(d["completed"] and not d["first_rtos_fault"] and not d["stops"] and
+                   not d["monitor_errors"] and not d["code"] and d["boot_stats"][0]==2 and
+                   d["model"][3]==5 and d["telemetry"][5:9]==[1,1,0xa00b1350,0xa00b1350] and
+                   not d["telemetry"][20] and not d["gate"][0] and not d["staging"],
+                   "active generation loss did not restore ROM")
+            print("PASS active slot generation loss -> ROM", flush=True)
+            return
         if getattr(args,"pool_trace",None):
             lines = log.read_text().splitlines()
             print(lines[-1])
@@ -266,7 +331,21 @@ def run(args):
             return
         m2_base.vnvm_records(args.out / "written.img", None, probe=True)
         ensure(not display.failed and len(d["menu"]) == len(display.plan), "incomplete menu")
-        if args.case == "Q3-settings" or args.ro:
+        if not (args.ro or chinese or args.case == "Q3-settings"):
+            from PIL import Image, ImageChops
+            one = Image.open(args.out/"first.png").convert("RGB")
+            play = next(item for item in d["menu"] if item["name"]=="play")
+            two = Image.open(args.out/play["png"]).convert("RGB")
+            delta = ImageChops.difference(one,two)
+            box = delta.getbbox()
+            ensure(box and not any(play["frame"]["scene"][10:14]), "no OpenVG draw")
+            delta.paste((0,0,0),(276,478,1094,786))
+            ensure(not delta.getbbox(), "scene spill")
+            print("PASS OpenVG changed pixels confined to", box)
+        if pinned:
+            ensure(d["control"]["gate"]==42 and not d["control"]["result"] and d["boot_stats"][1]==1,
+                   "slim menu unavailable after pinned stage")
+        if args.case == "Q3-settings" or args.ro or chinese:
             ensure(display.checked, "missing Settings readout")
         ensure(d["pools"][1] == d["pools"][3] == d["heap_free"] > 0, "Heap delta")
         diag = d["services"]
@@ -290,7 +369,7 @@ def run(args):
         # Check its runtime floor separately from the stricter stage budget.
         ensure(min(d["pool_free"],d["pools"][2],d["supervisor"][7])>=7864320
                and not d["pools"][6], "M3 runtime floor/OOM")
-        ensure(d["pools"][7]>= (7864320 if diag[0]==3 else 8126464), "post-menu budget")
+        ensure(d["pools"][7]>= (7864320 if diag[0]==3 or d["supervisor"][13] else 8126464), "post-menu budget")
         ensure(diag[:3] == [3 if vnvm and diag[0]==3 else 1, 0, 1] and d["probe"][:3] == [6, 0, 35], "M3 services")
         ro = d["supervisor"]
         ensure(ro[0]==0x4f52344d and ro[7] and ro[11]==1 and d["boot_stats"][0]==1, "supervisor")
@@ -314,7 +393,7 @@ if __name__ == "__main__":
     for option in ("p0", "li", "lab", "qemu"):
         parser.add_argument("--"+option, type=Path, required=True)
     parser.add_argument("--golden-dir", type=Path)
-    parser.add_argument("--case", choices=("Q3-m4-pool", "Q3-m4-trace", "Q3-m4-observe",
+    parser.add_argument("--case", choices=("Q3-m4-pinned","Q3-m4-pinned-format","Q3-m4-eject","Q3-m4-cjk","Q3-m4-pool", "Q3-m4-trace", "Q3-m4-observe",
                                            "Q3-m4-long", "Q3-upstream-wlm", "Q2-8k", "Q3-m4-format", "Q3-m4-vnvm", "Q2", "Q2-long", "Q3-settings", "Q3-m4-furrykon", "probe", "Q3-ptp"), required=True)
     options = parser.parse_args()
     case = options.case

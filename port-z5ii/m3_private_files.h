@@ -6,7 +6,12 @@
 
 #define M3_FILE_SERVICE "card.files"
 enum { M3_FILE_OWNERS = 8, M3_HANDLES = 4, M3_NAME = 64,
-       M3_WRITE_QUOTA = 1024u * 1024u, M3_CHUNK = FX_SERVICE_BYTES - sizeof(FxFileRequest) };
+#ifdef Z5_M3_SD
+       M3_WRITE_QUOTA = 8u * 1024u * 1024u,
+#else
+       M3_WRITE_QUOTA = 1024u * 1024u,
+#endif
+       M3_CHUNK = FX_SERVICE_BYTES - sizeof(FxFileRequest) };
 
 typedef struct {
     void *ctx;

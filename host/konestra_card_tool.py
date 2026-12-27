@@ -238,8 +238,8 @@ def plan(build, root, wanted):
     module_limit = 65536
     if manifest.exists():
         metadata = read_json(manifest)
-        if metadata.get("m1_profile") == "m3-sd":
-            module_limit = 256 * 1024
+        if metadata.get("m1_profile") in ("m3-sd", "m4-furrykon"):
+            module_limit = 1024 * 1024
         files = metadata.get("files")
         require(isinstance(files, dict), "Invalid build manifest")
     else:

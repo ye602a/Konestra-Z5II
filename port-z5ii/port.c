@@ -121,7 +121,11 @@ void *z5_general(unsigned bytes,unsigned pool) {
 #ifdef Z5_M2_FULL
 void *z5_general(unsigned bytes,unsigned pool) {
     /* The menu still requests its render buffer after publication. */
+#ifdef Z5_M4
+    return pool_allocate(bytes,pool,z5_vnvm_active() ? Z5_VNVM_FLOOR : z5_general_floor());
+#else
     return pool_allocate(bytes,pool,z5_vnvm_active() ? Z5_VNVM_FLOOR : Z5_FLOOR);
+#endif
 }
 static _Atomic unsigned menu_reserve;
 unsigned z5_vnvm_floor(void) {

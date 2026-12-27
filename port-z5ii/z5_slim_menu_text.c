@@ -17,6 +17,30 @@ uint64_t z5_slim_text_budget_bytes(uint32_t n, uint32_t chars, uint32_t dynamic)
 
 uint32_t z5_ascii_utf16(uint16_t *dst, uint32_t cap, const char *s)
 {
+#ifdef Z5_M3_SD
+    if (!dst || !cap) return 0;
+    dst[0]=0;
+    if (!s || cap>UINT32_MAX/2u) return 0;
+    const unsigned char *p=(const unsigned char *)s;
+    uint32_t i=0;
+    while (i<cap-1u && *p) {
+        unsigned c=*p++;
+        if (c>=128) {
+            unsigned n=c<0xc0 || c>=0xf8 ? 0 : c<0xe0 ? 1 : c<0xf0 ? 2 : 3;
+            unsigned value=c & (0x3fu>>n);
+            unsigned j=0;
+            while (j<n && (*p&0xc0u)==0x80u) {
+                value=(value<<6) | (*p++&63u);
+                ++j;
+            }
+            /* One replacement for a truncated sequence or a complete
+             * non-BMP scalar. Never consume a following ASCII byte. */
+            c=(j==n && ((n==1 && value>=128) ||
+               (n==2 && value>=2048 && (value<0xd800 || value>0xdfff)))) ? value : '?';
+        }
+        dst[i++]=(uint16_t)c;
+    }
+#else
     if (!dst || !s || !cap || cap > UINT32_MAX / 2u)
         return 0;
     uint32_t i = 0;
@@ -24,6 +48,7 @@ uint32_t z5_ascii_utf16(uint16_t *dst, uint32_t cap, const char *s)
         unsigned char c = (unsigned char)s[i];
         dst[i++] = c < 128 ? c : '?';
     }
+#endif
     dst[i] = 0;
     return 2u * i;
 }

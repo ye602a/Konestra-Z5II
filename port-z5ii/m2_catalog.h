@@ -13,7 +13,11 @@ static FxResult inspect(void *ctx, const void *data, uint32_t n) {
 #ifdef Z5_M3_SD
     supported |= FX_SDK_MEMORY;
 #endif
+#ifdef Z5_M3_SD
+    FxResult r = fx_module_inspect_digest(file, n, identity, supported, Z5_PACKAGE_LIMIT, m, p->digest);
+#else
     FxResult r = fx_module_inspect_digest(file, n, identity, supported, 256*1024, m, p->digest);
+#endif
     if (r != FX_OK) return r;
     if (m->prepared || m->entry_abi != FX_MODULE_ENTRY_SERVICES ||
 #ifdef Z5_M3_SD

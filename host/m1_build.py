@@ -204,6 +204,12 @@ SECTIONS {
         resident, ipu = m4_build.link(out, tag)
         profile = "m4-furrykon"
         image = image.ljust(0x7000, b"\0") + resident
+        # SD-only changes also affect the all-source tag. Reuse the installed
+        # identity only if the entire freshly linked fragment matches exactly.
+        installed = "m1-9076f597"
+        candidate = image.replace(tag.encode(), installed.encode())
+        if hashlib.sha256(candidate).hexdigest() == "c7900cc00aef8689e7781658b390e5cb7200666ddbbb2f4c13a80f55e331e0cb":
+            image, tag = candidate, installed
     return image, dict(**({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
                        firmware=recipe["firmware"], origin=hex(ORIGIN), control=recipe["control"],
                        fragment_sha256=hashlib.sha256(image).hexdigest(), hooks=hooks,
