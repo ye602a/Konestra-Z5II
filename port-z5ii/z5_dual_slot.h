@@ -33,7 +33,7 @@ typedef struct {
 
 typedef struct {
     _Atomic uint64_t slot_gen[2];
-    _Atomic uint32_t drive_char;
+    _Atomic uint32_t drive_char, format_window;
     uint64_t accepted[2]; /* resolver task only */
     unsigned locked_index;
     bool stopped;

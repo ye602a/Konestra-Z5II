@@ -52,6 +52,7 @@ typedef struct {
     void *(*map)(void *, uintptr_t, uint32_t);
     /* Both slots stable, owner mounted, names/index/epoch pinned, markers absent. */
     bool (*media)(void *);
+    bool (*same_card)(void *); /* pinned identity despite a transient VFS outage */
     /* Check z5_cancelled before each primitive, including within a transfer. */
     int (*load)(void *, const z5_guard *, const char *, uint8_t *, uint32_t cap,
                 uint32_t *actual); /* 0 complete incl EOF, 1 missing, 2 oversize, else error */

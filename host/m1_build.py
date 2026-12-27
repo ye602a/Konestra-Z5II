@@ -62,12 +62,12 @@ static void start(uint32_t slot)""")
         text = text.replace("    atomic_store(CTRL_W(alias,0x6a0),slot);", "")
         text = text.replace("    void *allocation = fx_card_boot_allocate", """
     /* Only the winner initializes the private control extension. */
-    for (unsigned off=0x680;off<0x700;off+=4) atomic_store(CTRL_W(alias,off),0);
+    for (unsigned off=0x680;off<0x748;off+=4) atomic_store(CTRL_W(alias,off),0);
     atomic_store(CTRL_W(alias,0x6a0),slot);
     atomic_fetch_add((_Atomic uint16_t *)(alias+0x6ac+2*slot),1);
     void *allocation = fx_card_boot_allocate""")
         text = text[:text.index("uint64_t fx_card_boot_dispatch(")] + (
-            PORT / "m2_events.h").read_text()
+            PORT / "m2_format_window.h").read_text() + (PORT / "m2_events.h").read_text()
         text = text.replace("    FxCardBootDrive drive_ctx", """
     enum { Z5_SLOT_PENDING = 3 };
     uint32_t selected=Z5_SLOT_PENDING;

@@ -123,8 +123,12 @@ void *z5_general(unsigned bytes,unsigned pool) {
     /* The menu still requests its render buffer after publication. */
     return pool_allocate(bytes,pool,z5_vnvm_active() ? Z5_VNVM_FLOOR : Z5_FLOOR);
 }
+static _Atomic unsigned menu_reserve;
+unsigned z5_vnvm_floor(void) {
+    return Z5_VNVM_FLOOR+atomic_load(&menu_reserve);
+}
 void *z5_vnvm_alloc(unsigned bytes,unsigned pool) {
-    return pool_allocate(bytes,pool,Z5_VNVM_FLOOR);
+    return pool_allocate(bytes,pool,z5_vnvm_floor());
 }
 #endif
 void *z5_package_temp(unsigned bytes,unsigned requested) {
@@ -370,12 +374,20 @@ static FxResult z5_attach(void) {
         for (unsigned tries=0;;++tries) {
             r=z5_menu_publish();
 #ifdef Z5_M2_FULL
-            if (r==FX_OK && !z5_aborted()) z5_full_post_menu();
+            /* Place permanent buffers before the stock startup peak. Keep
+             * room for a later menu swap, including during optional replay. */
+            if (!tries && (r==FX_OK || r==FX_BUSY) && !z5_aborted()) {
+                if (r==FX_BUSY) atomic_store(&menu_reserve,Z5_MENU_RESERVE);
+                z5_full_post_menu();
+            }
 #endif
             if (r!=FX_BUSY || z5_aborted()) break;
             if (tries==100) { z5_ui->reason=FX_BUSY; r=FX_OK; break; }
             ((int32_t (*)(uint32_t))Z5_TASK_DELAY)(20);
         }
+#ifdef Z5_M2_FULL
+        atomic_store(&menu_reserve,0);
+#endif
         z5_pools[3]=pool_remaining(1);
         z5_pools[7]=z5_pool_remaining();
 #else

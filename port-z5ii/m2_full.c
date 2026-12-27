@@ -7,7 +7,8 @@
 #include "dma_card.h"
 #include "bindings.h"
 #include "z5_dual_slot.h"
-#include "m2_guard_v2.h"
+#include "z5_safe_format_vnvm_v2.h"
+#include "z5_power_status.h"
 #include "z5_lang_unlock.h"
 #include "z5_icon_host.h"
 #include "flight.h"
@@ -25,13 +26,40 @@ static Z5Lang lang;
 static Z5IconHost icons;
 static _Atomic unsigned icon_owner;
 static _Alignas(8) uint8_t record[0x220]; /* serialized under card_lock */
-enum { FEATURES, ERRORS, PHASE, FLAG, LANG_OK, ICON_OK, LOCKS, STEP, FLUSHES, CONFIG, SAVES, COMMIT };
-_Atomic uint32_t z5_full_diag[12];
+enum { FEATURES, ERRORS, PHASE, FLAG, LANG_OK, ICON_OK, LOCKS, STEP, FLUSHES, CONFIG, SAVES, COMMIT,
+       FORMAT_CALLS, FORMAT_RC, FORMAT_STEP, DIAG_COUNT };
+_Atomic uint32_t z5_full_diag[DIAG_COUNT];
+
+/* Scalar mirror only. Never publish the Port address or the native source. */
+static void publish_diag(void) {
+    static const uint8_t fields[]={FEATURES,ERRORS,PHASE,FLAG,LANG_OK,ICON_OK,
+                                   SAVES,COMMIT,FORMAT_CALLS,FORMAT_RC,FORMAT_STEP};
+    atomic_fetch_add(W(0x688),1);
+    atomic_store(W(0x700),0x3246324du); /* M2F2 */
+    for (unsigned i=0;i<sizeof fields;++i)
+        atomic_store(W(0x704+4*i),atomic_load(&z5_full_diag[fields[i]]));
+    atomic_fetch_add(W(0x688),255);
+}
+void z5_full_power(uint32_t valid,uint32_t status,uint32_t usb,uint32_t ac,uint32_t p4,uint32_t p5) {
+    if (!alias) return;
+    uint32_t values[]={valid,status,usb,ac,p4,p5};
+    atomic_fetch_add(W(0x688),1);
+    atomic_store(W(0x700),0x3246324du);
+    for (unsigned i=0;i<6;++i) atomic_store(W(0x730+4*i),values[i]);
+    atomic_fetch_add(W(0x688),255);
+}
 
 static uint64_t now_ms(void) {
     uint64_t t,f;
     __asm__ volatile("isb; mrs %0,cntpct_el0; mrs %1,cntfrq_el0":"=&r"(t),"=&r"(f));
     return f ? (t/f)*1000+(t%f)*1000/f : 0;
+}
+static bool same_card(void *ctx) {
+    (void)ctx;
+    unsigned slot=atomic_load(W(0x6a0));
+    if (slot>1 || (uint32_t)z5_drive!='A'+slot || (atomic_load(W(4))&4)) return false;
+    uint32_t changed=atomic_load(W(0x6ac))^atomic_load(W(0x6c8));
+    return !((changed>>(16*slot))&0xffffu) && Z5_SLOT_CB[slot].present==1;
 }
 static bool media(void *ctx) {
     (void)ctx;
@@ -141,14 +169,19 @@ static int stat_entry(void *ctx,const char *path,uint64_t *token) {
     return path[0]==z5_drive ? enumerate(root,0,NULL,path+3,token) : -1;
 }
 
-static void disarm(void);
 int z5_guard_entry(uintptr_t a,uintptr_t b,uintptr_t c,uintptr_t unused,unsigned op) {
     (void)unused;
     if (!guard) return Z5_PASS;
     if (atomic_load(W(4))&4) z5_event(guard,0,true);
     else z5_event(guard,atomic_load(W(0x6a8)) ? 8 : 9,false);
     int rc=z5_dispatch(guard,(z5_op)op,a,b,c,now_ms());
-    if (op<=Z5_FORMAT_MBR && rc==Z5_PASS && z5_state(guard)==Z5_RELEASED) disarm();
+    if (op<=Z5_FORMAT_MBR) {
+        ++z5_full_diag[FORMAT_CALLS];
+        z5_full_diag[FORMAT_RC]=(uint32_t)rc;
+        z5_full_diag[FORMAT_STEP]=atomic_load(&guard->format_step);
+        z5_full_diag[ERRORS]=z5_faults(guard);
+        publish_diag();
+    }
     return rc;
 }
 static bool running(void) {
@@ -244,18 +277,40 @@ static void disarm(void) {
 static void flush_task(void *unused) {
     (void)unused;
     unsigned errors=0;
+    uint64_t async_since=0;
     while (!(atomic_load(W(4))&4)) {
         bool drain=atomic_load(W(0x6a8))==1;
         z5_event(guard,drain ? 8 : 9,false);
         unsigned active=atomic_load(W(0x6a0));
         uint32_t changed=atomic_load(W(0x6ac))^atomic_load(W(0x6c8));
         if (active>1 || ((changed>>(16*active))&0xffffu)) break;
+        /* Native remount can transiently fail the VFS status probe. Do not
+         * re-scan either drive, start a write or release the dispatcher. */
+        /* Only the async end (32) can be lost. Never expire a live 29..30
+         * or clear a new synchronous start racing this sample. */
+        uint32_t window=atomic_load(W(0x6d8));
+        if (window==2u && usable(guard)) {
+            uint64_t now=now_ms();
+            if (!async_since) async_since=now;
+            if ((drain || now-async_since>=15000u) &&
+                atomic_compare_exchange_strong(W(0x6d8),&window,0)) {
+                window=0;
+                async_since=0;
+            }
+        } else async_since=0;
+        if (window || (!usable(guard) && same_card(NULL))) {
+            (void)fx_port_task_delay_ticks(10);
+            continue;
+        }
         if (!drain && changed) {
             uint32_t result=FN(0x401f8780,uint32_t (*)(uintptr_t))(alias);
             /* Pending leaves the old snapshot intact for the next tick. */
             if (result!=Z5_SLOT_PENDING && result!=(uint32_t)z5_drive) break;
         }
-        if (!usable(guard)) break;
+        if (!usable(guard)) {
+            if (same_card(NULL)) continue;
+            break;
+        }
         /* Full commit returns to 40d6b11c. The immediately following
          * stop routine publishes this byte, which also inhibits the
          * background producer at 40fe6fac. Never infer it from a delay. */
@@ -268,6 +323,7 @@ static void flush_task(void *unused) {
         z5_full_diag[PHASE]=z5_state(guard);
         z5_full_diag[ERRORS]=z5_faults(guard);
         ++z5_full_diag[FLUSHES];
+        publish_diag();
         if (r==Z5_DRAINED) {
             atomic_store(PTR(0x6b0),0);
             atomic_store(W(0x6a8),2);
@@ -282,6 +338,9 @@ static void flush_task(void *unused) {
         if (fx_port_task_delay_ticks(drain ? 10 : 100)!=FX_OK) break;
     }
     if (z5_state(guard)!=Z5_RELEASED) z5_event(guard,0,true);
+    z5_full_diag[PHASE]=z5_state(guard);
+    z5_full_diag[ERRORS]=z5_faults(guard);
+    publish_diag();
     disarm();
     (void)z5_lang_deactivate(&lang);
     FN(0x40185d98,int32_t (*)(void))();
@@ -300,7 +359,7 @@ FxResult z5_full_start(uintptr_t base) {
     z5_full_diag[STEP]=2;
     io=(z5_port){.features=Z5_SAFE_FORMAT,.drive=z5_drive,.alloc=allocate,.release=release,
         .shadow_lock=&handles[0],.allocation_lock=&handles[1],.card_lock=&handles[2],
-        .media=media,.load=load,.save=save,.stat=stat_entry,.list=list};
+        .media=media,.same_card=same_card,.load=load,.save=save,.stat=stat_entry,.list=list};
     z5_bind_c120(&io);
     guard=z5_create(&io);
     if (!guard) return FX_BUDGET;
@@ -329,6 +388,7 @@ FxResult z5_full_start(uintptr_t base) {
     }
     if (atomic_load(W(4))&4) { disarm(); return FX_INTERRUPTED; }
     z5_full_diag[STEP]=6;
+    publish_diag();
     return FX_OK;
 fail:
     disarm();
@@ -352,9 +412,10 @@ void z5_full_post_menu(void) {
     int32_t fd=FN(Z5_OPEN,Open)(path,0,0);
     if (fd>=0 && !FN(Z5_CLOSE,Close)(fd) && running() && usable(guard)) {
         uint32_t reserve=Z5_SCRATCH+z5_specs[4].bytes+z5_specs[9].bytes+3*128u;
-        if (z5_pool_remaining()>=Z5_VNVM_FLOOR+reserve && z5_enable_vnvm(guard))
+        if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
             z5_full_diag[FEATURES]=Z5_SAFE_FORMAT|Z5_VNVM;
     }
     io.unlock(io.card_lock);
+    publish_diag();
 }
 #endif

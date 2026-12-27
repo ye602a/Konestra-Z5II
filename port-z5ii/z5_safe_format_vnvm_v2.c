@@ -347,15 +347,17 @@ int z5_safe_format(z5_guard *g)
     const z5_port *p = g->p;
     uint64_t tokens[6];
     unsigned mask = 0;
+    atomic_store(&g->format_step, 3);
     int pre = verify(g, tokens, false, &mask);
     if (pre <= 0)
-        return pre ? Z5_FMT_ERROR : Z5_PASS;
+        return Z5_FMT_ERROR; /* Missing protected entries never authorize a stock wipe. */
     static const char roots[][8] = { "A:\\DCIM", "A:\\MISC" };
     char path[Z5_PATH];
     unsigned exists = 0;
     for (unsigned pass = 0; pass < 2; ++pass) {
         unsigned budget = 1000000;
         for (unsigned i = 0; i < 2; ++i) {
+            atomic_store(&g->format_step, 4 + 2*pass + i);
             z5_copy(path, roots[i], 8);
             if (p->drive) path[0]=p->drive;
             uint64_t token;
@@ -371,5 +373,8 @@ int z5_safe_format(z5_guard *g)
             }
         }
     }
-    return verify(g, tokens, true, &mask) == 1 ? 0 : Z5_FMT_ERROR;
+    atomic_store(&g->format_step, 8);
+    if (verify(g, tokens, true, &mask) != 1) return Z5_FMT_ERROR;
+    atomic_store(&g->format_step, 9);
+    return 0;
 }

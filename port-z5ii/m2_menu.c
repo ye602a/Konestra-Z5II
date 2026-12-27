@@ -382,7 +382,12 @@ static FxResult project(App *app,bool build) {
      * visible rows now, retire deleted rows, rebuild geometry on re-entry. */
     if (build) ui->physical_rows=n ? n : 1;
     else {
+#ifdef Z5_M2_FULL
+        /* Scene row zero is still live. Leave its free half for scene_label. */
+        for (unsigned j=n ? n : 1;j<ui->physical_rows;++j) label(LABEL_ROW+j,"-");
+#else
         for (unsigned j=n;j<ui->physical_rows;++j) label(LABEL_ROW+j,"-");
+#endif
         if (n>ui->physical_rows) {
             n=ui->physical_rows;
             label(LABEL_FIRST+(unsigned)(app-apps),"Updated | Reopen for more");
@@ -594,6 +599,17 @@ static FxResult build_pages(void) {
     return FX_OK;
 }
 
+#ifdef Z5_M2_FULL
+static uint32_t publication_busy(FxNativePage *setup,FxNativePage *cur) {
+    return (!roots_ok() ? 1u : 0u) |
+           (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
+           (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
+           (setup->content ? 8u : 0u) |
+           (setup->surface ? 16u : 0u) |
+           ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
+}
+#endif
+
 /* Publish only while the setup page is dormant, on an otherwise empty GUI
  * stack. Previous stock indices resolve to identical bytes on either side of
  * the swap. Publish the expanded descriptor last. */
@@ -605,6 +621,22 @@ FxResult z5_menu_publish(void) {
         if (i == 500u) return FX_TIMEOUT;
         if (CALL(Z5_TASK_DELAY, int32_t, uint32_t)(1)) return FX_IO;
     }
+#ifdef Z5_M2_FULL
+    /* A stock Setup surface can stay live for the entire retry window.
+     * Avoid building a text bank on every busy poll. Recheck at the swap. */
+    lock();
+    FxNativePage *current = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+    uint32_t busy = publication_busy(SLOT(ZUI_SETUP_PAGE_ID),current);
+    if (busy) {
+        z5_ui->publication = 4;
+        z5_ui->last_route = busy;
+        z5_ui->last_page = current ? (current->identity >> 16) : 0u;
+        z5_ui->reason = FX_BUSY;
+    }
+    unlock();
+    if (busy) return FX_BUSY;
+    z5_ui->reason = FX_OK;
+#endif
     ui = reserve(0, sizeof(*ui));
     if (!ui) return FX_BUDGET;
     memset(ui, 0, sizeof(*ui));
@@ -628,12 +660,16 @@ FxResult z5_menu_publish(void) {
         lock();
         FxNativePage *setup = SLOT(ZUI_SETUP_PAGE_ID);
         FxNativePage *cur = CALL(ZUI_GUI_CURRENT_PAGE, FxNativePage *, void)();
+#ifdef Z5_M2_FULL
+        uint32_t busy_mask = publication_busy(setup,cur);
+#else
         uint32_t busy_mask = (!roots_ok() ? 1u : 0u) |
                              (!free_slot(SLOT(ZUI_MAIN)) ? 2u : 0u) |
                              (!free_slot(SLOT(ZUI_HELLO)) ? 4u : 0u) |
                              (setup->content ? 8u : 0u) |
                              (setup->surface ? 16u : 0u) |
                              ((cur == setup || cur == SLOT(ZUI_MAIN) || cur == SLOT(ZUI_HELLO)) ? 32u : 0u);
+#endif
         if (z5_aborted() || atomic_load(&cancelled)) r=FX_INTERRUPTED;
         else if (busy_mask) {
             /* Physical Z5II boots straight into LiveView page 1590 (stack depth 1).

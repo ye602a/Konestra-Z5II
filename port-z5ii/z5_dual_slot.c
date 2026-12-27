@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "z5_dual_slot.h"
+#include "m2_format_window.h"
 
 _Static_assert(sizeof(Z5CardControl) == 0x68 && offsetof(Z5CardControl, present) == 5 &&
                offsetof(Z5CardControl, mount) == 0x4c, "C 1.20 card ABI");
@@ -11,6 +12,7 @@ void z5_slot_init(Z5DualSlot *s)
     atomic_init(&s->slot_gen[0], 0);
     atomic_init(&s->slot_gen[1], 0);
     atomic_init(&s->drive_char, 0);
+    atomic_init(&s->format_window, 0);
     s->accepted[0] = s->accepted[1] = 0;
     s->locked_index = 2;
     s->stopped = false;
@@ -26,7 +28,7 @@ Z5SlotEvent z5_slot_event(Z5DualSlot *s, uint32_t cmd, uint32_t slot)
         return Z5_ACTIVE_ABORT;
     }
     bool active = atomic_load(&s->drive_char) == 'A' + slot;
-    if (active && cmd >= 29)
+    if (active && z5_format_event(&s->format_window, cmd))
         return Z5_IGNORE;
     if (atomic_fetch_add(&s->slot_gen[slot], 1) >= UINT16_MAX ||
         (active && (cmd == 24 || (cmd >= 26 && cmd <= 28))))

@@ -20,8 +20,13 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
         return false;
 
     /* Native calls finish before the odd sequence, including any mutex wait. */
+#ifdef Z5_M2_FULL
+    Z5RawPowerInfo140 raw = {0};
+    uint32_t status = UINT32_MAX;
+#else
     Z5RawPowerInfo140 raw;
     uint32_t status;
+#endif
     int32_t temp;
     src->info(src->context, &raw);
 #ifdef Z5_DYNAMIC
@@ -30,6 +35,9 @@ bool z5_power_poll_task_update(Z5PowerCache *cache, const Z5PowerSource *src)
 #endif
     src->status(src->context, &status);
     bool measured = src->temperature(src->context, &temp);
+#ifdef Z5_M2_FULL
+    z5_full_power(raw.valid, status, raw.usb_charge_state, raw.ac_power, p4, p5);
+#endif
 
     Z5PowerSnapshotV1 s = {
         .abi = Z5_POWER_ABI, .bytes = sizeof s, .active_slot = Z5_NO_SLOT,

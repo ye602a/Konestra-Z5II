@@ -163,8 +163,10 @@ bool z5_ready(z5_guard *g)
 {
     if (z5_cancelled(g))
         return false;
-    if (!g->p->media(g->p->ctx))
+    if (!g->p->media(g->p->ctx)) {
+        if (g->p->same_card && g->p->same_card(g->p->ctx)) return false;
         z5_event(g, 0, true);
+    }
     return !z5_cancelled(g);
 }
 static bool take(z5_guard *g, void *obj)
@@ -193,6 +195,7 @@ z5_guard *z5_create(const z5_port *p)
     g->p = p;
     atomic_init(&g->gate, Z5_BOOT);
     atomic_init(&g->faults, 0);
+    atomic_init(&g->format_step, 0);
     g->retry = 0;
     for (unsigned i = 0; i < Z5_COUNT; ++i) {
         z5_shadow *s = &g->slot[i];
@@ -332,17 +335,27 @@ bool z5_enable_vnvm(z5_guard *g)
 static int format(z5_guard *g, uintptr_t arg)
 {
     const z5_port *p = g->p;
-    const char *d = checked(p, arg, 3, false, true);
-    if (!d || d[1] != ':' || d[2])
-        return Z5_FMT_ERROR;
+    /* Probe only through the terminator, even at a page boundary. */
+    atomic_store(&g->format_step, 1);
+    const char *d = checked(p, arg, 2, false, true);
+    if (!d) return Z5_FMT_ERROR;
+    if (d[1]) {
+        if (d[1] != ':') return Z5_FMT_ERROR;
+        d = checked(p, arg, 3, false, true);
+        if (!d) return Z5_FMT_ERROR;
+        if (d[2]) {
+            if (d[2] != '\\' && d[2] != '/') return Z5_FMT_ERROR;
+            d = checked(p, arg, 4, false, true);
+            if (!d || d[3]) return Z5_FMT_ERROR;
+        }
+    }
     unsigned drive=(unsigned char)d[0] & ~32u;
     if (drive!='A' && drive!='B') return Z5_FMT_ERROR;
     if (drive!=(unsigned)(p->drive ? p->drive : 'A')) return Z5_PASS;
+    atomic_store(&g->format_step, 2);
     if (!take(g, p->card_lock))
         return Z5_FMT_ERROR;
     int rc = z5_state(g) == Z5_RUNNING ? z5_safe_format(g) : Z5_FMT_ERROR;
-    if (rc == Z5_PASS)
-        (void)transition(g, Z5_RUNNING, Z5_RELEASED);
     p->unlock(p->card_lock);
     return rc;
 }
@@ -411,6 +424,7 @@ int z5_dispatch(z5_guard *g, z5_op op, uintptr_t x0, uintptr_t x1, uintptr_t x2,
     unsigned i = 0;
     bool fmt = op == Z5_FORMAT || op == Z5_FORMAT_MBR;
     if (fmt) {
+        atomic_store(&g->format_step, 0);
         if (!(g->p->features & Z5_SAFE_FORMAT))
             return Z5_PASS;
     } else {

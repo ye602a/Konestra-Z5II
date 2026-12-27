@@ -314,8 +314,10 @@ def run():
             require(result and len(set(freed)) == (2 if fail_task else 1)
                     and not any(published()), "partial-init cleanup")
             return
-        require(result == 0 and allocations[-2:] == [352, 8192], "lightweight Port start")
+        require(result == 0 and allocations[-2:] == [360, 8192], "lightweight Port start")
         require(get(sym["z5_full_diag"]) == 1 and marker not in opens, "early VNVM")
+        require(get(CTRL+0x700) == 0x3246324d and get(CTRL+0x704) == 1,
+                "M2F2 before power poll or menu retries")
         if post_free is not None:
             put(RAM+16, post_free, 8)
         call(sym["z5_full_post_menu"])
@@ -334,7 +336,19 @@ def run():
         intercept(0x4080423c, lambda *_: 0)
         require(call(get(desc+48, 8), desc, req) == 1, "FX10")
         require(get(buf+12) & 1 and get(buf+132) == 42 and
-                not any(u.mem_read(buf+0x680, 128)), "control page redaction")
+                not any(u.mem_read(buf+0x680, 4096-0x680)), "legacy FX10 redaction")
+        import fx10_diag
+        put(req+12, 0x46583131)
+        put(CTRL+0x700, 0)
+        put(CTRL+0x730, 1)
+        require(call(get(desc+48, 8), desc, req) == 1 and
+                not any(u.mem_read(buf+0x700, 72)), "unpublished extension must be all zero")
+        put(CTRL+0x700, 0x3246324d)
+        require(call(get(desc+48, 8), desc, req) == 1, "FX10 extension")
+        packet = bytes(u.mem_read(buf, 4096))
+        snap = fx10_diag.parse_fx10_diag(packet)
+        require(snap["m2_full"]["features"] == get(sym["z5_full_diag"]) and
+                snap["power_raw"]["valid"] == 1 and not any(packet[0x680:0x700]) and not any(packet[0x748:]), "M2F2 redaction")
 
     fail_task = True
     boot(0, 9500000)
@@ -370,10 +384,27 @@ def run():
     initial = published()
     generation = get(CTRL+0x6ac)
     event(29, 0)
+    put(0xa035b14e0+76, 2)
+    tick()
+    require(call(sites["format"], 0x41f1c9f9) == 0x80005010, "transient mount failure")
+    event(25, 0)
+    put(0xa035b14e0+76, 4)
+    event(30, 0)
+    tick()
+    require(published() == initial and get(CTRL+4) == 42 and get(CTRL+0x6ac) == generation,
+            "failed first click keeps dispatcher armed")
+    event(29, 0)
     event(31, 0)
     require(call(sites["format"], 0x41f1c9f9) == 0, "ordered Safe Format")
+    event(25, 0)
+    tick()
     event(30, 0)
     event(32, 0)
+    event(29, 0)
+    require(call(sites["format_mbr"], 0x41f1c9f9) == 0, "second Safe Format")
+    event(25, 0)
+    event(30, 0)
+    tick()
     require(not directories[br"A:\DCIM"] and directories[br"A:\FENESTRA"] == [(b"BOOT.BIN", 32)]
             and get(CTRL+0x6ac) == generation and not get(CTRL+4) & 4
             and get(CTRL+0x6b0, 8) and published() == initial, "preserved guard and FENESTRA")
@@ -423,6 +454,28 @@ def run():
         require(call(sites[op], arg, buf+320, buf+336) == 0, op)
         ptr = get(buf+336, 8)
         require(PORT < ptr < PORT+rx and bytes(u.mem_read(ptr, 4)) == b"\x89PNG", op)
+    # Advance the monitor's architectural clock without sleeping on the host.
+    clock = {"cntpct_el0": 1000, "cntfrq_el0": 1000}
+    def sample(vm, pc, size, pair):
+        dst, counter = pair
+        vm.reg_write(dst, clock[counter])
+        vm.reg_write(PC, pc+4)
+    clocks = []
+    for ins in cs.disasm(bytes(code[:rx]), PORT):
+        if ins.mnemonic == "mrs" and ins.op_str.split(", ")[-1] in clock:
+            dst, counter = ins.op_str.split(", ")
+            clocks.append(u.hook_add(UC_HOOK_CODE, sample, (X0+int(dst[1:]), counter),
+                                     ins.address, ins.address))
+    event(31, 0)
+    tick()
+    for elapsed, expected in ((14999, 2), (15000, 0)):
+        clock["cntpct_el0"] = 1000+elapsed
+        u.reg_write(X0, 0)
+        u.emu_start(u.reg_read(LR), 0x40187b18, count=30000000)
+        require(u.reg_read(PC) == 0x40187b18 and get(CTRL+0x6d8) == expected
+                and published() == initial, "orphan async format watchdog")
+    for handle in clocks:
+        u.hook_del(handle)
     for cmd in (8, 11):
         event(cmd, 0)
         tick()
@@ -440,7 +493,13 @@ def run():
     require(call(sites["write_schema"], 0x10, buf+128, 0) == 1, "shutdown schema")
     put(card_b+5, 0, 1)
     event(27, 1)
+    event(29, 0)
+    event(31, 0)
     tick()
+    require(get(CTRL+0x6d8) == 3 and published() == initial, "drain respects live sync format")
+    event(30, 0)  # Drop the async end 32.
+    tick()
+    require(not get(CTRL+0x6d8), "stale async bit must not block drain")
     require(len(files[br"A:\FENESTRA\NVM\D6280B\B_10.0"]) == 99896+72, "early flush")
     event(11, 0)
     require(call(sites["write_block"], 0x57, buf, 202736) == 1, "late block")
@@ -449,6 +508,7 @@ def run():
             and count == len(allocations) and not get(sym["z5_full_diag"]+4) & 2, "dual drain")
     require(call(sites["write_block"], 0x4f, buf, 16) == 1, "final write")
     put(0xa03d34711, 1, 1)
+    event(31, 0)  # A late async start must not block sealing either.
     u.reg_write(SP, STACK)
     u.emu_start(tasks[-1], 0x40185d98, count=30000000)
     require(u.reg_read(PC) == 0x40185d98 and get(CTRL+0x6a8) == 2 and
@@ -468,8 +528,10 @@ def run():
     require(call(sites["format"], 0x4297c4f9) == 0x80005010, "B guarded")
     call(sites["format"], 0x41f1c9f9, until=sites["format"]+4)
     directories[b"B:\\"] = [(b"DCIM", 16)]
-    call(sites["format"], 0x4297c4f9, until=sites["format"]+4)
-    require(not any(published()) and get(CTRL+4) & 4, "disarm before unprotected passthrough")
+    for _ in range(2):
+        require(call(sites["format"], 0x4297c4f9) == 0x80005010, "missing protection must fail closed")
+        tick()
+        require(all(published()) and get(CTRL+4) == 42, "guard retained on failed format")
     directories.clear()
     # Run the task address actually submitted by the loader. Its first
     # probe and the real open must both use B, without manually setting

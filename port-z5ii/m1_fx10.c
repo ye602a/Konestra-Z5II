@@ -28,7 +28,11 @@ static uint32_t sequence(const volatile uint8_t *page) {
 }
 
 static void snapshot(uint8_t *out, const volatile uint8_t *page, uint64_t tail,
-                     uint32_t step, uint32_t mounted) {
+                     uint32_t step, uint32_t mounted
+#ifdef Z5_M2_FULL
+                     , int full
+#endif
+                     ) {
     for (unsigned i=0; i<4096; ++i) out[i]=0;
     Header h = {.magic={'F','X','1','0'}, .version=1, .length=4096, .step=step, .mount=mounted,
                 .project="fenestra-z5ii v0.1.0-m1", .tag=Z5_BUILD_TAG};
@@ -37,15 +41,25 @@ static void snapshot(uint8_t *out, const volatile uint8_t *page, uint64_t tail,
     if (page) {
         h.flags |= MAPPED;
         h.begin = sequence(page);
+#ifdef Z5_M2_FULL
+        /* Do not start copying the extension midway through first publication. */
+        full = full && atomic_load((const volatile _Atomic uint32_t *)(page+0x700))==0x3246324du;
+#endif
         /* Allow only scalar spans. Control +8 is also a pointer in ABI 3.
          * Neither the callback nor any reserved, alias or fault address is copied. */
         static const uint16_t spans[][2] = {
             {0,8}, {16,40}, {0x100,0x130}, {0x140,0x158}, {0x160,0x178}, {0x180,0x188},
             {0x200,0x258}, {0x278,0x458}, {0x478,0x680}
+#ifdef Z5_M2_FULL
+            , {0x700,0x748} /* M2F2 plus exactly 17 scalar words */
+#endif
         };
         for (unsigned pass=0; pass<2; ++pass) {
             atomic_thread_fence(memory_order_seq_cst);
             for (unsigned i=0; i<sizeof spans/sizeof spans[0]; ++i) {
+#ifdef Z5_M2_FULL
+                if (spans[i][0]==0x700 && !full) continue;
+#endif
                 for (unsigned j=spans[i][0]; j<spans[i][1]; ++j) {
                     unsigned k = j<40 ? j+128 : j;
                     if (!pass) out[k] = page[j];
@@ -250,6 +264,11 @@ static int reply(const Request *r, uint32_t status, uint32_t mode) {
 int m1_check(const void *desc, const Request *r) {
     (void)desc;
     if (!r) return 0;
+#ifdef Z5_M2_FULL
+    /* Old FX10 decoders require all trailing bytes to be zero. Opt in
+     * explicitly on the same read-only operation, with the same v1 ABI. */
+    if (r->length==16 && r->type==1 && r->opcode==0x94f0 && r->param==0x46583131) return 1;
+#endif
     if (r->length==16 && r->type==1 && r->opcode==0x94f0 && r->param==0x46583130) return 1;
     return reply(r,0x201d,2);
 }
@@ -257,7 +276,12 @@ int m1_exec(const void *desc, const Request *r) {
     if (!m1_check(desc,r)) return 0;
     uint8_t *p=((uint8_t *(*)(void))0x4080414c)();
     if ((uintptr_t)p>12 && ((uint32_t (*)(void))0x40804188)()>=4096) {
+#ifdef Z5_M2_FULL
+        snapshot(p,control(),pool_free(),LIVE(uint32_t,0xa03057e18),(uint32_t)z5_mounted(),
+                 r->param==0x46583131);
+#else
         snapshot(p,control(),pool_free(),LIVE(uint32_t,0xa03057e18),(uint32_t)z5_mounted());
+#endif
         if (((uint32_t (*)(const Request *,void *,uint32_t,uint32_t))0x4080452c)
              (r,p,4096,UINT32_MAX)&1u) return reply(r,0x2001,0);
     }

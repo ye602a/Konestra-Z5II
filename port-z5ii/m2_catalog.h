@@ -123,7 +123,7 @@ static FxResult load_all(void) {
     if (r!=FX_OK) return r;
 #endif
 #ifdef Z5_M2_FULL
-    /* Safe Format, language and static icons only. VNVM waits for menu admission. */
+    /* Safe Format, language and static icons only. VNVM waits for the first menu attempt. */
     r=z5_full_start(borrowed->alias_address);
     if (r!=FX_OK) return r;
 #endif

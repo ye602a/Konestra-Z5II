@@ -24,6 +24,10 @@ import time
 
 FX10_PTP_OPCODE = 0x94F0
 FX10_PTP_PARAM1 = 0x46583130  # ASCII 'FX10'
+FX10_FULL_PARAM = 0x46583131  # opt in, same 4096-byte FX10 v1 envelope
+FULL_FIELDS = ("features", "errors", "phase", "lang_flag", "lang_ok", "icon_ok",
+               "saves", "commit", "format_calls", "format_last_rc", "format_last_step")
+POWER_FIELDS = ("valid", "battery_status", "usb_charge_state", "ac_power", "prop_4f00", "prop_5a00")
 FX10_MAGIC = b"FX10"
 FX10_WIRE_SIZE = 4096
 BRIDGE_TIMEOUT = 10.0
@@ -274,14 +278,22 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
         #   0x200..0x3FF: SessionTrace[0] (512 B)
         #   0x400..0x5FF: SessionTrace[1] (512 B)
         #   0x600..0x67F: Z5MenuLog (128 B)
-        #   0x680..0xFFF: Reserved zero padding
+        #   0x700..0x747: optional M2F2 + 17 scalar words, all other tail bytes zero
         _, ver, total_len, flags, seq_begin, seq_end, pool0_free, boot_step, mount_ready = (
             struct.unpack_from("<4s5IQ2I", raw, 0)
         )
         _require(ver == 1, f"Unsupported FX10 version: {ver}")
         _require(total_len == FX10_WIRE_SIZE, f"Invalid FX10 length field: {total_len}")
         _require(not any(raw[0x70:0x80]), "Non-zero reserved header bytes 0x70..0x7F")
-        _require(not any(raw[0x680:]), "Non-zero trailing bytes 0x680..0xFFF (unsanitized leak guard)")
+        _require(not any(raw[0x680:0x700]) and not any(raw[0x748:]), "Non-zero reserved FX10 tail")
+        extension = {}
+        if any(raw[0x700:0x748]):
+            _require(raw[0x700:0x704] == b"M2F2", "Unknown FX10 extension")
+            full = dict(zip(FULL_FIELDS, struct.unpack_from("<11I", raw, 0x704), strict=True))
+            power = dict(zip(POWER_FIELDS, struct.unpack_from("<6I", raw, 0x730), strict=True))
+            _require(full["features"] <= 3 and full["phase"] <= 5 and
+                     full["format_last_step"] <= 9 and power["valid"] <= 255, "Invalid M2F2 fields")
+            extension = {"m2_full": full, "power_raw": power}
         proj_ver = _read_cstr(raw[0x38:0x58])
         build_tag = _read_cstr(raw[0x58:0x70])
         for a, b in ((0x28,0x38),(0x88,0x90),(0xa8,0x100),(0x130,0x140),
@@ -305,6 +317,7 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
             "flags_decoded": _decode_bits(flags, FX10_FLAG_BITS),
             "seq_begin": seq_begin,
             "seq_end": seq_end,
+            **extension,
             "snapshot_consistent": consistent,
             "pool0_valid": bool(flags & (1 << 2)),
             "pool0_tail_free_bytes": pool0_free if (flags & (1 << 2)) else None,
@@ -383,7 +396,7 @@ def discover_bridge_exe(explicit: pathlib.Path | None) -> pathlib.Path | None:
     return None
 
 
-def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None) -> dict:
+def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None, *, full=False) -> dict:
     argv = [str(bridge_exe)]
     if device_filter:
         argv.extend(["--device-b64", base64.b64encode(device_filter.encode("utf-8")).decode("ascii")])
@@ -404,7 +417,7 @@ def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None) -
         timer = threading.Timer(BRIDGE_TIMEOUT, timeout)
         timer.start()
         try:
-            result = _exchange(proc)
+            result = _exchange(proc, full=full)
             proc.communicate("quit\n")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             result = {"ok": False, "status": "transport_error", "resp": None, "error": type(exc).__name__}
@@ -418,7 +431,7 @@ def read_live_fx10(bridge_exe: pathlib.Path, device_filter: str | None = None) -
         return result
 
 
-def _exchange(proc: subprocess.Popen) -> dict:
+def _exchange(proc: subprocess.Popen, *, full=False) -> dict:
     hello_line = proc.stdout.readline()  # type: ignore[union-attr]
     if not hello_line:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Bridge exited before hello"}
@@ -427,7 +440,7 @@ def _exchange(proc: subprocess.Popen) -> dict:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Bridge open failed"}
     if hello.get("bridge_protocol") != 3:
         return {"ok": False, "status": "transport_error", "resp": None, "error": "Outdated bridge protocol (need v3)"}
-    proc.stdin.write(f"read 0x{FX10_PTP_OPCODE:04X} 0x{FX10_PTP_PARAM1:08X}\n")  # type: ignore[union-attr]
+    proc.stdin.write(f"read 0x{FX10_PTP_OPCODE:04X} 0x{FX10_FULL_PARAM if full else FX10_PTP_PARAM1:08X}\n")  # type: ignore[union-attr]
     proc.stdin.flush()  # type: ignore[union-attr]
     line = proc.stdout.readline()  # type: ignore[union-attr]
     if not line:
@@ -482,6 +495,9 @@ def format_summary(result: dict) -> str:
             f"arena={menu['arena_bytes']:,} B counter={menu['counter']} repaint={menu['repaint']} "
             f"last_page={menu['last_page']} task_err={menu['task_error']}"
         )
+    for key in ("m2_full", "power_raw"):
+        if key in s:
+            lines.append("  " + key + " " + " ".join(f"{k}={v}" for k, v in s[key].items()))
     return "\n".join(lines)
 
 
@@ -490,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bridge-exe", type=pathlib.Path, default=None, help="Path to Z5iiPtpBridge.exe")
     ap.add_argument("--device", type=str, default=None, help="Optional Nikon model/PID filter")
     ap.add_argument("--raw-file", type=pathlib.Path, default=None, help="Parse a local 4,096 B raw/FX10 binary dump")
+    ap.add_argument("--full", action="store_true", help="Request M2.2 RC2 scalar diagnostics (param 0x46583131)")
     ap.add_argument("--demo", action="store_true", help="Decode a synthetic FX10 v1 snapshot offline")
     ap.add_argument("--json", action="store_true", help="Emit structured JSON")
     ap.add_argument("--jsonl", type=pathlib.Path, default=None, help="Append JSON snapshot line to file")
@@ -515,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
                 "error": "Z5iiPtpBridge.exe not found (pass --bridge-exe or set Z5II_PTP_BRIDGE_EXE)",
             }
         try:
-            return read_live_fx10(bridge, device_filter=args.device)
+            return read_live_fx10(bridge, device_filter=args.device, full=args.full)
         except (OSError, RuntimeError, ValueError) as exc:
             return {"ok": False, "status": "transport_error", "resp": None, "error": type(exc).__name__}
 

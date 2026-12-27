@@ -11,7 +11,7 @@ typedef struct {
 } z5_shadow;
 struct z5_guard {
     const z5_port *p;
-    _Atomic unsigned gate, faults;
+    _Atomic unsigned gate, faults, format_step;
     uint64_t retry;
     _Atomic(uint8_t *) scratch;
     z5_shadow slot[Z5_COUNT];

@@ -12,6 +12,9 @@
 #include "z5_slim_menu_text.h"
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"line %d: %s\n",__LINE__,#c); return 1; } } while (0)
 
+#ifdef Z5_M2_FULL
+char z5_drive='A';
+#endif
 static const uint8_t portable[32]=FX_MODULE_PORTABLE_IDENTITY_INIT, identity[32]={0};
 static FxModule catalog[8];
 Z5Package z5_packages[8];
@@ -96,7 +99,11 @@ int main(void) {
     CHECK(z5_slim_text_resolve(&ui->texts,0,LABEL_ROW,&pin,&size,NULL,NULL)==Z5_TEXT_BORROWED);
     label(LABEL_ROW,"Two");
     text(0,LABEL_ROW,&native,&size);
+#ifdef Z5_M2_FULL
+    CHECK(native==ui->loan[LABEL_ROW-N] && native[0]=='T' && pin[0]=='O' && size==6);
+#else
     CHECK(native==ui->rendered[LABEL_ROW-N] && native[0]=='T' && pin[0]=='O' && size==6);
+#endif
     z5_slim_text_release(ui->slots[LABEL_ROW-N].dynamic,pin);
 #else
     label(3270,"Last");
@@ -131,6 +138,26 @@ int main(void) {
         CHECK(route(&apps[i],2)==FX_BOUNDS);
     }
 #ifdef Z5_DYNAMIC
+#ifdef Z5_M2_FULL
+    /* Project no children, just like demo.wlm. Keep a real GUI loan
+     * across every projection to exercise the single free half. */
+    apps[1].root=1234;
+    CHECK(ui->physical_rows==2 && project(&apps[1],false)==FX_OK && ui->scene);
+    text(0,LABEL_ROW+1,&native,&size);
+    CHECK(native[0]=='-' && !native[1]);
+    release_rows();
+    CHECK(project(&apps[1],true)==FX_OK && ui->scene);
+    text(0,LABEL_ROW,&native,&size);
+    for (unsigned i=0;i<6;++i) {
+        apps[1].focus=i%2;
+        z5_metrics[apps[1].index][0]=i+1;
+        CHECK(project(&apps[1],false)==FX_OK && ui->scene);
+        text(0,LABEL_ROW,&native,&size);
+        CHECK(native[0]=='P' && native[1]==(i%2 ? 'a' : 'l'));
+    }
+    release_rows();
+    CHECK(project(&apps[7],true)==FX_OK && ui->physical_rows==2);
+#endif
     apps[0].queued=3;
     apps[1].queued=1;
     z5_input_consumed(1);

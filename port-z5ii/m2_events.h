@@ -19,7 +19,8 @@ uint64_t fx_card_boot_dispatch(void *message, uint32_t synchronous) {
         if (card) {
             atomic_store(CTRL_W(alias,0x6a4),slot);
             if (slot > 1) emergency = 1;
-            else if (event < 29 || atomic_load(CTRL_W(alias,0x6a0)) != slot) {
+            else if (atomic_load(CTRL_W(alias,0x6a0)) != slot ||
+                     !z5_format_event(CTRL_W(alias,0x6d8),event)) {
                 uint16_t prev = atomic_fetch_add((_Atomic uint16_t *)(alias+0x6ac+2*slot),1);
                 emergency = prev == UINT16_MAX || (atomic_load(CTRL_W(alias,0x6a0)) == slot &&
                     (event == 24 || (event >= 26 && event <= 28)));

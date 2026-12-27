@@ -87,7 +87,10 @@ class TestBase(unittest.TestCase):
     def test_dynamic_ext(self):
         self.sanitize("dynamic_power", "", "-DZ5_DYNAMIC=1", "port-z5ii/z5_power_status.c")
 
-    def compile_menu(self, dynamic):
+    def test_full_menu(self):
+        self.compile_menu(True, True)
+
+    def compile_menu(self, dynamic, full=False):
         # Compile the actual pure routines without dereferencing target GUI addresses.
         port = ROOT / "port-z5ii"
         menu = (port/"m2_menu.c").read_text()
@@ -117,4 +120,4 @@ class TestBase(unittest.TestCase):
         self.sanitize("m2_base_menu", "platform platform_bindings platform_ui_store platform_ui_events "
                       "platform_ui_snapshot binding_store memory services native_call slot_pool "
                       "card_payload module sha256", "port-z5ii/z5_slim_menu_text.c",
-                      *(["-DZ5_DYNAMIC=1"] if dynamic else []))
+                      *(["-DZ5_DYNAMIC=1"] if dynamic else []), *(["-DZ5_M2_FULL=1"] if full else []))

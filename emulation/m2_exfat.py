@@ -38,6 +38,10 @@ def make(tmp, volumes, mode):
     folders = {"": 4, "FENESTRA": 5, "FENESTRA/PORTS": 6, "FWEXT": 7, "FURRYKON": 8}
     if any(k.startswith("FENESTRA/PLUGINS/") for k in volumes):
         folders["FENESTRA/PLUGINS"] = 9
+    for path in volumes:
+        parts = path.split("/")[:-1]
+        for n in range(1, len(parts)+1):
+            folders.setdefault("/".join(parts[:n]), max(folders.values())+1)
     locations = {}
     with partition.open("r+b") as disk:
         boot = disk.read(512)

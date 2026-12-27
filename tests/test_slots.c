@@ -132,6 +132,21 @@ void test_slots(void)
     cards[1].mount = 4; calls[0] = calls[1] = 0; ready('A');
     s.slot_gen[1] = UINT16_MAX;
     assert(z5_slot_event(&s, 23, 1) == Z5_ACTIVE_ABORT);
+    for (unsigned i=0; i<2; ++i) {
+        setup(1u << i); ready('A'+i);
+        for (unsigned j=0; j<2; ++j) {
+            assert(z5_slot_event(&s,29,i)==Z5_IGNORE);
+            assert(z5_slot_event(&s,31,i)==Z5_IGNORE);
+            assert(z5_slot_event(&s,25,i)==Z5_IGNORE);
+            assert(z5_slot_event(&s,30,i)==Z5_IGNORE);
+            assert(z5_slot_event(&s,32,i)==Z5_IGNORE);
+            assert(!s.slot_gen[i] && !s.format_window);
+        }
+        assert(z5_slot_event(&s,25,i)==Z5_RECHECK && !z5_slot_drive(&s));
+        setup(1u << i); ready('A'+i);
+        assert(z5_slot_event(&s,29,i)==Z5_IGNORE);
+        assert(z5_slot_event(&s,24,i)==Z5_ACTIVE_ABORT);
+    }
     setup(3); ready('A'); cards[0].mount = 3; stop();
     setup(3); idx[0] = 0x80001003; stop(); assert(!status_calls);
     setup(3); idx[0] = 2; stop(); assert(!status_calls);
