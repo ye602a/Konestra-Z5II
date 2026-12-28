@@ -75,7 +75,7 @@
    - 9 单元 `m4-furrykon` 承载通用的 1.54 MB 同骨架 `PCNNP 754` 热切与自动回滚（不内置 FurryKON 专有的 `BH-02d` 眼部后处理、`RANK754` 或狼头图标；完整叠加层属于下一阶段 `M5` / `v0.4.0`）。
    - 外接供电指示 `EXT` 已实机验证纯电池（灭）、普通 PC 5V USB-C（灭，机身仍走电池模式 `S=1`）与 USB-PD 充电宝（亮）；原厂 AC 假电池与竖拍手柄尚未实机抽检。
 3. **成对升级与 `Virtual NVM` 内存门禁**：`v0.3.0` 精简了 Core 运行态结构体与动态 Worker 表，升级 SD 卡时**必须成对替换 `FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN`**，不可混用旧版。`Virtual NVM` 默认关闭，当同时加载多模块导致 Pool 0 余量低于准入线时自动拒开并保留 `Safe Format`。
-4. **刷机与回退注意**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 刷入生成的 `.zplugin` 时，请确认 `revertable=yes`；使用 `ZFlashCore 0.2.1` 时**切勿执行 `history purge`**。
+4. **刷机、回退与紧急救砖铁律**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 刷入生成的 `.zplugin` 时，请使用 **Slot 2（卡槽 2）+ MBR 分区 + FAT32 + 根目录唯一 `SAPPLED.BIN`**，确认 `revertable=yes`；使用官方 `ZFlashCore 0.2.1` 时**切勿执行 `history purge`**（上游修复见 PR #2）。**紧急救砖提示**：如因异常写入导致拨电源 `ON` 无响应，请将电源开关保持 **`OFF`** → 插好 **Slot 2** 救援卡 → **先按住「监视器模式键 M（取景器左小键）+ AF-ON + 快门全按」再装入电池**保持数秒，即可直接唤醒 SAPP 恢复原厂备份。
 
 ---
 
@@ -184,12 +184,13 @@ python3 -B host/fx10_diag.py --demo
   - **4 单元 `m2-dynamic`（`v0.1.0`）**：256 槽瘦身原生菜单、`PLUGINS/` 动态加载、单模块故障隔离、热拔卡实时撤防与 `FX10` 脱敏诊断。
   - **7 单元 `m2-full` RC2.1 + `m3-sd`（`v0.2.0`）**：Safe Format v2 连续格式化保护、可选 10 块 A/B 双代 Virtual NVM、双卡槽 `A:/B:`、29 语言解锁、上游 `--portable`（`0x370000`）WLM 兼容、后屏 LCD 与物理 EVF 实时 OpenVG 渲染、机内 `Settings` 开关与精准供电 HUD。
   - **9 单元单底座 `m4-furrykon` + 纯 SD 内存瘦身与中文修复（`v0.3.0`）**：标准 Fenestra 插件与 1.54 MB 同骨架 754 模型热切/Safe Format/带电热拔自动回滚物理真机 `52/52` 全通；纯 SD 双 BIN 瘦身实机 `Pool 0` 净增 `+203 KiB`、`module.memory v1` 单锁全池查询、UTF-8→UTF-16LE 简体中文原生菜单修复、1 MiB 包上限与 8 MiB 写配额实机 `38/38` 全通。
-- **近期推进中（`v0.4.0` / `M5` 方向）**
-  - **12 单元完整主体识别叠加层（`M5-A` 离线原型开发中）**：在 9 单元基础上仅增 3 个 AF 单元，结合 6 步 `BA2` 安全冷重载与零 NOR 狼头图标，探索完整后处理/排序表/图标可逆热切（严格待离线 + QEMU + Stage 1 原厂镜像实机验收后再放行）；
-  - 与跨机型 `camera.subjects` / `.ZSP` 社区规范（`YCX81/z8-extended#13`）保持接口演进对齐；
-  - 面向普通摄影师的桌面端伴侣工具与更完善的 LiveView 叠加/快门音/色彩辅助研究。
-- **中长期实用插件与生态探索**
-  - 围绕日常与外拍场景，按模块化思路探索自定义电子快门音、直出胶片/色彩预设、零刷 NAND 无线快传及更多社区便携 `.wlm` 插件；欢迎通过 **[Issue #1](https://github.com/ye602a/Konestra-Z5II/issues/1)** 或 PR 一起共建。
+- **近期推进中（`v0.4.0` / `M5-A` 阶段）**
+  - **12 单元完整主体识别叠加层（`M5-A` Stage 1 已物理真机全通）**：在 9 单元基础上仅增 3 个 AF 单元，已在物理 Z5II `C 1.20` 实机跑通 1 轮 + 5 连轮 **6 步 `BA2` 安全冷重载**（停机 `1.04–1.07 ms`、握手等待 `14.1–16.6 ms`、零泄漏零故障）；Stage 2 完整自定义模型 + 4 狼头实机闭环验收中；
+  - **单卡多主体 `.ZSP`（KSP1）切换**：离线与 23 场 `P0+LI` QEMU 已通过（+0 NOR），并与跨机型 EXPEED 7 Subject Service RFC（`YCX81/z8-extended#13`）保持接口对齐；
+  - **面向摄影师的伴侣工具（`Konestra × FPW Tool`）**：原生 Windows 单文件桌面伴侣（免装驱动只读体检、AI 主体切换、64 槽 `.NP3` 胶片配方库、写卡 SHA-256 回读留证与 SAPP 防呆）持续打磨中。
+- **下一代架构与实用插件探索（`v0.5.0` 精简路线）**
+  - **极简 Release 底座**：计划将 Release 与 Dev 物理分层（Release 剥离静态无卡 PTP 与重型全盘 VNVM，改用轻量 `.CFG` 释放 `~505 KiB Pool 0`、探索极简 2U NOR + 运行时受控路由，`.ZSP` 凭同骨架守卫实现免白名单即拷即用）；
+  - 围绕普通 Z5II 摄影师的实用痛点，以模块化方式探索原厂风格 ON/OFF 滑块与 `?` 帮助、d16/g17 参考线全解锁、竖拍视频方向（`tkhd`）、500 ms 长自定义 WAV 快门音、以及面向单拍慢拍的零 Pool 0 增长物理胶片后处理（如 Emulora 光谱显色 + 颗粒/眩光）；欢迎通过 **[Issue #1](https://github.com/ye602a/Konestra-Z5II/issues/1)** 或 PR 一起共建。
 
 ---
 
