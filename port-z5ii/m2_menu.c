@@ -505,20 +505,66 @@ static FxResult project(App *app,bool build) {
 #ifdef Z5_M3_SD
 #ifdef Z5_M4
 #include "m4.h"
-enum { SETTINGS_ROWS=6 };
+#include "zsp/ui.h"
+#include "zsp/vnvm.h"
+/* C120 offers only two dormant pages. Project both levels into the
+ * existing Settings child. Only its release callback refreshes live text. */
+enum { SETTINGS_ROWS=11 };
+static bool subjects;
+static unsigned subject_rows;
+static uint8_t subject_slot[9];
+static bool chinese(void) {
+    /* C120 GUI language bank, not the whitelist enable flag. The existing
+     * Chinese display fixture checks bank 8 after applying LANG value 26. */
+    return *(const volatile uint32_t *)0xa03058e28ull==8;
+}
+static void subject_labels(void) {
+    unsigned active=atomic_load(&zsp_log.active);
+    bool zh=chinese();
+    for (unsigned i=0;i<subject_rows;i++) {
+        unsigned slot=subject_slot[i];
+        char title[TITLE_MAX];
+        unsigned n=number(title,append(title,0,active==slot ? "* " : "  "),slot);
+        const struct zsp_entry *e=&zsp_items.slot[slot];
+        append(title,append(title,n," "),!slot ? (zh ? "原厂飞机":"Stock Airplane") : zh ? e->zh:e->en);
+        label(LABEL_ROW+i,title);
+    }
+    for (unsigned i=subject_rows;i<ui->physical_rows-2;i++) label(LABEL_ROW+i," ");
+    unsigned code=atomic_load(&zsp_log.result);
+    char detail[TITLE_MAX];
+    if (atomic_load(&zsp_log.revoked)) append(detail,0,zh ? "已撤防":"Disarmed");
+    else if (atomic_load(&zsp_log.request)) append(detail,0,zh ? "切换中 按此刷新":"Switching / OK here to refresh");
+    else if (code==Z_VOLATILE) append(detail,0,zh ? "本次有效 未保存":"Active / not saved");
+    else if (code) number(detail,append(detail,0,zh ? "错误 ":"Error "),code);
+    else number(detail,append(detail,0,zh ? "当前主体 ":"Active subject "),active);
+    label(LABEL_ROW+ui->physical_rows-2,detail);
+    label(LABEL_ROW+ui->physical_rows-1,zh ? "返回设置":"Return to Settings");
+}
 #else
 enum { SETTINGS_ROWS=4 };
 #endif
 _Static_assert(Z5_MODULES+3<=FX_NATIVE_ROWS && LABEL_ROW-N+FX_NATIVE_ROWS<=Z5_SLOTS,
                "settings menu capacity");
 static void settings_labels(void) {
+#ifdef Z5_M4
+    if (subjects) { subject_labels(); return; }
+#endif
     unsigned s=m3_settings_status();
     label(LABEL_ROW,s&M3_FORMAT ? "Safe Format: Active" : "Safe Format: Off");
-    label(LABEL_ROW+1,z5_vnvm_active() ? "Virtual NVM: Active" :
-          s&M3_LOW_RAM ? "Virtual NVM: Declined (Low RAM)" : "Virtual NVM: Standby (Off)");
+    /* Only one half may be writable while the GUI still owns the other.
+     * Resolve the winning status before updating the cached row once. */
+    const char *runtime=z5_vnvm_active() ? "Virtual NVM: Active" :
+          s&M3_LOW_RAM ? "Virtual NVM: Declined (Low RAM)" : "Virtual NVM: Standby (Off)";
     label(LABEL_ROW+2,s&M3_VIRTUAL ? "VNVM: On (Next Boot)" : "VNVM: Off (Next Boot)");
     label(LABEL_ROW+3,s&M3_SAFE ? "Safe Mode: Armed (SAFE.FLG)" : "Safe Mode: Off");
 #ifdef Z5_M4
+    for (unsigned i=6;i<ui->physical_rows;i++) label(LABEL_ROW+i," ");
+    char deficit[TITLE_MAX];
+    if (s&M3_LOW_RAM) {
+        unsigned pos=number(deficit,append(deficit,0,"VNVM Low RAM - short "),z5_admission.deficit[0]);
+        append(deficit,pos," B");
+        runtime=deficit;
+    }
     M4Status m=m4_status();
     char model[TITLE_MAX], counts[TITLE_MAX];
     unsigned pos=append(model,0,(m.flags&256) ? "754 Observe (RO)" : m.state==8 ? "754 Isolated" : m.rollback ? "754 Restoring" :
@@ -529,7 +575,11 @@ static void settings_labels(void) {
         for (unsigned i=0;i<8;i++) model[pos++]="0123456789ABCDEF"[(m.crc>>(28-4*i))&15];
         model[pos]=0;
     }
-    label(LABEL_ROW+4,model);
+    if (subject_rows>1 && atomic_load(&zsp_log.ready) && !atomic_load(&zsp_log.revoked)) {
+        char entry[TITLE_MAX];
+        append(entry,append(entry,0,chinese() ? "主体 > ":"Subjects > "),model);
+        label(LABEL_ROW+4,entry);
+    } else label(LABEL_ROW+4,model);
     pos=number(counts,append(counts,0,"Blocked "),m.blocked);
     unsigned n=0;
     for (unsigned bits=m.pending;bits;bits&=bits-1) ++n;
@@ -538,9 +588,10 @@ static void settings_labels(void) {
            m.flags&128 ? " ROM OK" : " ROM ?");
     label(LABEL_ROW+5,counts);
 #endif
-    if (s&M3_PENDING) label(LABEL_ROW+1,"Saving - reopen to check");
-    else if (s&M3_LOW_POWER) label(LABEL_ROW+1,"Low battery - no change");
-    else if (s&M3_FAILED) label(LABEL_ROW+1,"Check card - settings error");
+    if (s&M3_PENDING) runtime="Saving - reopen to check";
+    else if (s&M3_LOW_POWER) runtime="Low battery - no change";
+    else if (s&M3_FAILED) runtime="Check card - settings error";
+    label(LABEL_ROW+1,runtime);
 }
 #endif
 static FxResult child_page(unsigned index) {
@@ -548,16 +599,30 @@ static FxResult child_page(unsigned index) {
     ui->settings=index==app_count;
     if (ui->settings) {
         release_rows();
-        settings_labels();
+#ifdef Z5_M4
+        subjects=false;
+        subject_rows=1;
+        if (atomic_load(&zsp_log.ready))
+            for (unsigned i=1;i<=8;i++) if (!zsp_items.status[i])
+                subject_slot[subject_rows++]=(uint8_t)i;
+        ui->physical_rows=subject_rows>4 ? subject_rows+2 : 6;
+#else
         ui->physical_rows=SETTINGS_ROWS;
+#endif
+        settings_labels();
+        unsigned rows=ui->physical_rows;
         FxNativeEntry entries[SETTINGS_ROWS+1];
-        for (unsigned j=0;j<SETTINGS_ROWS;++j)
+        for (unsigned j=0;j<rows;++j)
             entries[j]=(FxNativeEntry){LABEL_ROW+j,ID_ACTION+j,0,0,
+#ifdef Z5_M4
+                (uintptr_t)activate,ZUI_MENU_STAY_SELECTOR};
+#else
                 (uintptr_t)(j==2 || j==3 ? activate : idle),ZUI_MENU_STAY_SELECTOR};
-        entries[SETTINGS_ROWS]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
+#endif
+        entries[rows]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
         memset(&ui->child,0,sizeof ui->child);
         FxResult r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_SETTINGS,
-                                       entries,SETTINGS_ROWS+1,callbacks);
+                                       entries,rows+1,callbacks);
         if (r==FX_OK) navigation(&ui->child,ZUI_MAIN,true);
         return r;
     }
@@ -629,6 +694,15 @@ static uint32_t activate(void *p) {
     unsigned row=fx_native_page_row_index(SLOT(ZUI_HELLO));
 #ifdef Z5_M3_SD
     if (ui->settings) {
+#ifdef Z5_M4
+        if (subjects) {
+            if (row==ui->physical_rows-1) subjects=false;
+            else if (row<subject_rows)
+                z5_ui->last_route=zsp_select(subject_slot[row]) ? FX_OK:FX_BUSY;
+            return 1;
+        }
+        if (row==4 && atomic_load(&zsp_log.ready) && !atomic_load(&zsp_log.revoked)) subjects=true;
+#endif
         if (row==2 || row==3)
             z5_ui->last_route=m3_settings_request(row==2 ? M3_VIRTUAL : M3_SAFE) ? FX_OK : FX_BUSY;
         return 1;

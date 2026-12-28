@@ -243,7 +243,7 @@ def verify_rc21(eg, fragment, recipe):
     ensure(sha(plugin) == RC21, "RC2.1 plugin drift")
 
 
-def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
+def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, subjects=None):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
     m5 = m1 == "m5a-furrykon"
@@ -289,7 +289,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
         else:
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
     if m4:
-        defines.append("Z5_M4=1")
+        defines.extend(("Z5_M4=1", "ZSP_PORT=1", "FK_SD_ENABLE_754_WRITE=1"))
+        sources[sources.index(PORT / "m2_full.c")] = out / "sd_full.c"
+        sources.append(PORT / "zsp/zsp_catalog.c")
     if m3:
         defines.append("Z5_M3_SD=1")
         sources.extend([PORT / "m3_display.c", "src/native_vg_call.S"])
@@ -315,8 +317,15 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
     if ui:
         sources.append(PORT / ("m2_menu.c" if m1 in MULTI else "menu.c"))
         defines.append("Z5_UI=1")
-    objs = b.compile_pie_sources(out, "port", sources, defines=tuple(defines))
-    iat, imports = b.build_port_iat_source(out, core["exports"], objs)
+    if m4:
+        import zsp_sd
+        objs = zsp_sd.compile_port(b, out, sources, tuple(defines))
+    else:
+        objs = b.compile_pie_sources(out, "port", sources, defines=tuple(defines))
+    if m4:
+        iat, imports = zsp_sd.build_iat(b, out, core["exports"], objs)
+    else:
+        iat, imports = b.build_port_iat_source(out, core["exports"], objs)
     ensure({"fx_card_boot_read", "fx_module_inspect_digest", "fx_core_image_bounds", "fx_service_dispatch"} <= set(imports),
            "required Core exports unavailable")
     if ui:
@@ -324,7 +333,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
                 "fx_native_text_bank_create"} <= set(imports), "missing menu imports")
     objs += b.compile_pie_sources(out, "iat", (iat,))
     _, pie, syms = b.link_pie(out, "port", objs, "z5_install",
-                              flags=("--undefined=fx_core_import_hashes", "--undefined=fx_core_iat"))
+                              flags=("--undefined=fx_core_import_hashes", "--undefined=fx_core_iat",
+                                     *(zsp_sd.link_flags() if m4 else ())))
     data = bytearray(pie["image"])
     for off in pie["relocs"]:
         data.extend(struct.pack("<I", off))
@@ -344,6 +354,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False):
         if m3:
             import m3_core
             m3_core.verify_port(data, pie["rx_bytes"], pie["relocs"])
+            if m4:
+                meta["subjects"] = dict(keys=subjects, diag=syms["zsp_log"][0], admission=syms["z5_admission"][0])
             meta["pool_sample_offset"] = syms["z5_pool_sample"][0]
             meta["scene_offset"] = syms["z5_scene_log"][0]
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
@@ -378,9 +390,14 @@ def publish(out, files):
         temporary.replace(dest)
 
 
-def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False):
+def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False, eg=None, approved=()):
     m4 = recipe.get("profile") in ("m4-furrykon", "m5a-furrykon")
-    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"), m2=m2, m3=m3 or m4)
+    subjects = None
+    if m4:
+        import zsp_sd
+        subjects = zsp_sd.prepare(tmp/"port", frag, eg, approved, recipe["profile"] == "m5a-furrykon", p)
+    port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"),
+                            m2=m2, m3=m3 or m4, subjects=subjects)
     dynamic = m4 or recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
         # The locked SDK exports every function by default. Relink only the
@@ -410,7 +427,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         ensure(set(core["exports"]) == set(meta["imports"]) and
                core["core_abi_sha256"] == CORE_ABI, "compact Core ABI or import drift")
     if m4:
-        ensure(max(len(boot), len(port)) < 112 * 1024, "M4 initial read capacity exceeded")
+        ensure(max(len(boot), len(port)) < 112 * 1024, f"M4 initial read capacity exceeded (BOOT={len(boot)}, Port={len(port)})")
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
              "FENESTRA/hello.wlm": mods["hello"]}
     if m2:
@@ -449,6 +466,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         from build_m1_zplugin import PROFILES
         manifest.update(sd_only=False, nor_units=PROFILES[recipe["profile"]], hardware_target=False,
                         experimental_no_go=True)
+        manifest["sd_upgrade"] = dict(nor_units=[], base_plugin_sha256=zsp_sd.PLUGIN[recipe["profile"] == "m5a-furrykon"])
         if recipe["profile"] == "m5a-furrykon":
             import m5a_build
             manifest.update(m5a=m5a_build.metadata())
@@ -476,7 +494,9 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     return files
 
 
-def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
+def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=()):
+    if approved:
+        ensure(not (m3 or m2) and m1 in ("m4-furrykon", "m5a-furrykon"), "ZSP requires M4 or M5-A")
     if m3:
         m1 = "m2-full"
     base = m1 in MULTI
@@ -518,7 +538,21 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False):
             import menu_profile
             (tmp / "port").mkdir(exist_ok=True)
             ui = menu_profile.write(tmp / "port", p, eg, tmp / "hello" / "module.elf")
-        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754, m3=m3)
+        return assemble(tmp, p, core, boot, mods, frag, recipe, ui=ui, m2=m2 or base, fk754=fk754, m3=m3, eg=eg, approved=approved)
+
+
+def sd_port_upgrade(files):
+    """Extract only the reviewed Port over a frozen M4/M5-A SD Boot and resident."""
+    manifest = json.loads(files["manifest.json"])
+    ensure(manifest.get("m1_profile") in ("m4-furrykon", "m5a-furrykon"), "expected an M4 or M5-A bundle")
+    expected = "763428e5d2729bbde5b263549fdaa9e980b387a160ca159eb24b96c0b39dfea4"
+    ensure(sha(files["FENESTRA/BOOT.BIN"]) == expected, "frozen BOOT mismatch")
+    key = f"FENESTRA/PORTS/{TAG}.BIN"
+    ensure(len(files[key]) < 112*1024 and sha(files[key]) == manifest["files"][key]["sha256"], "Port bounds")
+    manifest.update(sd_only=True, base_nor_units=manifest["nor_units"], nor_units=[],
+                    base_plugin_sha256=manifest["sd_upgrade"]["base_plugin_sha256"],
+                    base_boot_sha256=expected, files={key:manifest["files"][key]})
+    return {key:files[key], "manifest.json":as_json(manifest)}
 
 
 def m3_output(path):
@@ -540,8 +574,20 @@ if __name__ == "__main__":
     cli.add_argument("--m2-sd", action="store_true", help="SD only, existing m1-menu NOR")
     cli.add_argument("--fk754", type=Path, help="include the pinned optional fk754.wlm in the SD tree")
     cli.add_argument("--m3-sd", action="store_true", help="SD-only upgrade over pinned RC2.1 NOR")
+    cli.add_argument("--zsp-sd", choices=("m4-furrykon", "m5a-furrykon"),
+                     help="output only the SD Port with an empty NOR change list")
+    cli.add_argument("--zsp-approve", action="append", type=Path, default=[],
+                     help="pin one reviewed, off-card KSP1 package to the SD Port (repeat up to eight)")
     args = cli.parse_args()
-    if args.m3_sd:
+    if args.zsp_sd:
+        if any((args.m3_sd, args.m1_profile, args.m1, args.m2_sd, args.menu, args.fk754)):
+            cli.error("--zsp-sd requires a separate output")
+        args.m1_profile = args.zsp_sd
+        base = OUT / "zsp-sd" / args.zsp_sd
+        args.out = args.out or base
+        if not args.out.resolve().is_relative_to(base.resolve()) or (args.out.exists() and any(args.out.iterdir())):
+            cli.error(f"use an empty output directory under {base}")
+    elif args.m3_sd:
         if args.m1_profile or args.m1 or args.m2_sd or args.menu:
             cli.error("--m3-sd is a separate build")
         try:
@@ -573,13 +619,15 @@ if __name__ == "__main__":
             args.out = OUT / "m1"
         if args.out.resolve() == OUT.resolve() or args.out.resolve().is_relative_to((OUT / "ui").resolve()):
             cli.error("M1 requires a separate output directory")
-    elif args.m1_profile:
+    elif args.m1_profile and not args.zsp_sd:
         cli.error("--m1-profile requires --m1")
     elif args.out is None:
         args.out = OUT
     if args.menu and args.out.resolve() == OUT.resolve():
         args.out = OUT / "ui"
     ensure(args.out.resolve().is_relative_to(OUT.resolve()), "outputs must stay under build/")
-    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd)
+    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd, approved=args.zsp_approve)
+    if args.zsp_sd:
+        artifacts = sd_port_upgrade(artifacts)
     publish(args.out, artifacts)
     print(artifacts["manifest.json"].decode())

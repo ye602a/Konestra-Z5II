@@ -28,8 +28,7 @@ static bool m4_settle(void) {
     for (unsigned i=0;m4_start_live();++i) {
         unsigned tail=z5_pool_remaining();
         if (tail<Z5_VNVM_FLOOR) break;
-        if (!z5_m4_stage_released() || tail>=Z5_FLOOR+524288u ||
-            tail>=Z5_VNVM_FLOOR+Z5_MENU_RESERVE || i==10) {
+        if (!z5_m4_stage_released() || tail>=Z5_VNVM_FLOOR+Z5_MENU_RESERVE || i==10) {
             atomic_store(W(0x7dc),tail);
             return true;
         }

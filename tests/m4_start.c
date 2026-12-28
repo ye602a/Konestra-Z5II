@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "dynamic_policy.h"
 #include "m4.h"
+#include "zsp/vnvm.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"start line %d\n",__LINE__); exit(1); } } while (0)
 static _Atomic unsigned words[1024];
@@ -14,7 +15,8 @@ static unsigned tail,polls,waits,abort_at,fail_at,busy,gen,restored,owner_loss;
 static M4Status status;
 static bool running(void) { return !(atomic_load(W(4))&4) && !atomic_load(W(0x6a8)); }
 static bool same_card(void *p) { (void)p; return gen==0; }
-static unsigned z5_pool_remaining(void) { return tail; }
+static unsigned samples;
+static unsigned z5_pool_remaining(void) { ++samples; return tail; }
 M4Status m4_status(void) { return status; }
 static int fx_port_task_delay_ticks(unsigned ticks) {
     CHECK(ticks==50 || ticks==25);
@@ -43,7 +45,33 @@ static void done(void) {
     atomic_store(W(0x7d4),8534416);
     atomic_store(W(0x7cc),1);
 }
+static void boundaries(void) {
+    const unsigned limits[]={7864320,8089320,8650752};
+    for (unsigned k=0;k<3;k++) for (unsigned j=0;j<3;j++) for (unsigned released=0;released<2;released++) {
+        reset(0);
+        if (released) done();
+        tail=limits[k]+j-1;
+        bool ok=tail>=7864320u;
+        bool immediate=!released || tail>=8650752u || tail>=8089320u;
+        CHECK(m4_settle()==ok);
+        CHECK(waits==(ok && !immediate ? 10u : 0u));
+        CHECK(atomic_load(W(0x7dc))==(ok ? tail : 0u));
+    }
+    const unsigned margins[]={1048576,131072,196608,262144};
+    for (unsigned k=0;k<4;k++) for (unsigned j=0;j<3;j++) {
+        samples=0;
+        tail=8500000u+margins[k]+j-1u;
+        Z5Admission a=z5_measure(8000000u,500000u,z5_pool_remaining);
+        CHECK(samples==1 && a.tail==tail && a.reserve==1548576u);
+        for (unsigned i=0;i<4;i++) {
+            unsigned need=8500000u+margins[i];
+            CHECK(a.deficit[i]==(tail<need ? need-tail : 0u));
+            CHECK(!!(a.pass & (1u<<i))==(tail>=need));
+        }
+    }
+}
 int main(void) {
+    boundaries();
     reset(0);
     m4_first_poll();
     CHECK(polls==1 && !waits && !admit_session(tail,249000,10687));

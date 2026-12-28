@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "z5_icon_override.h"
+#ifdef Z5_M5A
+#include "zsp/ui.h"
+#endif
 
 _Static_assert(ATOMIC_INT_LOCK_FREE == 2 && ATOMIC_LONG_LOCK_FREE == 2 && ATOMIC_LLONG_LOCK_FREE == 2,
                "icon generations must be lock free");
@@ -129,6 +132,14 @@ bool z5_icon_lookup_override(const Z5IconEngine *e, int32_t id, uint32_t live_co
     if (!entry)
         return false;
     *out = *entry;
+#ifdef Z5_M5A
+    unsigned length=0;
+    const uint8_t *image=zsp_icon((unsigned)(entry-e->entries),&length);
+    if (image) {
+        out->png_ptr=image;
+        out->png_len=length;
+    } else if (length) return false;
+#endif
     return true;
 }
 

@@ -139,7 +139,7 @@ unsigned poll(const M4Inputs *in,M4Status *out) {
             probe(log+2,fn);
             ++log[0];
 #if EJECT
-            unsigned painted=*(volatile unsigned *)(a+0x914);
+            unsigned painted=EJECT==2 ? 1u:*(volatile unsigned *)(a+0x914);
             if (painted && log[0]>=painted+12) {
                 // Event 27 generation change, exactly as in the M4 fixture.
                 __atomic_fetch_add((unsigned *)(a+0x6ac),1u<<(16*in->owner),__ATOMIC_ACQ_REL);

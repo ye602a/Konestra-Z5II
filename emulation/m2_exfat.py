@@ -76,9 +76,9 @@ def make(tmp, volumes, mode):
             ensure(len(data) < CLUSTER, "directory overflow")
             disk.seek(HEAP + (folders[folder] - 2) * CLUSTER)
             disk.write(data)
-        ensure(first < 128, "fixture allocation overflow")
+        ensure(first - 2 <= 32576, "fixture allocation overflow")
         disk.seek(HEAP)
-        disk.write(((1 << (first - 2)) - 1).to_bytes(16, "little"))
+        disk.write(((1 << (first - 2)) - 1).to_bytes(max(16, (first+5)//8), "little"))
     subprocess.run(["fsck.exfat", "-n", partition], check=True)
     image = tmp / "slot1.img"
     mbr = bytearray(512)
