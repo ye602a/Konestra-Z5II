@@ -43,19 +43,29 @@ bool z5_icon_init(Z5IconEngine *e, const Z5IconOverride *entries, size_t count)
     return true;
 }
 
-bool z5_icon_set_enabled(Z5IconEngine *e, bool enabled)
+static uint64_t advance(Z5IconEngine *e, bool enabled, bool replace)
 {
     if (!e)
         return false;
     uint64_t state = atomic_load(&e->desired);
     for (;;) {
         uint64_t generation = state >> 1;
-        if (generation >= DRAIN_EPOCH - 1 || (state & 1) == enabled)
+        if (generation >= DRAIN_EPOCH - 1 || (!replace && (state & 1) == enabled))
             return false;
         uint64_t next = ((generation + 1) << 1) | (uint64_t)enabled;
         if (atomic_compare_exchange_strong(&e->desired, &state, next))
-            return true;
+            return next >> 1;
     }
+}
+
+bool z5_icon_set_enabled(Z5IconEngine *e, bool enabled)
+{
+    return advance(e, enabled, false) != 0;
+}
+
+uint64_t z5_icon_publish(Z5IconEngine *e, bool enabled)
+{
+    return advance(e, enabled, true);
 }
 
 uint64_t z5_icon_begin_unload(Z5IconEngine *e)

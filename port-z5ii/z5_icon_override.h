@@ -50,6 +50,9 @@ typedef struct {
 bool z5_icon_init(Z5IconEngine *engine, const Z5IconOverride *entries, size_t count);
 /* Control threads. Unload is terminal and idempotent. */
 bool z5_icon_set_enabled(Z5IconEngine *engine, bool enabled);
+/* A replacement advances once even when the enabled bit stays set.
+ * Return its retirement epoch, or zero if the terminal fence won. */
+uint64_t z5_icon_publish(Z5IconEngine *engine, bool enabled);
 uint64_t z5_icon_begin_unload(Z5IconEngine *engine);
 bool z5_icon_can_free_buffers(const Z5IconEngine *engine);
 

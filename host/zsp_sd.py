@@ -57,11 +57,23 @@ def project():
     monitor = (PORT/"m4_monitor.inc").read_text(encoding="utf-8")
     monitor = once(monitor, "static unsigned monitor754(bool stop) {",
                    '#include "zsp/supervisor.inc"\nstatic unsigned monitor754(bool stop) {')
-    start = monitor.index("    unsigned pending=FN(")
-    end = monitor.index("        atomic_store(W(0x768)", start)
-    monitor = once(monitor, monitor[start:end],
+    monitor = once(monitor, """    unsigned pending=FN(0x401d0000,unsigned (*)(const M4Inputs *,M4Status *))(&input,&m);
+    if (first) {
+        if (m.state==1 && !m.error && file_locked)
+            pending=FN(0x401d0000,unsigned (*)(const M4Inputs *,M4Status *))(&input,&m);
+""",
                    "    unsigned pending=zsp_poll(&input,&m,first);\n    if (first) {\n")
     full = once(full, '#include "m4_monitor.inc"', monitor)
+    full = once(full, "FxResult z5_full_start(uintptr_t base) {", """FxResult z5_full_start(uintptr_t base) {
+#ifndef Z5_M5A
+    /* Check the actual resident before publishing alias or using its private ABI. */
+    const volatile uint32_t *vectors=(const volatile uint32_t *)0x401d0000;
+    const volatile uint8_t *tag=(const volatile uint8_t *)0x401d5ecc;
+    static const char build[]="m1-9076f597";
+    if (vectors[0]!=0x14000995 || vectors[1]!=0x14000230 ||
+        vectors[2]!=0x14000beb || vectors[3]!=0x14000c05) return FX_STATE;
+    for (unsigned i=0;i<sizeof build;i++) if (tag[i]!=build[i]) return FX_STATE;
+#endif""")
     full = once(full, "static Z5IconHost icons;", """static Z5IconHost icons;
 #include "zsp/ui.h"
 #include "zsp/vnvm.h"
@@ -79,14 +91,24 @@ static bool m5_active(void) {""")
     icons = once(icons, "!m5_open(M5_LOAD(m->epoch))", """(atomic_load(&current_png)
         ? (atomic_load(&current_png)==1 || (M5_LOAD(m->epoch)&M5_CLOSED) || atomic_load(&zsp_log.revoked))
         : !m5_open(M5_LOAD(m->epoch)))""")
+    # The ZSP supervisor publishes icon generations. A GUI query while
+    # CLOSED must not disable and re-enable a live bank on its own.
+    icons = once(icons, "    (void)z5_icon_set_enabled(&icons.engine,permit && m5_active());",
+                 """    if (!permit || !atomic_load(&current_png) || atomic_load(&zsp_log.revoked))
+        (void)z5_icon_set_enabled(&icons.engine,permit && m5_active());""")
     full = once(full, '#include "m5a/icons.inc"', icons)
     full = once(full, "static int save(void *ctx,", """static _Alignas(64) uint8_t zsp_icon_scratch[Z5_CHUNK];
 static int save(void *ctx,""")
     full = once(full, "static _Alignas(64) uint8_t buf[Z5_CHUNK];",
                 "uint8_t *buf=zsp_icon_scratch; /* same supervisor, VFS lock */")
-    start = full.index("        reserve+=1048576u;")
-    end = full.index("            z5_full_diag[FEATURES]=Z5_SAFE_FORMAT|Z5_VNVM;", start)
-    full = once(full, full[start:end], """        z5_admission=z5_measure(z5_vnvm_floor(),reserve,z5_pool_remaining);
+    full = once(full, """        reserve+=1048576u;
+        atomic_store(W(0x778),z5_pool_remaining());
+        atomic_store(W(0x77c),reserve);
+#endif
+        if (z5_pool_remaining()<z5_vnvm_floor()+reserve) initial|=M3_LOW_RAM;
+#endif
+        if (z5_pool_remaining()>=z5_vnvm_floor()+reserve && z5_enable_vnvm(guard))
+""", """        z5_admission=z5_measure(z5_vnvm_floor(),reserve,z5_pool_remaining);
         atomic_store(W(0x778),z5_admission.tail);
         atomic_store(W(0x77c),z5_admission.reserve);
 #endif
@@ -123,6 +145,14 @@ def approve(eg, paths, m5):
     return rows
 
 
+def check_verify_rom(raw, address, m5):
+    # LLVM specializes away the constant ROM_BODY parameter in both frozen builds.
+    offset = address - 0x401d0000
+    pinned = bytes.fromhex(("ff8303d1f44f0da9f30300aa00168052f6570ca915168052",
+                            "ff4301d1f44f04a9f30300aa00168052e04ba872fd7b02a9")[m5])
+    z.check(offset >= 0 and raw[offset:offset+len(pinned)] == pinned, "verify_rom ABI prefix")
+
+
 def prepare(out, fragment, eg, approved, m5, profile):
     lab = out.parent/"loader"
     z.check(sha256(fragment).hexdigest() == FRAGMENT[m5], "unrecognized resident image")
@@ -141,6 +171,7 @@ def prepare(out, fragment, eg, approved, m5, profile):
     for n in names.split():
         z.check(0x401d0000 <= symbols[n] < 0x401d0000+len(fragment)-0x7000, "resident symbol " + n)
         header.append(f"#define ZFN_{n} 0x{symbols[n]:x}ull")
+    check_verify_rom(raw, symbols["verify_rom"], m5)
     rename = "camera.card.rename"
     z.check(profile["evidence"][rename]["level"] in ("STATIC_HIGH", "LIVE_VERIFIED"), "rename profile")
     header.append(f'#define ZSP_RENAME {profile["functions"][rename]}')
@@ -149,7 +180,7 @@ def prepare(out, fragment, eg, approved, m5, profile):
     def array(h):
         return "{" + ",".join(map(str, bytes.fromhex(h))) + "}"
     rows = ["{"+",".join((array(k),array(b),array(a),str(c)+"u"))+"}" for k,b,a,c in entries]
-    (out/"approved.inc").write_text(",\n".join(rows or ["{{0},{0},{0},0}"])+"\n")
+    (out/"approved.inc").write_text(f"#define ZSP_APPROVED_COUNT {len(rows)}u\n"+",\n".join(rows)+"\n")
     for p in [*PORT.glob("*.h"), PORT/"m4_start.inc", lab/"fk_sd_loader.h"]:
         shutil.copyfile(p, out/p.name)
     for sub in ("zsp", "m5a"):

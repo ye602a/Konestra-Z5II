@@ -11,6 +11,12 @@ typedef int (*Entry)(uint32_t,uint32_t *,const void **,unsigned,unsigned);
 typedef int (*Tx)(uint32_t,uintptr_t,unsigned,uintptr_t);
 
 int synthetic(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
+#if ZSP_BUSY
+    /* Refuse ownership before the first close. Exercise the real BUSY
+     * cleanup and Port backoff, without changing any resident counters. */
+    if (phase==M5_CLOSE && mode==M5_ON &&
+        (ZSP_BUSY==2 || !((M5State *)((uintptr_t)r+0x2840))->diag.rejected)) return 0;
+#endif
     if (phase==M5_COLD) {
         M5Diag *d=&((M5State *)((uintptr_t)r+0x2840))->diag;
         uintptr_t a=*(volatile uintptr_t *)0x401ff028;
@@ -153,6 +159,11 @@ unsigned poll(const M4Inputs *in,M4Status *out) {
     if (p && ((out->state==7 && log[0]) || out->state==5) && !PTP[90]) ptp();
     if (ready && log[1]==1 && out->state==5) {
         probe(log+18,fn);
+#if EJECT == 2
+        // Query Pool B through the real icon entry after disarm. A direct
+        // op=2 lookup alone cannot retire the previous PNG generation.
+        (void)fn(0,0,0,0,3);
+#endif
         log[1]=2;
     }
     return rc;

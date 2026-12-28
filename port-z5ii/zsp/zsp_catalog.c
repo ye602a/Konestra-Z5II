@@ -226,7 +226,8 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
     struct zsp_data *d=&w->data;
     unsigned flags=m->item.flags, offset=0;
 #ifdef ZSP_PORT
-    if ((flags&ZSP_HAS_RANK) && !d->rank) return Z_DENIED;
+    bool review=!d->stage && d->stream;
+    if ((flags&ZSP_HAS_RANK) && !d->rank && !(review && d->png)) return Z_DENIED;
     if ((flags&ZSP_HAS_ICONS) && !d->png) return Z_DENIED;
 #endif
     static const uint8_t requires[]={0,0,0,4,1,1,2,2,2,2,0};
@@ -246,6 +247,30 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
         if (!take(s,tl,8)) return Z_IO;
         unsigned n=le(tl+4);
         if (le(tl)!=tag || !n || n>limit || (i>=3 && n!=limit)) return Z_FORMAT;
+#ifdef ZSP_PORT
+        if (review && (i==4 || i>=6)) {
+            /* Full TLV-stream CRC/SHA is checked against the header below.
+             * Additionally bind the model to the off-card approval record.
+             * No data from this mode may be used to publish a live model. */
+            struct sha body;
+            uint32_t crc=~0u;
+            if (i==10) start(&body);
+            while (n) {
+                unsigned size=n>4096 ? 4096:n;
+                if (!take(s,d->stream,size)) return Z_IO;
+                if (i==10) {
+                    update(&body,d->stream,size);
+                    crc=crc_step(crc,d->stream,size);
+                }
+                n-=size;
+            }
+            if (i==10) {
+                finish_hash(&body,d->digest);
+                d->crc=~crc;
+            }
+            continue;
+        }
+#endif
         if (!to) return Z_DENIED;
         if (!take(s,to,n)) return Z_IO;
         switch (i) {
@@ -308,6 +333,9 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
     finish_hash(&s.hash,digest);
     if (legacy) copy(m->item.key,digest,32);
     else if (!zsp_equal(digest,h+24,32)) return Z_SHA;
+#ifdef ZSP_PORT
+    if (!legacy && !w->data.stage && w->data.stream) return Z_OK;
+#endif
     return model(w->data.stage,base);
 }
 enum zsp_result zsp_load(struct zsp_work *w, const struct zsp_base *base,

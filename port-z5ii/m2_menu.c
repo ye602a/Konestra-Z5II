@@ -534,8 +534,11 @@ static void subject_labels(void) {
     char detail[TITLE_MAX];
     if (atomic_load(&zsp_log.revoked)) append(detail,0,zh ? "已撤防":"Disarmed");
     else if (atomic_load(&zsp_log.request)) append(detail,0,zh ? "切换中 按此刷新":"Switching / OK here to refresh");
+    else if (code==Z_DEFERRED) append(detail,0,zh ? "已保存 重启生效":"Saved - reboot to apply");
+    else if (code==Z_BUSY) append(detail,0,zh ? "退回取景再试":"Exit menu & retry");
     else if (code==Z_VOLATILE) append(detail,0,zh ? "本次有效 未保存":"Active / not saved");
     else if (code) number(detail,append(detail,0,zh ? "错误 ":"Error "),code);
+    else if (active==ZSP_LEGACY) append(detail,0,zh ? "旧卡主体 754":"Legacy 754");
     else number(detail,append(detail,0,zh ? "当前主体 ":"Active subject "),active);
     label(LABEL_ROW+ui->physical_rows-2,detail);
     label(LABEL_ROW+ui->physical_rows-1,zh ? "返回设置":"Return to Settings");
@@ -561,14 +564,15 @@ static void settings_labels(void) {
     for (unsigned i=6;i<ui->physical_rows;i++) label(LABEL_ROW+i," ");
     char deficit[TITLE_MAX];
     if (s&M3_LOW_RAM) {
-        unsigned pos=number(deficit,append(deficit,0,"VNVM Low RAM - short "),z5_admission.deficit[0]);
+        unsigned pos=number(deficit,append(deficit,0,"VNVM Low RAM - short "),
+                            __atomic_load_n(&z5_admission.deficit[0],__ATOMIC_ACQUIRE));
         append(deficit,pos," B");
         runtime=deficit;
     }
     M4Status m=m4_status();
     char model[TITLE_MAX], counts[TITLE_MAX];
     unsigned pos=append(model,0,(m.flags&256) ? "754 Observe (RO)" : m.state==8 ? "754 Isolated" : m.rollback ? "754 Restoring" :
-                        m.state==7 ? "754 Active" : m.state==5 ? "754 Safe" :
+                        m.state==7 ? (atomic_load(&zsp_log.active)==ZSP_LEGACY ? "Legacy 754 Active":"754 Active") : m.state==5 ? "754 Safe" :
                         m.state==6 ? "754 Rejected" : (m.state==3 || m.error==17) ? "754 Busy" : "754 Stock");
     if (m.flags&2) {
         pos=append(model,pos," CRC ");
@@ -600,6 +604,9 @@ static FxResult child_page(unsigned index) {
     if (ui->settings) {
         release_rows();
 #ifdef Z5_M4
+#ifdef Z5_M5A
+        zsp_menu_reopen();
+#endif
         subjects=false;
         subject_rows=1;
         if (atomic_load(&zsp_log.ready))
@@ -701,7 +708,7 @@ static uint32_t activate(void *p) {
                 z5_ui->last_route=zsp_select(subject_slot[row]) ? FX_OK:FX_BUSY;
             return 1;
         }
-        if (row==4 && atomic_load(&zsp_log.ready) && !atomic_load(&zsp_log.revoked)) subjects=true;
+        if (row==4 && subject_rows>1 && atomic_load(&zsp_log.ready) && !atomic_load(&zsp_log.revoked)) subjects=true;
 #endif
         if (row==2 || row==3)
             z5_ui->last_route=m3_settings_request(row==2 ? M3_VIRTUAL : M3_SAFE) ? FX_OK : FX_BUSY;

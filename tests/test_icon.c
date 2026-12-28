@@ -213,6 +213,16 @@ static void pools(void)
     assert(z5_icon_after_clear(&h) && !z5_icon_can_free_buffers(&h.engine));
     assert(z5_icon_before_query(&h,Z5_POOL_B,0,0) == Z5_INVALIDATED);
     assert(z5_icon_can_free_buffers(&h.engine));
+    assert(!z5_icon_publish(&h.engine,true) && !z5_icon_publish(&h.engine,false));
+    assert(atomic_load(&h.engine.desired)==UINT64_MAX-1);
+    Z5IconEngine engine={0};
+    assert(z5_icon_publish(&engine,true)==1 && atomic_load(&engine.desired)==3);
+    assert(z5_icon_publish(&engine,true)==2 && atomic_load(&engine.desired)==5);
+    atomic_store(&engine.desired,UINT64_MAX-5);
+    assert(z5_icon_publish(&engine,true)==(UINT64_MAX>>1)-1);
+    assert(!z5_icon_publish(&engine,true) && atomic_load(&engine.desired)==UINT64_MAX-2);
+    assert(z5_icon_begin_unload(&engine) && !z5_icon_publish(&engine,true));
+    assert(atomic_load(&engine.desired)==UINT64_MAX-1);
 }
 
 /* Read only the four stock descriptors and PNGs. Host runs on LE x86-64. */

@@ -4,6 +4,7 @@ ZspLog zsp_log;
 struct zsp_catalog zsp_items;
 static unsigned accepted;
 static bool owns_choice;
+static unsigned boot_retry;
 static bool ticket(void) {
     return running() && !atomic_load(&format_requested) && !atomic_load(W(0x6d8)) &&
         !atomic_load(&zsp_log.revoked) && !(atomic_load(&settings)&M3_SAFE) &&
@@ -109,7 +110,7 @@ static enum zsp_result open_subject(void *ctx,const char *name,struct zsp_reader
     if (ticket() && !private_seek(&card,f->fd,0,FX_SEEK_END,&n) &&
         ticket() && !private_seek(&card,f->fd,0,FX_SEEK_SET,&pos) && !pos) {
         struct zsp_data *d=&f->work.data;
-        if (!d->stage && n>=64 && n<=ZSP_MAX) {
+        if (!d->stage && !d->stream && n>=64 && n<=ZSP_MAX) {
 #ifdef Z5_M5A
             /* Allocate the first small icon bank before the large temporary
              * so the allocator can coalesce the entire stage on release. */
@@ -137,7 +138,7 @@ close:
     return e;
 }
 static const ZBinding *binding(const struct zsp_info *item) {
-    for (unsigned i=0;i<sizeof approved/sizeof *approved;i++)
+    for (unsigned i=0;i<ZSP_APPROVED_COUNT;i++)
         if (zsp_equal(approved[i].key,item->item.key,32)) return &approved[i];
     return NULL;
 }
@@ -166,18 +167,26 @@ static int config(char *path,uint8_t *cfg) {
     int rc=load(NULL,guard,path,cfg,ZSP_CFG,&n);
     return rc ? rc:n==ZSP_CFG ? 0:-1;
 }
-static bool persist(unsigned slot) {
+static bool persist(unsigned slot,unsigned expected_active) {
     struct zsp_choice choice={.slot=slot};
     uint8_t cfg[ZSP_CFG],readback[ZSP_CFG];
     memcpy(choice.key,zsp_items.slot[slot].key,32);
     zsp_encode(cfg,&choice);
     char tmp[]="A:\\FURRYKON\\ACTIVE.TMP", dst[]="A:\\FURRYKON\\ACTIVE.CFG", dir[]="A:\\FURRYKON";
     tmp[0]=dst[0]=dir[0]=z5_drive;
-    if (!markers() || m3_power_file_refused(&m3_power)) return false;
-    /* Never truncate a leftover file after an interrupted save. */
-    if (config(tmp,readback)!=1) return false;
+    if (!file_locked || !markers() || m3_power_file_refused(&m3_power)) return false;
+    /* Neither read a stale intent nor truncate somebody else's file. The
+     * sole write owner holds exclusion and the VFS lock across creation.
+     * Occupied names are left byte-for-byte intact, even after a torn write. */
+    for (unsigned i=0;;i++) {
+        if (!ticket() || !usable(guard)) return false;
+        int prior=FN(Z5_OPEN,Open)(tmp,0,0);
+        if ((uint32_t)prior==Z5_NO_FILE) break;
+        if (prior<0 || FN(Z5_CLOSE,Close)(prior) || i>=9) return false;
+        tmp[sizeof tmp-2]=(char)('1'+i);
+    }
     (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
-    if (!ticket()) return false;
+    if (!ticket() || m3_power_file_refused(&m3_power)) return false;
     int fd=FN(Z5_OPEN,Open)(tmp,0x301,0);
     if (fd<0) return false;
     Control *c=(Control *)atomic_load(PTR(0x750));
@@ -187,20 +196,45 @@ static bool persist(unsigned slot) {
     typedef unsigned (*Write)(int,const void *,unsigned,unsigned *,void *);
     bool ok=ticket() && !FN(Z5_WRITE,Write)(fd,c->buffer,ZSP_CFG,&n,NULL) && n==ZSP_CFG;
     if (FN(Z5_CLOSE,Close)(fd) || !ok || config(tmp,readback) || !zsp_equal(cfg,readback,ZSP_CFG) ||
-        !markers() || m3_power_file_refused(&m3_power) || atomic_load(&zsp_log.active)!=slot) return false;
+        !markers() || m3_power_file_refused(&m3_power) || atomic_load(&zsp_log.active)!=expected_active || !ticket()) return false;
     typedef unsigned (*Rename)(const char *,const char *);
     if (FN(ZSP_RENAME,Rename)(tmp,dst)) return false;
     if (config(dst,readback) || !zsp_equal(cfg,readback,ZSP_CFG)) return false;
+    atomic_store(&zsp_log.saved_slot,slot);
     atomic_fetch_add(&zsp_log.saves,1);
     return true;
 }
-static enum zsp_result apply_subject(ZReader *f,unsigned slot) {
+static enum zsp_result defer_subject(ZReader *f,unsigned slot) {
+    /* Z_LOW while opening a manual selection is the only admission path.
+     * The lower half is the native read bounce buffer. The upper half holds
+     * each completed chunk, including when a native read returned short. */
+    _Static_assert(sizeof f->c->buffer>=8192,"review scratch");
+    if (!slot || slot>8 || f->work.data.stage || !file_locked || !markers()) return Z_CANCELED;
+    if (m3_power_file_refused(&m3_power)) return Z_IO;
+    unsigned active=atomic_load(&zsp_log.active);
+    atomic_fetch_add(&zsp_log.low_count,1);
+    f->work.data.stream=f->c->buffer+4096;
+    enum zsp_result e=subject(f,slot);
+    if (e) return e;
+    struct zsp_info *m=&f->work.candidate;
+    if (!zsp_equal(m->item.key,zsp_items.slot[slot].key,32)) return Z_STALE;
+    const ZBinding *row=binding(m);
+    if (!row || f->work.data.crc!=row->crc || !zsp_equal(f->work.data.digest,row->model,32))
+        return Z_DENIED;
+#ifndef Z5_M5A
+    if ((m->item.flags&3u) || m->af[1]) return Z_DENIED;
+#endif
+    atomic_fetch_add(&zsp_log.reviewed,1);
+    return persist(slot,active) ? Z_DEFERRED:Z_IO;
+}
+static enum zsp_result apply_subject(ZReader *f,unsigned slot,bool manual) {
     Control *c=f->c;
     ZTransfer x={.r=(ZResident *)c,.slot=slot};
     if (slot && slot==atomic_load(&zsp_log.active) && c->activated) return markers() ? Z_NOOP:Z_CANCELED;
     if (slot) {
         if (zsp_items.status[slot]) return (enum zsp_result)zsp_items.status[slot];
         enum zsp_result e=subject(f,slot);
+        if (e==Z_LOW && manual) return defer_subject(f,slot);
         if (e) return e;
         struct zsp_info *m=&f->work.candidate;
         if (!zsp_equal(m->item.key,zsp_items.slot[slot].key,32)) return Z_STALE;
@@ -210,8 +244,8 @@ static enum zsp_result apply_subject(ZReader *f,unsigned slot) {
 #ifdef Z5_M5A
         if (x.flags&ZSP_HAS_ICONS) {
             x.bank=1-active_bank;
-            if (retired[x.bank]>atomic_load(&icons.engine.seen[0]) ||
-                retired[x.bank]>atomic_load(&icons.engine.seen[1])) return Z_BUSY;
+            if (retired[x.bank]>atomic_load(&icons.engine.seen[Z5_POOL_A]) ||
+                retired[x.bank]>atomic_load(&icons.engine.seen[Z5_POOL_B])) return Z_BUSY;
             if (!images[x.bank]) images[x.bank]=z5_general(ZSP_ICONS,0);
             if (!images[x.bank]) return Z_LOW;
             memcpy(images[x.bank],f->work.data.png,ZSP_ICONS);
@@ -261,7 +295,7 @@ done:
 static unsigned zsp_poll(M4Inputs *input,M4Status *out,bool first) {
     typedef unsigned (*Tick)(const M4Inputs *,M4Status *);
     Tick tick=FN(0x401d0000,Tick);
-    if (first) accepted=input->generation;
+    if (first && !boot_retry) accepted=input->generation;
     if (!input->stop && (!ticket() || (atomic_load(W(0x7c4))==1 && !markers()))) {
         if (first) atomic_store(W(0x7c4),2);
         else input->stop=1;
@@ -275,8 +309,28 @@ static unsigned zsp_poll(M4Inputs *input,M4Status *out,bool first) {
     }
     /* The very first resident call only initializes ownership and samples
      * volumes. Intercept the second call BEFORE it would scan a legacy REQ. */
-    unsigned pending=tick(input,out);
+    unsigned pending=0;
     ZResident *r=(ZResident *)atomic_load(PTR(0x750));
+    unsigned retry=boot_retry;
+    if (retry) {
+        /* Never pass an unscanned KAC1 owner to fk_poll. Its fallback scan
+         * would admit a legacy REQ during the four backoff polls. */
+        if (!r || r->in.stop || r->c.id || !file_locked) return 0;
+        if (first && r->c.busy_backoff) {
+            --r->c.busy_backoff;
+            *out=(M4Status){.state=FK_WAIT,.error=FK_BUSY_IPU};
+            return 0;
+        }
+        boot_retry=0;
+        r->scanned=1;
+        r->c.busy_backoff=0;
+        r->c.last_err=FK_OK;
+        if (first) atomic_fetch_add(&zsp_log.retries,1);
+    }
+    if (!first || !retry) {
+        pending=tick(input,out);
+        r=(ZResident *)atomic_load(PTR(0x750));
+    }
     if (!r || r->c.id || r->in.stop || r->c.state==FK_FAULT_ISOLATED || !file_locked) return pending;
     unsigned request=atomic_load(&zsp_log.request);
     if (!first && !request) return pending;
@@ -290,25 +344,35 @@ static unsigned zsp_poll(M4Inputs *input,M4Status *out,bool first) {
         uint8_t cfg[ZSP_CFG];
         char path[]="A:\\FURRYKON\\ACTIVE.CFG";
         int result=config(path,cfg);
-        /* Only the final directory entry expresses intent. A stale TMP
-         * blocks another exclusive save, never the original REQ fallback. */
-        owns_choice=result!=1;
+        /* Only the final directory entry expresses intent. Never read TMP here. */
+        owns_choice=retry || result!=1;
         if (owns_choice) r->scanned=1;
-        catalogue(&reader);
+        if (!retry) catalogue(&reader);
         if (owns_choice) {
             rc=result ? Z_CONFIG:zsp_resolve(&choice,cfg,ZSP_CFG,0,false);
+            if (!rc && retry && choice.slot!=retry) rc=Z_STALE;
             if (!rc && choice.slot && !zsp_equal(choice.key,zsp_items.slot[choice.slot].key,32)) rc=Z_STALE;
         }
     } else choice.slot=request-1;
     if (!rc && (!first || (owns_choice && choice.slot))) {
-        rc=apply_subject(&reader,choice.slot);
-        if (rc==Z_NOOP) rc=Z_OK;
-        else if (!rc) {
+        rc=apply_subject(&reader,choice.slot,!first);
+        if (rc==Z_BUSY && first) {
+            r->c.state=FK_WAIT;
+            r->c.last_err=FK_BUSY_IPU;
+            r->c.busy_backoff=4;
+            r->scanned=0;
+            boot_retry=choice.slot;
+        } else if (rc==Z_NOOP) {
+            unsigned saved=atomic_load(&zsp_log.saved_slot);
+            bool retry_save=atomic_load(&zsp_log.result)==Z_VOLATILE;
+            rc=(!first && ((saved && saved!=choice.slot) || retry_save) &&
+                !persist(choice.slot,choice.slot)) ? Z_VOLATILE:Z_OK;
+        } else if (!rc) {
             owns_choice=true;
             r->scanned=1;
             if (!first) {
                 if (!file_locked && ticket()) file_locked=native_take(io.card_lock);
-                if (!file_locked || !persist(choice.slot)) rc=Z_VOLATILE;
+                if (!file_locked || !persist(choice.slot,choice.slot)) rc=Z_VOLATILE;
             }
         }
     }

@@ -95,6 +95,11 @@ static void handshakes(void) {
     puts("PASS event 2, isolated cmd5, stale generation, duplicate, wrong TX5, missing send and stale RX");
 }
 static void frames(void) {
+    /* Frozen mode 3 leaves BH off and uses the non-ON counter. The SD
+     * supervisor accounts for this subset in zsp_log.basic. */
+    memset(&t,0,sizeof t);
+    CHECK(m5_cycle(&t.m,&ops,&t,3u,&t.progress)==M5_DONE);
+    CHECK(t.m.intent==3 && !t.m.profile && t.m.diag.restores==1 && !t.m.diag.commits);
     memset(&t,0,sizeof t);
     CHECK(m5_cycle(&t.m,&ops,&t,M5_ON,&t.progress));
     CHECK(m5_frame(&t.m,0x8000,0) && m5_frame(&t.m,0x9000,0));

@@ -268,7 +268,8 @@ no_accel:
         subprocess.run(["clang","--target=aarch64-none-elf","-Oz","-ffreestanding","-nostdlib",
                         "-mgeneral-regs-only","-fuse-ld=lld",f"-Wl,-T,{script},-e,synthetic",
                         "-I",ROOT/"port-z5ii","-DZ5_M5A=1",f"-DM5_BUILD={fw.identity()}u",
-                        f"-DEJECT={2 if args.case=='zsp-eject' else int(args.case=='eject')}",asm,Path(__file__).with_name("m5a_fixture.c"),
+                        f"-DEJECT={2 if args.case=='zsp-eject' else int(args.case=='eject')}",
+                        f"-DZSP_BUSY={2 if args.case=='busy-stuck' else int(args.case=='busy')}",asm,Path(__file__).with_name("m5a_fixture.c"),
                         *([Path(__file__).with_name("m5a_paint.c")] if args.case=="eject" else []),
                         "-o",elf],check=True)
         subprocess.run(["llvm-objcopy","-O","binary",elf,work/"anon.bin"],check=True)

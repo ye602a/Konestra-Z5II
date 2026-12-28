@@ -14,7 +14,7 @@ enum zsp_result {
     Z_OK, Z_ABSENT, Z_IO, Z_SIZE, Z_FORMAT, Z_CRC, Z_SHA, Z_TEXT, Z_POLICY,
     Z_RANK, Z_TOP, Z_PNG, Z_GRAPH, Z_FP16, Z_DUP, Z_CONFIG, Z_CONFLICT,
     Z_BUSY, Z_DENIED, Z_STALE, Z_LOW, Z_CANCELED, Z_RESTORED, Z_ISOLATED,
-    Z_VOLATILE, Z_NOOP
+    Z_VOLATILE, Z_NOOP, Z_DEFERRED
 };
 struct zsp_span { uint16_t repeat, mutable_words, fixed_words; };
 extern const struct zsp_span zsp_geometry[36];
@@ -55,6 +55,10 @@ struct zsp_data {
 #ifdef ZSP_PORT
     uint8_t *rank, top[ZSP_TOP];
     uint8_t (*png)[ZSP_ICONS];
+    /* Review-only mode uses the upper half of the resident DMA buffer. */
+    uint8_t *stream;
+    uint8_t digest[32];
+    uint32_t crc;
 #else
     uint8_t rank[ZSP_RANK], top[ZSP_TOP];
     uint8_t png[2][ZSP_ICONS]; /* active + spare, reuse only after UI fence */

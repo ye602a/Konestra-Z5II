@@ -19,6 +19,9 @@ typedef struct {
 #endif
 } ZResident;
 _Static_assert(offsetof(ZResident,in)==0x2800,"resident inputs");
+#ifndef Z5_M5A
+_Static_assert(sizeof(ZResident)==0x2840 && offsetof(ZResident,scanned)==0x282c,"M4 resident");
+#endif
 typedef struct {
     uint8_t key[32], model[32], image[32];
     uint32_t crc;
@@ -87,11 +90,21 @@ const uint8_t *zsp_icon(unsigned index,unsigned *length) {
     for (unsigned i=0;i<index;i++) base+=zsp_icon_size(i);
     return (const uint8_t *)base;
 }
+/* GUI thread only. Returning to preview need not dispatch op=5 when
+ * Pool A was never allocated. Recheck the native postcondition on entry.
+ * With an allocated list the normal zero-budget preflight may acknowledge
+ * an empty hit set only. Never force a clear or acknowledge a live hit. */
+void zsp_menu_reopen(void) {
+    if (!z5_full_diag[ICON_OK] || !running() || atomic_load(&zsp_log.revoked)) return;
+    if (!z5_icon_after_clear(&icons))
+        (void)z5_icon_before_query(&icons,Z5_POOL_A,UINT32_MAX,UINT32_MAX);
+}
 static void project_icons(ZTransfer *x) {
     uintptr_t next=(x->flags&ZSP_HAS_ICONS) ? (uintptr_t)images[x->bank] : 1;
     uintptr_t old=atomic_exchange(&current_png,next);
     if (old!=next) {
-        uint64_t epoch=(atomic_fetch_add(&icons.engine.desired,2)+2)>>1;
+        uint64_t epoch=z5_icon_publish(&icons.engine,next>1);
+        if (!epoch) epoch=z5_icon_begin_unload(&icons.engine);
         if (old>1) retired[active_bank]=epoch;
         if (next>1) active_bank=x->bank;
     }
@@ -178,6 +191,9 @@ static enum zsp_result device(ZTransfer *x) {
     }
     if (rc==M5_DONE && !Z_ACQ(m->diag.conflict) && admissible(c) && !(Z_ACQ(m->epoch)&M5_CLOSED)) {
         if (m->intent==M5_STOCK) { x->slot=0; x->flags=0; }
+        /* Frozen mode 3 is counted as a restore by M5Diag. Track the
+         * successful non-BH subset separately, never edit frozen counters. */
+        if (x->slot && mode==3u) atomic_fetch_add(&zsp_log.basic,1);
         project_icons(x);
         commit(x);
         Z_CALL(reopen,void (*)(Control *,uint64_t))(c,start);

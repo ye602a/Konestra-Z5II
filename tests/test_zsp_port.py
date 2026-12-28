@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"host"))
@@ -63,7 +64,7 @@ class SDPort(unittest.TestCase):
 
     def test_sd_only_tree(self):
         for base, profile in enumerate(("m4-furrykon","m5a-furrykon")):
-            root = ROOT/"build"/profile
+            root = Path(os.environ.get("ZSP_TEST_ROOT",ROOT/"build"))/profile
             if not root.exists():
                 self.skipTest("private M4/M5-A bundle required")
             key = f"FENESTRA/PORTS/{build.TAG}.BIN"
@@ -78,6 +79,26 @@ class SDPort(unittest.TestCase):
             data[key] += b"!"
             with self.assertRaisesRegex(ValueError,"Port bounds"):
                 build.sd_port_upgrade(data)
+
+    def test_original_block_drift(self):
+        original=Path.read_text
+        for part in ("pending=FN(0x401d0000", "initial|=M3_LOW_RAM;"):
+            def changed(path, *args, **kw):
+                return original(path,*args,**kw).replace(part,part+" /* moved */")
+            with mock.patch.object(Path,"read_text",changed):
+                with self.assertRaisesRegex(ValueError, "adapter drift"):
+                    zsp_sd.project()
+
+    def test_verify_rom_specialization(self):
+        for m5, profile, offset in ((False,"m4-furrykon",0x5a98),(True,"m5a-furrykon",0x5858)):
+            root = Path(os.environ.get("ZSP_TEST_ROOT",ROOT/"build"))/profile
+            if not root.exists():
+                self.skipTest("private M4/M5-A bundle required")
+            image=bytearray((root/"qemu/loader.fragment").read_bytes()[0x7000:])
+            zsp_sd.check_verify_rom(image,0x401d0000+offset,m5)
+            image[offset+20]^=1
+            with self.assertRaisesRegex(ValueError,"verify_rom ABI prefix"):
+                zsp_sd.check_verify_rom(image,0x401d0000+offset,m5)
 
     def test_single_sample(self):
         src = zsp_sd.project().split("void z5_full_post_menu(void) {", 1)[1]

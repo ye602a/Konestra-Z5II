@@ -58,10 +58,11 @@ def read_cfg(image):
                 continue
             entry = raw[offset:offset+96]
             name = entry[66:66+2*entry[35]].decode("utf-16le")
-            if name not in ("ACTIVE.CFG", "ACTIVE.TMP"):
+            if name!="ACTIVE.CFG" and not name.startswith("ACTIVE.TM"):
                 continue
             cluster, size = struct.unpack_from("<IQ", entry, 52)
-            ensure(size == 48 and cluster >= 2 and name not in found, "KAC1 entry")
+            valid_size = size==48 if name=="ACTIVE.CFG" else 0<size<=48
+            ensure(valid_size and cluster >= 2 and name not in found, "KAC1 entry")
             f.seek(card.START*512 + m2_exfat.HEAP + (cluster-2)*m2_exfat.CLUSTER)
             found[name] = f.read(size)
         print("exFAT", {k:v.hex() for k,v in found.items()}, flush=True)
@@ -75,7 +76,7 @@ def sample(q, manifest):
         p = int(state["port"]["port"], 16)
         meta = manifest["port"]
         r = menu.ptr(q.words(boot.CTRL+0x750, 2))
-        out.update(log=q.words(p+meta["subjects"]["diag"], 17),
+        out.update(log=q.words(p+meta["subjects"]["diag"], 22),
                    admission=q.words(p+meta["subjects"]["admission"], 8),
                    pools=q.words(p+meta["pools_offset"], 8),
                    full=q.words(p+meta["full_offsets"]["z5_full_diag"], 15),
@@ -86,6 +87,17 @@ def sample(q, manifest):
             if "m5a" in manifest:
                 out.update(diag=q.words(r+0x3880, 44), epoch=q.words(r+0x2850, 2))
     return out
+
+
+def read_icons(q):
+    words=q.words(boot.CTRL+0x800,18)
+    slots=[(menu.ptr(words[i+2:i+4]),words[i+1]) for i in range(2,18,4)
+           if not words[i] and words[i+1]]
+    return [p for p,n in slots],[sha(m5a.mem(q,p,n)) for p,n in slots]
+
+
+def expected_icons(slot):
+    return [sha(z.png(tag,bytes([slot*30])*w*h)) for tag,(w,h) in z.ICONS.items()]
 
 
 class Trace(native_menu.Trace):
@@ -110,17 +122,40 @@ class Trial(m2_base.Display):
                                ("safe","down",3), ("model","down",4), ("subjects","ok",4),
                                ("third","up",3), ("second","up",2)):
             self.plan.append(proof.Step(name, key, proof.HELLO, row, 0))
-        if args.case == "bad":
+        if args.case in ("bad","low-bad"):
             self.plan.pop()  # S03 is present and valid at catalogue time.
         if args.case == "reboot":
             self.plan.extend([proof.Step("first","up",proof.HELLO,1,0), proof.Step("stock","up",proof.HELLO,0,0)])
         self.plan.append(proof.Step("select","ok",proof.HELLO,self.plan[-1].row,0))
         if args.case == "eight":
             self.plan=self.plan[:-3]
-        if args.case == "low":
-            self.plan=self.plan[:11]+[proof.Step("demo","down",proof.MAIN,1,0),
-                    proof.Step("options","down",proof.MAIN,2,0),
-                    proof.Step("settings","right",proof.HELLO,0,0)]
+        if args.case == "legacy-tmp":
+            self.plan=self.plan[:-4]+[proof.Step("legacy-status","ok",proof.HELLO,4,0)]
+        if args.case in ("low","low-bad"):
+            self.plan[11:11]=[proof.Step("demo","down",proof.MAIN,1,0),
+                              proof.Step("options","down",proof.MAIN,2,0)]
+            if args.case=="low":
+                self.plan.extend([proof.Step("below","down",proof.HELLO,3,0),
+                                  proof.Step("status","down",proof.HELLO,4,0),
+                                  proof.Step("refresh","ok",proof.HELLO,4,0)])
+        if args.case=="cycle":
+            self.plan.extend([proof.Step("leave","left",proof.MAIN,0,0),
+                              proof.Step("back","left",proof.SETUP,0,0),
+                              proof.Step("root","menu",proof.TABS,4,0),
+                              proof.Step("clear","menu",proof.PREVIEW,0,0),
+                              proof.Step("reopen","menu",proof.TABS,4,0),
+                              proof.Step("setup2","right",proof.SETUP,0,0),
+                              proof.Step("fenestra2","right",proof.MAIN,0,0),
+                              proof.Step("settings2","right",proof.HELLO,0,0),
+                              proof.Step("runtime2","down",proof.HELLO,1,0),
+                              proof.Step("vnvm2","down",proof.HELLO,2,0),
+                              proof.Step("safe2","down",proof.HELLO,3,0),
+                              proof.Step("model2","down",proof.HELLO,4,0),
+                              proof.Step("subjects2","ok",proof.HELLO,4,0),
+                              proof.Step("third2","up",proof.HELLO,3,0),
+                              proof.Step("second2","up",proof.HELLO,2,0),
+                              proof.Step("first2","up",proof.HELLO,1,0),
+                              proof.Step("select2","ok",proof.HELLO,1,0)])
 
     def stage(self, images, manifest):
         super().stage(images, manifest)
@@ -133,7 +168,7 @@ class Trial(m2_base.Display):
                         [*range(0x7fa0, 0x7fa6), 0x7ff3])
             if self.args.case=="eight" and step.page==proof.HELLO:
                 expected=[*range(0x7fa0,0x7fab),0x7ff3]
-            if self.args.case=="low" and step.page==proof.MAIN:
+            if self.args.case in ("low","low-bad") and step.page==proof.MAIN:
                 expected=[0x7f70,0x7f71]+expected
             if state.get("rows") != expected or state.get("count") != len(expected):
                 return False
@@ -146,7 +181,17 @@ class Trial(m2_base.Display):
             print("VNVM native",label,flush=True)
             short=self.before["admission"][4]
             ensure(short and label==f"VNVM Low RAM - short {short} B","diagnostic vs native deficit")
-        if item["name"] in ("model","subjects","select"):
+        if item["name"]=="legacy-status":
+            label=self.native_text(0x7fa4)
+            print("legacy native",label,flush=True)
+            ensure(label.startswith("Legacy 754 Active") and "Stock" not in self.native_text(0x7fa0),
+                   "legacy label and no empty selector")
+        if item["name"]=="refresh":
+            label=self.native_text(0x7fa4)
+            print("deferred native",label,flush=True)
+            ensure(label==("已保存 重启生效" if self.args.profile==m5a.PROFILE else "Saved - reboot to apply"),
+                   "deferred status")
+        if item["name"] in ("model","subjects","select","subjects2","select2"):
             labels = [self.native_text(0x7fa0+i) for i in range(6)]
             print(item["name"],labels,flush=True)
             if item["name"] == "subjects":
@@ -157,13 +202,13 @@ class Trial(m2_base.Display):
                            all("Suit "+str(i) in labels[i] for i in range(1,9)),"eight slots")
                     return
                 lang=self.qmp.words(0xa03058e28,1)[0]
-                zh=self.args.profile==m5a.PROFILE and self.args.case in ("switch","reboot")
+                zh=self.args.profile==m5a.PROFILE and self.args.case in ("switch","reboot","low")
                 print("native language",lang,flush=True)
                 ensure((lang==8)==zh and ("原厂飞机" if zh else "Stock Airplane") in labels[0] and
                        all((("兽装" if zh else "Suit ")+str(i)) in labels[i] for i in (1,2)) and
-                       (("Suit 3" in labels[3] or "兽装3" in labels[3]) == (self.args.case=="bad")),
+                       (("Suit 3" in labels[3] or "兽装3" in labels[3]) == (self.args.case in ("bad","low-bad"))),
                        "subject catalogue")
-                if self.args.case == "bad":
+                if self.args.case in ("bad","low-bad"):
                     self.qmp.call("stop")
                     try:
                         self.damage()
@@ -177,8 +222,8 @@ class Trial(m2_base.Display):
         q.call("stop")
         try:
             first = sample(q,self.manifest)
-            if self.args.case in ("switch", "reboot", "bad"):
-                index = 2 if self.args.case == "reboot" else 1
+            if self.args.case in ("switch","reboot","bad","low","low-bad","low-reboot","cycle"):
+                index = 2 if self.args.case in ("reboot","low-reboot") else 1
                 first["body"] = sha(m5a.mem(q,0xa013cc0b0,z.MODEL))
                 ensure(first["body"] == sha(self.files[SUBJECT.format(index)][-z.MODEL:]),"cold live model")
         finally:
@@ -200,7 +245,7 @@ class Trial(m2_base.Display):
                 time.sleep(.25)
             else:
                 raise ValueError("second format completion and ROM rollback not observed")
-        if self.args.case not in ("switch","reboot","bad","eight","low") or not first.get("log",[0])[0]:
+        if self.args.case not in ("switch","reboot","bad","eight","low","low-bad","cycle","legacy-tmp") or not first.get("log",[0])[0]:
             return []
         self.stats = stats
         self.qmp = q
@@ -224,11 +269,50 @@ class Trial(m2_base.Display):
                 if time.monotonic()>=deadline or stats.first_error or stats.stops:
                     raise ValueError((step,state))
                 time.sleep(.18)
-            if step.name in ("model","subjects","select","settings"):
+            if step.name in ("model","subjects","select","settings","refresh","select2","subjects2","legacy-status"):
                 time.sleep(.85)
             print(step.name,state.get('id'),state.get('selected'),sample(q,self.manifest)["tail"],flush=True)
             self.present(dict(state,name=step.name))
             frames.append(state)
+            if step.name=="select" and self.args.case in ("low","cycle"):
+                end=time.monotonic()+40
+                while time.monotonic()<end:
+                    snap=sample(q,self.manifest)
+                    if not snap["log"][2] and snap["log"][6]:
+                        break
+                    time.sleep(.25)
+                print("after first click",snap["log"],snap.get("diag",[])[27:30],flush=True)
+                ensure(snap["log"][6]==1,"first click did not save")
+                if self.args.case=="cycle":
+                    ensure(snap["log"][1]==2 and snap["diag"][27]==5 and first["diag"][27]==3,
+                           "first and replacement icon generation")
+                    q.call("stop")
+                    try:
+                        ensure(sha(m5a.mem(q,0xa013cc0b0,z.MODEL))==sha(self.files[SUBJECT.format(2)][-z.MODEL:]),
+                               "intermediate S02 model")
+                    finally:
+                        q.call("cont")
+            if self.args.case=="cycle" and step.name in ("subjects","subjects2"):
+                bank,digests=read_icons(q)
+                side=1 if step.name=="subjects" else 2
+                ensure(digests==expected_icons(side),"intermediate icon bank content")
+                print("PNG bank",side,bank,digests,flush=True)
+                if side==1:
+                    self.first_bank=bank
+                else:
+                    ensure(set(bank).isdisjoint(self.first_bank),"bank reused before retirement")
+            if step.name=="clear":
+                print("preview A base/bytes",q.words(0xa02fba6b8,3),flush=True)
+            if step.name=="settings2":
+                print("return A base/bytes",q.words(0xa02fba6b8,3),flush=True)
+                end=time.monotonic()+12
+                while time.monotonic()<end:
+                    diag=sample(q,self.manifest)["diag"]
+                    if diag[28]>=2 and diag[29]>=2:
+                        break
+                    time.sleep(.2)
+                print("native exit / desired, seen A, seen B",diag[27:30],flush=True)
+                ensure(diag[27:30]==[5,2,2],"both icon pools must retire before reuse")
         end = time.monotonic()+35
         while time.monotonic()<end and sample(q,self.manifest)["log"][2]:
             time.sleep(.3)
@@ -238,6 +322,7 @@ class Trial(m2_base.Display):
 
 def run(args, volume, case, subjects):
     args.case = case
+    args.seconds = 170 if case=="cycle" else 110
     args.out = Path(tempfile.mkdtemp(prefix=case+"-", dir=OUT/"zsp"))
     print("evidence",args.out,flush=True)
     m5 = args.profile == m5a.PROFILE
@@ -249,7 +334,7 @@ def run(args, volume, case, subjects):
     keys = [bytes.fromhex(sha(v[:64])) for v in subjects]
     ensure(manifest["port"]["subjects"]["keys"] == [k.hex() for k in keys], "approval mismatch")
     files[z.REQ] = b"3"
-    if m5 and case in ("switch","reboot"):
+    if m5 and case in ("switch","reboot","low","low-reboot"):
         lang = struct.pack("<4sII",b"LANG",1,4)
         value = struct.pack("<I",26)
         files["FENESTRA/LANG.CFG"] = lang+struct.pack("<I",zlib.crc32(lang+value))+value
@@ -262,11 +347,15 @@ def run(args, volume, case, subjects):
             files[m5a.TABLE] = Path(os.environ["M5A_RANK"]).read_bytes()
     else:
         for i, v in enumerate(subjects, 1):
-            files[SUBJECT.format(i)] = v if i != 3 or case in ("bad","eight") else v[:-1]+bytes([v[-1]^1])
+            files[SUBJECT.format(i)] = v if i != 3 or case in ("bad","eight","low-bad") else v[:-1]+bytes([v[-1]^1])
         files[z.CFG] = z.marker(1, keys[0])
         if case == "eight":
             files[z.CFG] = z.marker(8,keys[7])
-        if case == "low":
+        if case == "basic":
+            files[z.CFG] = z.marker(2,keys[1])
+        if case in ("low","low-reboot","low-bad"):
+            # Exercise both a complete older intent and a torn temporary.
+            files["FURRYKON/ACTIVE.TMP"] = z.marker(0) if m5 else z.marker(0)[:11]
             for name in (card.HELLO,"FENESTRA/demo.wlm","qemu/m3_probe.wlm"):
                 blob=(root/name).read_bytes()
                 ensure(sha(blob)==manifest["files"][name]["sha256"], name)
@@ -275,12 +364,13 @@ def run(args, volume, case, subjects):
             files["SAFE.FLG"] = b"1"
         if case == "observe":
             files["FURRYKON/OBSERVE.FLG"] = b"1"
-        if case == "zero":
-            files[z.CFG] = z.marker(0)
+        if case in ("zero","busy","busy-stuck"):
+            if case=="zero":
+                files[z.CFG] = z.marker(0)
             files[z.LEGACY] = Path(os.environ["M5A_PACKAGE"]).read_bytes()
             if m5:
                 files[m5a.TABLE] = Path(os.environ["M5A_RANK"]).read_bytes()
-        if case in ("telemetry","low"):
+        if case in ("telemetry","low","low-reboot","low-bad"):
             files["FENESTRA/VNVM.ON"] = b"1"
         if not m5 and case!="eight":
             with tempfile.TemporaryDirectory() as work:
@@ -320,9 +410,7 @@ def run(args, volume, case, subjects):
         snap["image"] = sha(m5a.mem(q,0xa00200000,524288))
         if m5 and snap.get("diag"):
             snap["handshake"] = q.words(boot.CTRL+0xbc0,6)
-            icons = q.words(boot.CTRL+0x800,18)
-            snap["icons"] = [sha(m5a.mem(q,menu.ptr(icons[i+2:i+4]),icons[i+1]))
-                             for i in range(2,18,4) if not icons[i] and icons[i+1]]
+            snap["bank"],snap["icons"]=read_icons(q)
         print("after",json.dumps(snap),flush=True)
 
     args.readback = read
@@ -345,12 +433,12 @@ def run(args, volume, case, subjects):
            all(cpu.get("IRQ") and set(cpu)<={"IRQ","SVC"} for cpu in d["cpu_exceptions"][:3]), "guest fault")
     s = d["snap"]
     cfg = read_cfg(volume.sd)
-    writes = 2 if case in ("switch","reboot","zsp-eject","Q3-format") else int(case not in ("safe","observe","zero"))
+    writes = 3 if case=="cycle" else 2 if case in ("switch","reboot","zsp-eject","Q3-format") else int(case not in ("safe","observe","zero","busy-stuck"))
     ensure(counts["model"]==z.MODEL*writes and not counts["ring"] and not counts["A694"] and
            not counts["A7B4"],"U29 write accounting")
     if m5:
         ensure(counts["C194"]==counts["C218"]==writes and
-               counts["ba2"]==524288*writes+48269*(writes-int(case in ("reboot","zsp-eject","Q3-format"))),
+               counts["ba2"]==524288*writes+48269*(writes-int(case in ("reboot","zsp-eject","Q3-format","basic"))),
                "BA2 / native event 40 accounting")
         if case not in ("safe","observe"):
             ensure(s["handshake"]==[1,0,0,0,5,1],"native initial handshake")
@@ -371,6 +459,24 @@ def run(args, volume, case, subjects):
         ensure(s["telemetry"][5:7]==([2,0] if after else [1,1]), "no intermediate stock")
         if m5:
             ensure(s["diag"][1]==2 and s["diag"][4:7]==[2,2,2], "M5 handshake count")
+    elif case=="basic":
+        # The original mode-3 cycle counts a restore even though the
+        # model changed. The independently tracked live counters must not.
+        ensure(s["diag"][15:17]==[1,0] and s["log"][21]==1 and
+               s["telemetry"][5:7]==[1,0] and s["log"][1:7]==[2,0,0,0,1,0] and
+               not (s["diag"][27]&1) and not (s["epoch"][1]&0xc0000000) and
+               cfg=={"ACTIVE.CFG":z.marker(2,keys[1])},"non-BH publication / frozen mode-3 accounting")
+    elif case in ("busy","busy-stuck"):
+        active=int(case=="busy")
+        ensure(s["log"][1:7]==[active,0,0 if active else 17,0,active,0] and
+               s["diag"][17]==2-active and s["log"][20]==1 and
+               s["telemetry"][5:7]==[active,0] and cfg=={"ACTIVE.CFG":z.marker(1,keys[0])},
+               "five-poll KAC1 retry / exhausted retry must suppress REQ")
+    elif case=="cycle":
+        ensure(s["log"][1:7]==[1,0,0,0,3,2] and s["telemetry"][5:7]==[3,0]
+               and s["diag"][27]==7 and s["diag"][4:7]==[3,3,3] and
+               s["bank"]==trial.first_bank and cfg=={"ACTIVE.CFG":z.marker(1,keys[0])},
+               "same-session A/B/A")
     elif case=="bad":
         ensure(trial.before["log"][11]==0 and s["log"][1:7]==[1,0,5,0,1,0] and
                cfg=={"ACTIVE.CFG":z.marker(1,keys[0])} and s["telemetry"][5:7]==[1,0],
@@ -379,14 +485,30 @@ def run(args, volume, case, subjects):
         ensure(s["log"][1]==0 and s["log"][4]==1 and s["state"][3]==5 and
                s["telemetry"][5:7]==[1,1] and s["diag"][1]==2 and s["diag"][4:7]==[2,2,2],
                "event 27 did not restore stock")
+        ensure(s["diag"][27]==4 and s["diag"][29]==s["diag"][27]>>1, "Pool B did not retire")
     elif case=="Q3-format":
         ensure(s["format"]==[0,0x04320080,42,1]*2 and s["full"][12:15]==[2,0,9] and
                s["log"][4] and not s["log"][1] and s["telemetry"][5:7]==[1,1],
                "Safe Format did not revoke and restore")
     elif case=="eight":
-        ensure(s["log"][1]==8 and s["log"][8:]==[0]*9 and cfg=={"ACTIVE.CFG":z.marker(8,keys[7])},
+        ensure(s["log"][1]==8 and s["log"][8:17]==[0]*9 and cfg=={"ACTIVE.CFG":z.marker(8,keys[7])},
                "eight-slot catalogue")
-    elif case in ("telemetry","low"):
+    elif case in ("telemetry","low","low-reboot","low-bad"):
+        if case!="telemetry":
+            expected=1 if case=="low-bad" else 2
+            ensure(cfg=={"ACTIVE.CFG":z.marker(expected,keys[expected-1]),"ACTIVE.TMP":files["FURRYKON/ACTIVE.TMP"]},
+                   "stored KAC1 and stale TMP")
+            ensure(s["telemetry"][5:7]==[1,0],"deferred must never touch live state")
+            if case=="low-reboot":
+                ensure(s["log"][1]==2 and not s["log"][6] and not s["log"][17],"cold replay S02")
+            else:
+                ensure(s["log"][7] < (9453184 if m5 else 9405056) and s["log"][17]==1,
+                       "real stage denial required")
+                if case=="low":
+                    ensure(s["log"][1:7]==[1,0,26,0,1,1] and s["log"][18:20]==[1,2],
+                           "low stream verification / deferred")
+                else:
+                    ensure(s["log"][1:7]==[1,0,5,0,1,0] and not s["log"][18],"corrupted deferred target")
         tail,reserve,floor,passed,*deficits=s["admission"]
         need=[floor+reserve-1048576+x for x in (1048576,131072,196608,262144)]
         ensure(tail and [tail,reserve]==s["boot"][8:10] and
@@ -394,17 +516,18 @@ def run(args, volume, case, subjects):
                passed==sum(1<<i for i,x in enumerate(need) if x<=tail) and
                (not deficits[0] or s["full"][0]==1),"single VNVM sample")
     elif legacy:
+        if case=="legacy-tmp":
+            ensure(not trial.failed and len(d["menu"])==len(trial.plan),"legacy Settings navigation")
         uncommitted = {"ACTIVE.TMP":z.marker(0)} if case=="legacy-tmp" else {}
         ensure(s["state"][3]==7 and s["log"][1]==9 and s["telemetry"][5:7]==[1,0]
                and cfg==uncommitted, "legacy replay")
     elif case in ("observe","zero"):
         ensure(not any(s["telemetry"][5:7]) and not s["log"][1], "suppressed request")
-    live = 2 if case=="switch" else int(legacy or case in ("cold","telemetry","bad","eight","low"))
+    live = 2 if case in ("switch","low-reboot","basic") else int(legacy or case in ("cold","busy","telemetry","bad","eight","low","low-bad","cycle"))
     expected = sha(subjects[live-1][-z.MODEL:]) if live else m5a.fw.ROM
-    ensure(s["body"]==expected and s["image"]==(m5a.fw.BA2 if live and m5 else m5a.fw.STOCK), "actual pair")
-    if live and m5 and not legacy:
-        expected = [sha(z.png(tag,bytes([live*30])*w*h)) for tag,(w,h) in z.ICONS.items()]
-        ensure(s["icons"] == expected,"live PNGs")
+    ensure(s["body"]==expected and s["image"]==(m5a.fw.BA2 if live and m5 and case!="basic" else m5a.fw.STOCK), "actual pair")
+    if live and m5 and not legacy and case!="basic":
+        ensure(s["icons"]==expected_icons(live),"live PNGs")
     print("PASS",case,flush=True)
 
 
@@ -413,21 +536,22 @@ def main():
     cli.add_argument("profile",choices=("m4-furrykon",m5a.PROFILE))
     for option in ("p0","li","lab","qemu"):
         cli.add_argument("--"+option,type=Path,required=True)
-    cli.add_argument("cases",nargs="+",choices=("cold","switch","bad","zsp-eject","legacy","legacy-tmp","safe","observe","zero","telemetry","Q3-format","eight","low"))
+    cli.add_argument("cases",nargs="+",choices=("cold","switch","bad","zsp-eject","legacy","legacy-tmp","safe","observe","zero","telemetry","Q3-format","eight","low","low-bad","cycle","busy","busy-stuck","basic"))
     cli.add_argument("--build-dir",type=Path)
     cli.add_argument("--prepare",action="store_true",help="build a disposable test bundle in a new build directory")
     args=cli.parse_args()
-    if "eight" in args.cases and len(args.cases)>1:
-        cli.error("eight uses a separate eight-key Port")
-    if "zsp-eject" in args.cases and args.profile!=m5a.PROFILE:
-        cli.error("the injected event 27 scenario uses the M5-A fixture")
+    if set(args.cases)&{"eight","basic"} and len(args.cases)>1:
+        cli.error("eight and basic each use a separate Port")
+    if set(args.cases)&{"zsp-eject","cycle","busy","busy-stuck","basic"} and args.profile!=m5a.PROFILE:
+        cli.error("event 27, icons, non-BH and injected BUSY require the M5-A fixture")
+    vector_profile="m4-furrykon" if "basic" in args.cases else args.profile
     count=8 if "eight" in args.cases else 3
     if args.prepare:
         import build
         ensure(args.build_dir and args.build_dir.resolve().is_relative_to(OUT.resolve()) and
                not args.build_dir.exists(), "use a new --build-dir under build/")
         with tempfile.TemporaryDirectory() as work:
-            approved=vectors(args.profile,Path(work),count)
+            approved=vectors(vector_profile,Path(work),count)
             build.publish(args.build_dir, build.build(args.p0,m1=args.profile,approved=approved))
     args.m1_profile=args.profile
     args.mode,args.seconds,args.settle="full",110,3
@@ -438,10 +562,10 @@ def main():
     for case in args.cases:
         with tempfile.TemporaryDirectory() as tmp:
             volume=argparse.Namespace(path=Path(tmp))
-            subjects=[p.read_bytes() for p in vectors(args.profile,volume.path,count)]
+            subjects=[p.read_bytes() for p in vectors(vector_profile,volume.path,count)]
             run(args,volume,case,subjects)
-            if case=="switch":
-                run(args,volume,"reboot",subjects)
+            if case in ("switch","low"):
+                run(args,volume,"reboot" if case=="switch" else "low-reboot",subjects)
 
 
 if __name__=="__main__":
