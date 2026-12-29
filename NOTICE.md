@@ -14,6 +14,8 @@ Required Notice: Fenestra (Copyright the Fenestra contributors). Not affiliated 
 
 独立编写且不含 Fenestra 源码的 `.wlm` 模块（如 [FurryKON](https://github.com/ye602a/FurryKON) 独立验证模块）依 `EXCEPTIONS.md` 保留各自作者的许可条款。构建生成的组合二进制、临时补丁片段及 WLM 仅留在本地，未包含在可分发的源文件清单中。对外分发组合产物前需另行核对全部适用条款。
 
-实验配置 `m4-furrykon` 和 `m5a-furrykon` 从外部只读的 FurryKON v1.4.0 B4-2 SD Loader 取用固定版本的观察器、事务、校验和遥测源码，在临时构建副本中适配单底座。`m5a-furrykon` 还会从同版本的构建规范和资源目录读取并核验 A+、ROI、BH-02d、BA2 Top-32 切片及四枚狼头 PNG，重定位后处理代码并由 SD Port 提供图标。外部材料沿用 FurryKON 的 CC BY-NC-SA 4.0 和 EXCEPTIONS.md。此组合产物仅供本地离线验证，未经分发许可复核和独立安全审计，禁止用于实机。
+单底座配置 `m4-furrykon` 从外部只读的 [FurryKON `z5ii/sd_loader/`](https://github.com/ye602a/FurryKON/blob/main/z5ii/sd_loader/LICENSE-DUAL.md)（7 个 SHA-256 锁定输入）取用通用 SD 754 加载器观察器、事务、校验与遥测源码，并在临时构建副本中适配 `Konestra-Z5II` 单底座。FurryKON 唯一作者 `ye602a` 已通过 `z5ii/sd_loader/LICENSE-DUAL.md` 对该通用加载器目录授予 **CC BY-NC-SA 4.0 OR PolyForm-Noncommercial-1.0.0** 双许可（均含商业摄影附加许可），因此 `Konestra-Z5II` 在 `PolyForm-Noncommercial-1.0.0` 下整合构建上述通用加载器源码不存在许可冲突。
+
+实验配置 `m5a-furrykon`（12 单元完整活体共存）进一步从用户自备的外部只读 FurryKON `v1.4.0` 构建规范与资源目录读取并核验后处理片段、排序表切片及四枚狼头 PNG，由纯 SD Port 提供图标覆盖；FurryKON 的模型权重、曲线、图标与特定对焦后处理资产仍独立保留在 FurryKON 仓库的 `CC BY-NC-SA 4.0` 与 `EXCEPTIONS.md` 之下。本仓库不包含任何模型权重、原厂固件字节或预编译刷机包。
 
 [QEMU](https://www.qemu.org/) 与 [emf37 的 Z5II 补丁组](https://github.com/emf37/z5ii-qemu/pull/2) 在独立的临时目录编译，保留各自的 GPL 等许可。其他对照仓库与外部 `.wlm` 测试模块只作为外部只读输入。各项目版本见 [锁定清单](docs/upstream.lock.json)。
