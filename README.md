@@ -73,7 +73,7 @@
 1. **仅限 Nikon Z5II `C 1.20`**：构建与打包器强制校验 BootLoader Units `0..13`、原厂 EG SHA-256（`d6280b26...6c44c`）及全部挂钩点前像；不匹配固件一律拒绝生成。
 2. **明确属于 Pre-release 测试态**：虽然上述主路径已在作者个人单台 Z5II `C 1.20` 实机通过，但**尚未完成多机身、多镜头、长周期高强度实拍稳定性认证**；Wave 1 的 `U71` 构图线体验（需配合原厂 1:1 网格）与 `12U` `m5a-furrykon` 已知展示细节将在后续版本继续打磨。
 3. **成对升级原则**：更新 SD 卡运行时时，请确保 `FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN` 来自同一次构建输出；纯 SD 增量修复只需替换 `P_D6280B.BIN`（前提是 NOR `.zplugin` 与 `BOOT.BIN` 哈希一致）。
-4. **刷机与回退红线**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 刷入生成的 `.zplugin` 时，请务必确认 `revertable=yes`；**严禁执行 `history purge`**；换底前先 `revert` 回纯净原厂。
+4. **刷机、回退与紧急救砖铁律**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 刷入生成的 `.zplugin` 时，请使用 **Slot 2（卡槽 2）+ MBR 分区 + FAT32 + 根目录唯一 `SAPPLED.BIN`**，换底前先 `revert` 回纯净原厂并确认 `revertable=yes`；**严禁执行 `history purge`**。**紧急救砖提示**：如因异常写入导致拨电源 `ON` 无响应，请将电源开关保持 **`OFF`** → 插好 **Slot 2** 救援卡 → **先按住「监视器模式键 M（取景器左小键）+ AF-ON + 快门全按」再装入电池**保持数秒，即可直接唤醒 SAPP 恢复原厂备份。
 
 ---
 
