@@ -10,7 +10,7 @@ extern unsigned tick(const M4Inputs *,M4Status *);
 typedef int (*Entry)(uint32_t,uint32_t *,const void **,unsigned,unsigned);
 typedef int (*Tx)(uint32_t,uintptr_t,unsigned,uintptr_t);
 
-int synthetic(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
+static int candidate_step(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
 #if ZSP_BUSY
     /* Refuse ownership before the first close. Exercise the real BUSY
      * cleanup and Port backoff, without changing any resident counters. */
@@ -23,6 +23,11 @@ int synthetic(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
         if (d->cold<10) ((volatile uint32_t *)(a+0xb80))[d->cold]=d->elapsed[3];
     }
     if (phase==M5_WAIT) {
+#if ZSP_MISSING_ACK
+        /* Negative control only. Let the native deadline expire on the
+         * first subject, then deliver the usual handshake on recovery. */
+        if (mode==M5_ON) return step(r,phase,mode,g,stopped);
+#endif
         // Deliver receive notifications at the production dispatcher and
         // use the actual stock TX function. Never set READY, hs, or epoch.
         uintptr_t x[32];
@@ -40,6 +45,42 @@ int synthetic(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
         dispatch(r,14,x);
     }
     return step(r,phase,mode,g,stopped);
+}
+
+#if ZSP_CAPTURE
+#include "v050/first_fault.h"
+static uint64_t counter(void) {
+    uint64_t t;
+    __asm__ volatile("isb; mrs %0,cntpct_el0":"=r"(t));
+    return t;
+}
+#endif
+int synthetic(void *r,unsigned phase,unsigned mode,uint64_t g,int *stopped) {
+#if ZSP_CAPTURE
+    uint64_t start=counter();
+#endif
+    int ok=candidate_step(r,phase,mode,g,stopped);
+#if ZSP_CAPTURE
+    /* This is the candidate step of the original m5_cycle. Copy before
+     * returning a failure to the loop that will rebuild Stock. Preserve
+     * all original deadlines, handshake, return values and stop state. */
+    M5State *m=(M5State *)((uintptr_t)r+0x2840);
+    uint64_t ticket=M5_LOAD(m->epoch);
+    if (mode!=M5_STOCK && (!ok || !g || M5_LOAD(m->diag.conflict) ||
+        (ticket&~UINT64_C(65535))!=g || (phase>=M5_DRAIN && ticket!=g) ||
+        (phase==M5_STOP && M5_LOAD(m->stop_timeout)) ||
+        (phase>=M5_WAIT && M5_LOAD(m->diag.hs)!=M5_RX5))) {
+        uintptr_t a=*(volatile uintptr_t *)0x401ff028;
+        uint64_t now=counter(),hz;
+        __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
+        uint64_t release=m->diag.release_tick;
+        unsigned age=phase>=M5_COLD && release && hz && now>=release ?
+            (unsigned)((now-release)*1000000/hz):0;
+        v050_first_fault((V050FirstFault *)(a+0xd80),m,phase,g,*(volatile unsigned *)0x15d80084,
+                         hz ? (unsigned)((now-start)*1000000/hz):0,age);
+    }
+#endif
+    return ok;
 }
 
 static void probe(volatile uint32_t *out,Entry fn) {

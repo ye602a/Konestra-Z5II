@@ -4,7 +4,12 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
-#ifdef Z5_M2_FULL
+#ifdef Z5_V050
+enum { Z5_CHUNK = 4096 };
+extern _Alignas(64) uint8_t v050_bounce[Z5_CHUNK];
+#include "z5_atomic.h"
+extern _Atomic unsigned v050_dma_busy;
+#elif defined(Z5_M2_FULL)
 enum { Z5_CHUNK = 8192 };
 #else
 enum { Z5_CHUNK = 2048 };
@@ -55,9 +60,16 @@ static inline void z5_sync(uint8_t *p, int before) {
 #define Z5_NATIVE_READ ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))0x402e6bd4)
 #endif
 
-/* Private to this invocation, including both boundary cache lines. */
+/* Each transfer owns both boundary cache lines. In v050 the native
+ * card mutex serializes regular calls. An independent, nonblocking claim
+ * also covers early calls and rejects re-entry instead of aliasing DMA. */
+#ifdef Z5_V050
+static inline uint32_t v050_transfer(int32_t fd,void *dst,uint32_t n,uint32_t *actual) {
+    uint8_t *bounce=v050_bounce;
+#else
 static inline uint32_t z5_dma_read(int32_t fd, void *dst, uint32_t n, uint32_t *actual) {
     _Alignas(64) uint8_t bounce[Z5_CHUNK];
+#endif
     if (!actual) return 1;
     *actual = 0;
     if (fd < 0 || !dst || (uintptr_t)dst > UINTPTR_MAX - n) return 1;
@@ -77,4 +89,14 @@ static inline uint32_t z5_dma_read(int32_t fd, void *dst, uint32_t n, uint32_t *
     }
     return 0;
 }
+#ifdef Z5_V050
+static inline uint32_t z5_dma_read(int32_t fd,void *dst,uint32_t n,uint32_t *actual) {
+    if (!actual) return 1;
+    *actual=0;
+    if (z5_take(&v050_dma_busy,1)) return 1;
+    uint32_t rc=v050_transfer(fd,dst,n,actual);
+    atomic_store_explicit(&v050_dma_busy,0,memory_order_release);
+    return rc;
+}
+#endif
 #endif

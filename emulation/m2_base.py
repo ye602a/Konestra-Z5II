@@ -145,7 +145,7 @@ class Display(native_menu.Display):
         self.offset = manifest["port"].get("scene_offset")
         super().stage(images, manifest)
         busy = self.args.case == "Q3-vnvm-busy-menu"
-        if not busy and self.args.case not in ("Q3-format", "Q3-vnvm", "Q3-vnvm-two"):
+        if not busy and self.args.case not in ("Q3-format", "Q3-vnvm", "Q3-vnvm-two", "Q3-vnvm-three"):
             return
         offsets = manifest["port"]["full_offsets"]
         delta = offsets["z5_full_diag"] - offsets["z5_guard_entry"]
@@ -453,11 +453,13 @@ def run(args, seed=None):
     busy = args.case == "Q3-vnvm-busy-menu"
     pair = args.case == "Q3-vnvm-two"
     ensure(not pair or m3, "two-module VNVM capacity case needs M3")
-    vnvm = busy or pair or args.case == "Q3-vnvm"
-    # Use a single resident Hello for the positive control. The actual
-    # three-module cases must preserve the shutdown and lazy block budget.
+    three = args.case == "Q3-vnvm-three"
+    ensure(not three or m3, "three-module VNVM capacity case needs M3")
+    vnvm = busy or pair or three or args.case == "Q3-vnvm"
+    # Keep both the refusal test and the unmodified three-module workload.
+    # The latter now has sufficient headroom and must persist both blocks.
     single_seed = m3 and getattr(args, "seed_only", False)
-    refused = m3 and vnvm and not single_seed and not pair
+    refused = m3 and vnvm and not single_seed and not pair and not three
     ensure(not formatting or (full and not args.plugins), "format case requires full root layout")
     ensure(not vnvm or (full and not args.plugins), "VNVM case requires full root layout")
     if busy:
@@ -515,7 +517,10 @@ def run(args, seed=None):
             struct.pack_into("<I", package, 88, len(package))
             package[56:88] = bytes.fromhex(sha(package[128:]))
             files["FENESTRA/tiny.wlm"] = bytes(127)
+            # Keep the old malformed package. It is below the current 1 MiB
+            # limit, so it must be read and rejected by the inspector.
             files["FENESTRA/oversize.wlm"] = bytes(256 * 1024 + 1)
+            files["FENESTRA/toobig.wlm"] = bytes(1024 * 1024 + 1)
             files["FENESTRA/large.wlm"] = bytes(package)
             files["FENESTRA/demo.wlm"] = demo
             print("large.wlm", len(package), sha(package), flush=True)
@@ -548,6 +553,19 @@ def run(args, seed=None):
             files["FURRYKON/KEEP.BIN"] = b"keep"
             files["SAPPLED.BIN"] = b"keep"
         if vnvm:
+            if refused:
+                # A real v3 session with a 256 KiB native stack keeps the
+                # historical low-memory control below the admission line.
+                # Do not alter the image, its digest, or any device limit.
+                # Keep Hello byte-identical for its digest-bound counter label
+                # and the original scanout-change check on OK and CENTER.
+                target = "FENESTRA/demo.wlm"
+                pressure = bytearray(files[target])
+                ensure(struct.unpack_from("<I", pressure, 8)[0] in (2, 3), "pressure header")
+                struct.pack_into("<I", pressure, 8, 3)
+                struct.pack_into("<II", pressure, 120, 256*1024, 64*1024)
+                files[target] = bytes(pressure)
+                print("VNVM pressure Demo v3 256/64 KiB", sha(pressure), flush=True)
             files["FENESTRA/VNVM.ON"] = b"1"
             if busy:
                 files.update({"FENESTRA/NVM/D6280B/"+k:v for k,v in seed.items()})
@@ -762,7 +780,10 @@ def run(args, seed=None):
             ensure(d["coverage"]["FENESTRA/PLUGINS/fk754.wlm"] == [16, 16] and
                    d["coverage"]["FENESTRA/corrupt.wlm"] == [5, 5], "nested scan")
         if large:
-            ensure(d["rejected"][0] == 2 and d["rejected"][2:] == [9, 0] and
+            ensure(d["rejected"][0] == 3 and d["rejected"][2:] == [9, 0] and
+                   d["coverage"]["FENESTRA/tiny.wlm"] == [0, 1] and
+                   d["coverage"]["FENESTRA/oversize.wlm"] == [513, 513] and
+                   d["coverage"]["FENESTRA/toobig.wlm"] == [0, 2049] and
                    d["port"]["hello"]["size"] == 81920 and d["coverage"]["FENESTRA/large.wlm"] == [160, 160]
                    and d["metrics"][3] == 2 and d["menu"][13]["module"] == [2, 2], "large admission")
             return
@@ -802,7 +823,7 @@ if __name__ == "__main__":
     cli.add_argument("--qemu", type=Path, help="Use this emulator without a TCG observer")
     cli.add_argument("--profile", choices=("m2-base", "m2-dynamic", "m2-full", "m3-sd"), default="m2-base")
     cli.add_argument("--golden-dir", type=Path)
-    cli.add_argument("--case", choices=(menu_settings.CASE, "Q3-scene-interrupt", "Q3-applv", "Q3-scene-calib", "Q3-large-wlm", "Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-busy-menu"), required=True)
+    cli.add_argument("--case", choices=(menu_settings.CASE, "Q3-scene-interrupt", "Q3-applv", "Q3-scene-calib", "Q3-large-wlm", "Q3-vnvm-two", "Q3-headless", "Q3-upstream-wlm", "Q1", "Q2", "Q3", "Q3-fault", "Q3-format", "Q3-vnvm", "Q3-vnvm-three", "Q3-vnvm-busy-menu"), required=True)
     cli.add_argument("--plugins", action="store_true", help="nested fk754 plus damaged root module")
     options = cli.parse_args()
     run(options)

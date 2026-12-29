@@ -108,6 +108,34 @@ static int packages(void) {
     word(data+0x218,sizeof padded);
     CHECK(candidate(&boundary,data,1)==1 && inspect(&boundary,padded,sizeof padded)==FX_OK);
     CHECK(!z5_count);
+    const char *aliases[]={"~1.wlm", "a~.wlm", "a~0.wlm", "a~01.wlm", "a~b.wlm",
+                           "a~1~2.wlm", "abcd~12b.wlm", "abcdefg~1.wlm", "../a~1.wlm"};
+    for (unsigned i=0;i<sizeof aliases/sizeof *aliases;++i) {
+        strcpy((char *)data,aliases[i]);
+        CHECK(!candidate(&boundary,data,0) && !candidate(&boundary,data,1));
+    }
+    strcpy((char *)data,"DEBUGB~1.WLM");
+    CHECK(candidate(&boundary,data,1)==1 && !strcmp(boundary.id,"debugb~1"));
+    strcpy((char *)data,"hello~12.wlm");
+    CHECK(candidate(&boundary,data,0)==1 && !strcmp(boundary.id,"hello~12"));
+    word(padded+8,3);
+    word(padded+120,32768);
+    word(padded+124,8192);
+    CHECK(inspect(&boundary,padded,sizeof padded)==FX_OK);
+    CHECK(catalog[0].stacks.native_bytes==32768 && catalog[0].stacks.user_bytes==8192);
+    const uint32_t bad_stacks[][2]={{0,0},{32767,4096},{32768,0},{32768,4097},
+                                    {32769,8192},{UINT32_MAX,8192},{32768,8388608+4096}};
+    for (unsigned i=0;i<sizeof bad_stacks/sizeof *bad_stacks;i++) {
+        word(padded+120,bad_stacks[i][0]);
+        word(padded+124,bad_stacks[i][1]);
+        CHECK(inspect(&boundary,padded,sizeof padded)!=FX_OK);
+    }
+    word(padded+120,32768);
+    word(padded+124,4096);
+    word(padded+8,4);
+    CHECK(inspect(&boundary,padded,sizeof padded)!=FX_OK);
+    word(padded+8,0x103);
+    CHECK(inspect(&boundary,padded,sizeof padded)!=FX_OK);
 #endif
     word(data+0x218,sizeof pkg);
     for (;z5_count<Z5_MODULES;++z5_count) {

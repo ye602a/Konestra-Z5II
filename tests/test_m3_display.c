@@ -24,6 +24,8 @@ static unsigned allocations, mode, ticks, draws, callbacks;
 static FxUiFocus active={.epoch=1,.foreground=1,.control=1};
 static atomic_bool reading, finish;
 static pthread_t gui;
+#include "m3_ui_owner.h"
+static bool z5_ui_owner(void) { return m3_ui_matches(7,false); }
 static bool z5_aborted(void) { return false; }
 static bool z5_slot_online(unsigned i) { return i<8; }
 static unsigned available;
@@ -65,6 +67,11 @@ static FxResult fx_port_task_delay_ticks(unsigned n) { assert(n==5); ++ticks; re
 static void transactions(FxSceneSubmission *s) {
     bool mismatch=false;
     FxPlatformOwner owners[8]={0};
+    assert(!z5_ui_owner() && !m3_ui_matches(0,true));
+    atomic_store(&frame.state,QUEUED_FRAME);
+    assert(z5_scene_gui_draw(NULL)==1 && atomic_load(&frame.state)==QUEUED_FRAME && !callbacks);
+    atomic_store(&frame.state,IDLE_FRAME);
+    assert(m3_ui_matches(7,true) && !m3_ui_matches(9,true) && !m3_ui_matches(9,false) && z5_ui_owner());
     available=7864320u+Z5_SCENE_BYTES+127u;
     assert(submit_frame(0,&owners[0],&active,s,&mismatch)==FX_BUDGET);
     assert(!frame.store && !allocations && !callbacks && atomic_load(&frame.state)==IDLE_FRAME);

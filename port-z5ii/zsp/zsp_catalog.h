@@ -51,8 +51,16 @@ struct zsp_catalog {
     uint8_t status[9]; /* entry 0 always Stock */
 };
 struct zsp_data {
+#ifdef Z5_V050
+    uint8_t *stage; /* one 64 KiB window, never a full legacy body */
+    uint8_t digest[32];
+    bool (*chunk)(unsigned,const uint8_t *,unsigned);
+#else
     uint8_t *stage; /* separate, align64, ZSP_STAGE bytes */
-#ifdef ZSP_PORT
+#endif
+#if defined(Z5_V050)
+    /* Optional TLVs are validated in the model window and discarded. */
+#elif defined(ZSP_PORT)
     uint8_t *rank, top[ZSP_TOP];
     uint8_t (*png)[ZSP_ICONS];
     /* Review-only mode uses the upper half of the resident DMA buffer. */

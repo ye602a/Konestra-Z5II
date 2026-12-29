@@ -126,6 +126,7 @@ void zsp_sha(const uint8_t *p, unsigned n, uint8_t out[32]) {
     start(&s); update(&s,p,n); finish(&s,out);
 }
 
+#ifndef Z5_V050
 /* No interpretation of untrusted geometry. The immutable table lives in
    trusted rodata and is checked against the pinned digest during the build. */
 static enum zsp_result model(const uint8_t *p, const struct zsp_base *ref) {
@@ -143,6 +144,7 @@ static enum zsp_result model(const uint8_t *p, const struct zsp_base *ref) {
     }
     return Z_OK;
 }
+#endif
 #define finish_hash finish
 #endif
 static bool rank_valid(const uint8_t *p, const uint8_t *ref) {
@@ -220,11 +222,55 @@ static bool take(struct stream *s, uint8_t *dst, unsigned n) {
     }
     return true;
 }
+#ifdef Z5_V050
+/* Match every 16-bit lane against immutable, build-pinned geometry. A run
+ * may cross any number of chunk boundaries. No DMA or activation occurs
+ * here. An optional sink only stages a candidate until all checks pass. */
+static enum zsp_result stream_model(struct stream *s,struct zsp_data *d,const struct zsp_base *ref) {
+    if (!d->stage || !ref || !ref->model) return Z_DENIED;
+    struct sha hash;
+    start(&hash);
+    unsigned pos=0,count=0,left=0,at=0;
+    for (unsigned i=0;i<1769;i++) {
+        struct zsp_span r=zsp_geometry[zsp_order[i]];
+        for (unsigned j=0;j<r.repeat;j++) {
+            unsigned words=(unsigned)r.mutable_words+r.fixed_words;
+            for (unsigned k=0;k<words;k++) {
+                if (!left) {
+                    if (pos>=ZSP_MODEL) return Z_GRAPH;
+                    at=pos;
+                    left=ZSP_MODEL-pos>65536u ? 65536u:ZSP_MODEL-pos;
+                    if (!take(s,d->stage,left)) return Z_IO;
+                    update(&hash,d->stage,left);
+                }
+                const uint8_t *p=d->stage+(pos-at);
+                if (k<r.mutable_words) {
+                    unsigned a=p[0]|((p[1]&127u)<<8);
+                    if (a>=0x7c00 || (a && a<0x400)) return Z_FP16;
+                    count++;
+                } else if (!zsp_equal(p,ref->model+pos,2)) return Z_GRAPH;
+                pos+=2;
+                left-=2;
+                if (!left && d->chunk && !d->chunk(at,d->stage,pos-at)) return Z_CANCELED;
+            }
+        }
+    }
+    if (pos!=ZSP_MODEL || count!=714372u) return Z_GRAPH;
+    finish_hash(&hash,d->digest);
+    return Z_OK;
+}
+#endif
 static enum zsp_result fields(struct stream *s, struct zsp_work *w,
                               const struct zsp_base *base, uint32_t idcrc) {
     struct zsp_info *m=&w->candidate;
     struct zsp_data *d=&w->data;
-    unsigned flags=m->item.flags, offset=0;
+    unsigned flags=m->item.flags;
+#ifndef Z5_V050
+    unsigned offset=0;
+#else
+    if (!d->stage || !base || !base->model || ((flags&ZSP_HAS_RANK) && !base->rank)) return Z_DENIED;
+    _Static_assert(ZSP_RANK<=65536 && ZSP_ICONS<=65536 && ZSP_TOP<=65536,"window");
+#endif
 #ifdef ZSP_PORT
     bool review=!d->stage && d->stream;
     if ((flags&ZSP_HAS_RANK) && !d->rank && !(review && d->png)) return Z_DENIED;
@@ -233,7 +279,11 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
     static const uint8_t requires[]={0,0,0,4,1,1,2,2,2,2,0};
     static const unsigned lengths[]={64,11,33,12,ZSP_RANK,ZSP_TOP,0,0,0,0,ZSP_MODEL};
     uint8_t *dest[]={(uint8_t*)m->id,(uint8_t*)m->item.en,(uint8_t*)m->item.zh,
+#ifdef Z5_V050
+                     m->af,d->stage,d->stage,0,0,0,0,d->stage};
+#else
                      m->af,d->rank,d->top,0,0,0,0,d->stage};
+#endif
     for (unsigned i=0;i<11;i++) {
         if (requires[i] && !(flags&requires[i])) continue;
         unsigned tag=i+1, limit=lengths[i];
@@ -241,8 +291,12 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
         if (!limit) {
             tag=tags[i-6];
             limit=zsp_icon_size(i-6);
+#ifdef Z5_V050
+            to=d->stage;
+#else
             to=&d->png[w->bank][offset];
             offset+=limit;
+#endif
         }
         if (!take(s,tl,8)) return Z_IO;
         unsigned n=le(tl+4);
@@ -268,6 +322,13 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
                 finish_hash(&body,d->digest);
                 d->crc=~crc;
             }
+            continue;
+        }
+#endif
+#ifdef Z5_V050
+        if (i==10) {
+            enum zsp_result rc=stream_model(s,d,base);
+            if (rc) return rc;
             continue;
         }
 #endif
@@ -302,6 +363,9 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
                          struct zsp_reader *in, bool legacy) {
     struct zsp_info *m=&w->candidate;
     uint8_t h[64], digest[32];
+#ifdef Z5_V050
+    if (legacy) return Z_DENIED;
+#endif
     clear(m,sizeof *m);
     if (in->size<64 || in->size>ZSP_MAX) return Z_SIZE;
     if (!in->read(in->ctx,h,64)) return Z_IO;
@@ -336,7 +400,11 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
 #ifdef ZSP_PORT
     if (!legacy && !w->data.stage && w->data.stream) return Z_OK;
 #endif
+#ifdef Z5_V050
+    return Z_OK;
+#else
     return model(w->data.stage,base);
+#endif
 }
 enum zsp_result zsp_load(struct zsp_work *w, const struct zsp_base *base,
                          struct zsp_fs *fs, unsigned slot) {
@@ -349,7 +417,7 @@ enum zsp_result zsp_load(struct zsp_work *w, const struct zsp_base *base,
     if (r) return r;
     r=zsp_read(w,base,&in,slot==ZSP_LEGACY);
     bool done=fs->finish(fs->ctx);
-#ifdef ZSP_PORT
+#if defined(ZSP_PORT) || defined(Z5_V050)
     if (r) return r; /* A rejected prefix need not consume the payload. */
 #endif
     return done ? r:Z_IO;

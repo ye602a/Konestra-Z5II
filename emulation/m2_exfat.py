@@ -22,7 +22,10 @@ def entry(name, cluster, length, directory):
     parts = (len(name) + 14) // 15
     record = bytearray(64 + 32 * parts)
     struct.pack_into("<BB2xH", record, 0, 0x85, 1 + parts, 16 if directory else 32)
-    struct.pack_into("<BBxBH2xQ4xIQ", record, 32, 0xc0, 1 if directory else 3, len(name),
+    # An empty regular file owns no cluster and has no contiguous extent.
+    if not length:
+        cluster=0
+    struct.pack_into("<BBxBH2xQ4xIQ", record, 32, 0xc0, 1 if directory or not length else 3, len(name),
                      checksum(name.upper().encode("utf-16le")), length, cluster, length)
     for i in range(parts):
         struct.pack_into("<Bx30s", record, 64 + i * 32, 0xc1, name[15*i:15*i+15].encode("utf-16le"))

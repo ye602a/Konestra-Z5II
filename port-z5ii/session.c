@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 /* Each EL0 package owns a separate native task stack. */
 #ifdef Z5_M2_BASE
 #include "m2_base.h"
@@ -60,6 +61,7 @@ typedef struct {
 #ifdef Z5_M2_BASE
 #ifdef Z5_M3_SD
 #include "m3_workers.h"
+#include "m3_launch.h"
 #else
 static Worker workers[Z5_MODULES];
 #endif
@@ -195,6 +197,8 @@ FxResult fx_port_card_files(FxTextFiles *table, FxPortCardScope *scope) {
 }
 
 /* QEMU's four test layouts have a known, independently checked VFAT map.
+ * FK754.REQ and Z5II.REQ are legacy, read-only resources for the pinned
+ * fk754.wlm. Neither name starts a v050 subject or a diagnostic mode.
  * Do not generalize this mapping to an uncontrolled physical card. */
 static int32_t readonly_open(const char *path, uint32_t mode, uint32_t flags) {
     typedef int32_t (*Open)(const char *, uint32_t, uint32_t);
@@ -812,7 +816,7 @@ static void entry(void *ctx) {
     Worker *w = ctx;
     volatile SessionTrace *t = w->log;
 #ifdef Z5_M1
-    if (atomic_exchange(&w->entered,1u)) exit_task();
+    if (z5_take(&w->entered,1u)) exit_task();
     z5_trace_epoch(1);
     FxResult r = cancelled(w) ? FX_INTERRUPTED : process(w);
 #else
@@ -875,7 +879,7 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
     Worker *w = &workers[index];
 #ifdef Z5_M1
     uint32_t fresh = 0;
-    if (!atomic_compare_exchange_strong(&w->generation,&fresh,1u)) return FX_BUSY;
+    if (!z5_compare32(&w->generation,&fresh,1u)) return FX_BUSY;
     w->owner_id = index+1u;
 #endif
     if (w->session || w->allocation) return FX_BUSY;
@@ -901,24 +905,28 @@ FxResult z5_run(unsigned index, uint32_t length, uint32_t caps, const uint8_t *p
 #ifdef Z5_DYNAMIC
     if (!admit_session(z5_pool_remaining(),size,length)) return FX_BUDGET;
 #endif
+#ifdef Z5_M3_SD
+    M3Launch *launch=&m3_launch[index];
+    *launch=(M3Launch){.bytes=size,.tables=layout.tables,.heap_before=z5_pool_remaining()};
+#endif
     w->allocation = ((void *(*)(uint32_t, uint32_t))(uintptr_t)Z5_ALLOC)(size, 0);
     if (!w->allocation) return FX_BUDGET;
     r = fx_port_session_init_stacks(w->allocation, size, length, module->bytes, module->stacks,
                                     &w->session, &w->buf);
     if (r != FX_OK) {
+#ifdef Z5_M3_SD
+        m3_rollback(w,launch);
+#else
         ((void (*)(void *))(uintptr_t)Z5_FREE)(w->allocation);
         w->allocation = 0;
+#endif
         return r;
     }
     trace->stage = 2;
     r = fx_port_task_start(&w->task, entry, w, w->buf.kernel_stack, w->buf.stack_bytes);
     trace->task_id = (uint32_t)w->task.id;
 #ifdef Z5_M3_SD
-    if (r!=FX_OK && w->task.id<=0) {
-        ((void (*)(void *))(uintptr_t)Z5_FREE)(w->allocation);
-        w->allocation=NULL;
-        w->session=NULL;
-    }
+    if (r!=FX_OK) m3_rollback(w,launch);
 #endif
     if (r != FX_OK) return r;
     unsigned wait_ticks = 3000;

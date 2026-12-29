@@ -33,7 +33,8 @@ CONTROL_PAGE_END = 0x40200000
 DISPATCH_SITE_VA = 0x40D63C94
 PTP_TAIL_SITE_VA = 0x40803F68
 TEXT_SITE_VA = 0x40339564
-PROFILES = {"m5a-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215, 252, 256, 269],
+import v050
+PROFILES = {**v050.UNITS, "m5a-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215, 252, 256, 269],
             "m4-furrykon": [29, 31, 46, 47, 51, 128, 201, 214, 215],
             "m2-full": [31, 46, 47, 51, 128, 214, 215],
             "m1-core": [31, 128, 214], "m1-menu": [31, 51, 128, 214],
@@ -307,6 +308,11 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
     origin = DEFAULT_LOADER_ORIGIN
     expected = {"dispatch": [DISPATCH_SITE_VA, 0x401fd000, 0x5004],
                 "ptp": [PTP_TAIL_SITE_VA, origin, 24]}
+    if profile in v050.UNITS:
+        expected = v050.hooks(profile)
+        v050.check_pages(eg)
+        if profile in v050.v051.UNITS:
+            v050.v051.check(eg)
     if profile in ("m2-base", "m2-full"):
         for name, site, offset in (m2_sites.full_hooks() if profile == "m2-full" else m2_sites.guards()):
             expected[name] = [site, origin + offset, offset + 112]
@@ -327,6 +333,12 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
     image = bytearray(eg)
     image[start:start+len(fragment)] = fragment
     for name, (site, entry, slot) in expected.items():
+        if name=="tkhd" or name in v050.v051.CALLS:
+            word, = struct.unpack_from("<I", eg, site-EG_BASE_VA)
+            target = v050.v051.CALLS.get(name,0x40ce6680)
+            _require(word == encode_arm64_b(site,target)|0x80000000, "unexpected call "+name)
+            struct.pack_into("<I",image,site-EG_BASE_VA,encode_arm64_b(site,entry)|0x80000000)
+            continue
         _require(fragment[slot:slot+4]==bytes(4) and
                  decode_arm64_b(origin+slot+4, struct.unpack_from("<I",fragment,slot+4)[0])==site+4,
                  "bad displaced slot or continuation: "+name)
@@ -338,6 +350,15 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
             word = encode_arm64_b(origin+slot,dest)
         struct.pack_into("<I",image,start+slot,word)
         struct.pack_into("<I",image,site-EG_BASE_VA,encode_arm64_b(site,entry))
+    if profile in v050.UNITS:
+        off=PTP_TAIL_SITE_VA-EG_BASE_VA
+        unit=off&~65535
+        if profile in (v050.RELEASE,v050.v051.RELEASE):
+            _require(image[unit:unit+65536]==eg[unit:unit+65536] and
+                     b"fenestra-z5ii" not in fragment[:0x5000],"Release static PTP")
+        else:
+            _require(decode_arm64_b(PTP_TAIL_SITE_VA,struct.unpack_from("<I",image,off)[0])==origin and
+                     b"fenestra-z5ii" in fragment[:0x5000],"missing Dev PTP")
     return bytes(image)
 
 
@@ -365,7 +386,8 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
                 physical_camera_verified=(profile in ("m1-core", "m1-menu", "m2-dynamic")),
                 experimental_no_go=(profile in ("m2-base", "m2-full", "m4-furrykon", "m5a-furrykon")),
                 plugin_bytes=len(plugin), sha256=sha256_hex(plugin))
-    if profile == "m5a-furrykon":
+    if profile == "m5a-furrykon" or profile in v050.UNITS:
+        info.update(experimental_no_go=True)
         info.update(m5a_history(plugin))
     return plugin, info
 
@@ -386,6 +408,9 @@ def main():
         cli.error("expected a new .zplugin path")
     manifest = json.loads((args.build / "manifest.json").read_bytes())
     _require(manifest.get("m1_profile") == args.profile, "wrong build profile")
+    if args.profile in v050.UNITS:
+        _require(manifest.get("experimental_no_go") is True and manifest.get("hardware_target") is False
+                 and manifest.get("nor_units") == PROFILES[args.profile], "v050 emulation gate")
     if args.profile == "m5a-furrykon":
         import m5a_build
         _require(manifest.get("experimental_no_go") is True and manifest.get("hardware_target") is False
@@ -397,7 +422,7 @@ def main():
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
-    if args.profile in ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon"):
+    if args.profile in (*v050.UNITS, "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon"):
         for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
             if name.endswith("fk754.wlm") and name not in manifest["files"]:
                 continue

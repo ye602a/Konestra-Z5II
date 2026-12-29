@@ -109,6 +109,9 @@ class TestBase(unittest.TestCase):
         (self.work/"ui_profile.h").write_text("#define ZUI_STOCK_TEXT_COUNT 3015\n"
                                                "#define ZUI_STOCK_LANGUAGE_COUNT 29\n"
                                                "#define ZUI_SETUP_STOCK_ROW_COUNT 51\n")
+        # Include both sides of the conditional when projecting the
+        # legacy power refresher. These builds never define Z5_WAVE1.
+        refresh='#ifdef Z5_WAVE1\n#include "v050/wave_menu.h"'
         (self.work/"base_functions.h").write_text(
             "#define Z5_FK_DIGEST " + build.initializer(build.FK_SHA) + "\n"
             "#define Z5_HELLO_DIGEST " + build.initializer(build.M1_HELLO_SHA) + "\n" +
@@ -119,11 +122,11 @@ class TestBase(unittest.TestCase):
             section(menu, "FxResult z5_register(", "void z5_scene_frame(") +
             section(menu, "void z5_input_consumed(" if dynamic else "static void label(",
                     "static unsigned append(" if dynamic else "static void text(") +
-            section(menu, "static unsigned append(", "static void refresh_power(") +
-            (section(menu, "static void refresh_power(void) {", "static FxResult text_resources(")
+            section(menu, "static unsigned append(", refresh) +
+            (section(menu, refresh, "static FxResult text_resources(")
              if community else "") +
             section(menu, "static void blur(", "static uint32_t closed(") +
-            section(menu, "static void row_label(", "#ifdef Z5_M3_SD\n#ifdef Z5_M4\n#include \"m4.h\"") +
+            section(menu, "static void row_label(", "#ifdef Z5_M3_SD\n#if defined(Z5_M4) || defined(Z5_V050)") +
             section(menu, "static FxResult route(", "static uint32_t activate("))
         self.sanitize("m2_base_menu", "platform platform_bindings platform_ui_store platform_ui_events "
                       "platform_ui_snapshot binding_store memory services native_call slot_pool "

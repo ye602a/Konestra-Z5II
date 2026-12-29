@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zsp_switcher.h"
+#include "ui.h"
 
 static unsigned checks, cases, tests;
 #define CHECK(e) do { ++checks; if (!(e)) { fprintf(stderr,"%s:%d: %s\n",__FILE__,__LINE__,#e); exit(1); } } while(0)
@@ -499,7 +500,27 @@ static void test_threads(void) {
     puts("dual-slot pthread: eject while reading, peer SAFE while writing, format before CAS, replacement at save");
     puts("pthread barriers: revoke vs revoke/entry/snapshot/close/post-publish");
 }
+static void test_legacy_completion(void) {
+    ZspLog log={0};
+    zsp_note_legacy(&log,false,true);
+    CHECK(!log.active);
+    log.ready=1;
+    zsp_note_legacy(&log,true,true);
+    zsp_note_legacy(&log,false,false);
+    CHECK(!log.active);
+    log.revoked=1;
+    zsp_note_legacy(&log,false,true);
+    CHECK(!log.active);
+    log.revoked=0;
+    log.active=2;
+    zsp_note_legacy(&log,false,true);
+    CHECK(log.active==2);
+    log.active=0;
+    zsp_note_legacy(&log,false,true);
+    CHECK(log.active==ZSP_LEGACY && !log.request && !log.publishes && !log.saves);
+}
 int main(void) {
+    test_legacy_completion();
     full_n=input("build/card/FENESTRA/SUBJECT/S01.ZSP",pack,sizeof pack);
     lite_n=input("build/card/FENESTRA/SUBJECT/S02.ZSP",lite,sizeof lite);
     CHECK(input("build/card/FWEXT/PCNNP754.BIN",legacy,sizeof legacy)==sizeof legacy);

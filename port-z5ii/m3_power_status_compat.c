@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "m3_power_status_compat.h"
+#ifdef Z5_V050
+#include "z5_atomic.h"
+#endif
 
 _Static_assert(offsetof(PortPowerInfo, refused) == 24 && sizeof(PortPowerInfo) == 32,
                "power service v1");
@@ -80,7 +83,11 @@ bool m3_power_refuses_write(M3Power *p, uint32_t kind)
     judge(p, &info);
     uint32_t mask = kind == M3_WRITE_SETTINGS ? PORT_POWER_HOLD_SETTINGS : PORT_POWER_HOLD_FILES;
     if (!(info.flags & mask)) return false;
+#ifdef Z5_V050
+    z5_add(&p->refused,1);
+#else
     atomic_fetch_add_explicit(&p->refused, 1, memory_order_relaxed);
+#endif
     return true;
 }
 

@@ -49,6 +49,19 @@ static uint32_t release_fd(const M3Media *m,int32_t fd,bool valid) {
 #define FN(name,type) ((type)name)
 #define Z5_OPEN native_open
 #define Z5_MKDIR make_dir
+#define W(n) (&window)
+#define Z5_NO_FILE UINT32_C(0x80000010)
+enum { Z5_COUNT=10 };
+void z5_path(char path[32],unsigned i,unsigned slot);
+static _Atomic unsigned window;
+static unsigned removals,remove_error,interrupt_remove;
+static uint32_t mock_unlink(const char *path) {
+    if (locked!=2 || strcmp(path,"A:\\FENESTRA\\DATA\\probe\\CHECK.BIN")) abort();
+    ++removals;
+    if (interrupt_remove) window=1;
+    return remove_error;
+}
+#define Z5_UNLINK mock_unlink
 #define Z5_FREE free
 typedef struct { FxPlatformOwner owner; unsigned owner_id,index; bool output_mismatch,scene_submit; } Worker;
 static unsigned detached;
@@ -139,6 +152,8 @@ int main(void) {
     CHECK(call(1,stats,PORT_MEMORY_QUERY,0,NULL,0)==FX_OK && a.bytes==32 &&
           a.value[0]==10000000 && a.value[1]==8500000 && a.value[2]==8200000);
     CHECK(attach(1,bus)==FX_OK && attach(2,bus)==FX_OK);
+    FxEndpointRequest bad_name={.name="example~1",.version=1};
+    CHECK(call(1,bus,FX_BUS_PUBLISH,0,&bad_name,sizeof bad_name)==FX_ARGUMENT);
     FxEndpointRequest ep={.name="example.channel",.version=1};
     CHECK(call(1,bus,FX_BUS_PUBLISH,0,&ep,sizeof ep)==FX_OK);
     uint64_t token=a.value[0];
@@ -193,11 +208,35 @@ int main(void) {
     CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_IO && opens==1 && flags_seen[0]==2);
     opens=0; file.mode=FX_FILE_CREATE_EXCLUSIVE;
     CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_IO && opens==1 && flags_seen[0]==0x101);
+    CHECK(!m3_journal_path("A:\\FENESTRA\\DATA\\probe\\CHECK.BIN"));
+    FxFileRequest invalid={.name="a~1",.mode=FX_FILE_WRITE_TRUNCATE};
+    CHECK(call(1,card,FX_FILE_OPEN,0,&invalid,sizeof invalid)==FX_ARGUMENT && !removals);
+    file.mode=FX_FILE_WRITE_TRUNCATE;
+    opens=0;
+    remove_error=0x80000007u;
+    CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_IO && !opens &&
+          a.value[3]==remove_error && removals==1);
+    remove_error=7;
+    CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_IO && !opens &&
+          a.value[3]==UINT32_MAX && removals==2);
+    remove_error=0;
+    interrupt_remove=1;
+    CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_IO && !opens && removals==3);
+    interrupt_remove=window=0;
+    for (unsigned i=0;i<2;i++) {
+        remove_error=i ? Z5_NO_FILE:0;
+        first=9;
+        opens=0;
+        CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_OK && opens==1 &&
+              flags_seen[0]==0x101 && removals==i+4);
+        CHECK(call(1,card,FX_FILE_CLOSE,a.value[0],NULL,0)==FX_OK);
+    }
+    CHECK(closes==3);
     opens=0; first=(int32_t)0x80000010u; file.mode=FX_FILE_READ_WRITE;
     CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_OK && opens==2 &&
           flags_seen[0]==2 && flags_seen[1]==0x102);
     phase=Z5_SHUTDOWN_DRAIN; aborted=true;
-    CHECK(call(1,card,FX_FILE_CLOSE,a.value[0],NULL,0)==FX_INTERRUPTED && drops==1 && closes==1);
+    CHECK(call(1,card,FX_FILE_CLOSE,a.value[0],NULL,0)==FX_INTERRUPTED && drops==1 && closes==3);
     CHECK(m3_resource(&owners[1],card,FX_RESOURCE_DETACH,&cookies[1],NULL,NULL,0)==FX_OK);
     CHECK(m3_cleanup(1)==FX_OK);
     aborted=false;
@@ -212,7 +251,7 @@ int main(void) {
     opens=0; first=9;
     CHECK(call(1,card,FX_FILE_OPEN,0,&file,sizeof file)==FX_OK);
     present=false;
-    CHECK(call(1,card,FX_FILE_QUERY,0,NULL,0)==FX_INTERRUPTED && drops==2 && closes==1);
+    CHECK(call(1,card,FX_FILE_QUERY,0,NULL,0)==FX_INTERRUPTED && drops==2 && closes==3);
     CHECK(m3_cleanup(1)==FX_OK);
     charge=60; start_power();
     CHECK(attach(2,"camera.power.status")==FX_OK);

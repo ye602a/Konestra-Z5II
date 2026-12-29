@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host"))
 from deps import stage
 import build
+import m3_sd
 
 
 class CommunityTests(unittest.TestCase):
@@ -103,6 +104,8 @@ class CommunityTests(unittest.TestCase):
             self.skipTest("optional private SD build")
         manifest = json.loads((folder / "manifest.json").read_bytes())
         self.assertEqual(manifest["base_plugin_sha256"], build.RC21)
+        self.assertEqual(manifest["sd_modules"]["accepted_headers"], [2, 3])
+        self.assertEqual(manifest["sd_modules"]["boot_marker"], "FENESTRA/B_D6280B.FLG")
         self.assertTrue(manifest["sd_only"] and manifest["hardware_target"])
         self.assertNotIn(bytes.fromhex("cbf27bf8727fb2e2bda041e8fa33becfa38e146ad2359be0edba7612c2c34df7"),
                          (folder / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes())
@@ -119,17 +122,24 @@ class CommunityTests(unittest.TestCase):
         self.sanitize("test_m3_modules", "-DM3_COMPARE_POWER",
                       self.work / "m6/src/platform/z63_c201/module_services/core/power_status.c")
 
+    def test_sd_layout(self):
+        self.sanitize("test_m3_layout", self.work / "wl/src/exec.c")
+
+    def supervisor(self):
+        m3_sd.project(self.work, ROOT / "port-z5ii", False)
+        return (self.work / "sd_full.c").read_text()
+
     def test_settings(self):
-        src = (ROOT / "port-z5ii/m2_full.c").read_text()
+        src = self.supervisor()
         self.work.joinpath("settings.h").write_text(
             src[src.index("static bool live("):src.index("static int32_t private_open(")] +
             src[src.index("static _Atomic unsigned settings;"):src.index("#endif\n\nstatic void flush_task")])
-        self.sanitize("test_m3_settings")
+        self.sanitize("test_m3_settings", "port-z5ii/z5_safe_format_vnvm_v2.c")
 
     def test_services(self):
         # Exercise the production adapters with native entrypoints replaced
         # by deterministic host callbacks. No camera addresses run on host.
-        full = (ROOT / "port-z5ii/m2_full.c").read_text()
+        full = self.supervisor()
         worker = (ROOT / "port-z5ii/session.c").read_text()
 
         def block(text, begin, end):
@@ -160,4 +170,5 @@ class CommunityTests(unittest.TestCase):
             block(full, "        if (!drain && now_ms()-last_power", "#endif") + "}\n")
 
         self.sanitize("test_m3_services", "port-z5ii/m3_services.c", "port-z5ii/z5_power_status.c",
+                      "port-z5ii/z5_safe_format_vnvm_v2.c",
                       self.work / "wl/src/memory.c", self.work / "wl/src/services.c")

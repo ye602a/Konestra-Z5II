@@ -285,6 +285,7 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
         #   0x200..0x3FF: SessionTrace[0] (512 B)
         #   0x400..0x5FF: SessionTrace[1] (512 B)
         #   0x600..0x67F: Z5MenuLog (128 B)
+        #   0x690..0x69b: v5 FX11 only, three scalar probe results
         #   0x700..0x747: optional M2F2 + 17 scalar words, all other tail bytes zero
         _, ver, total_len, flags, seq_begin, seq_end, pool0_free, boot_step, mount_ready = (
             struct.unpack_from("<4s5IQ2I", raw, 0)
@@ -292,7 +293,7 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
         _require(ver == 1, f"Unsupported FX10 version: {ver}")
         _require(total_len == FX10_WIRE_SIZE, f"Invalid FX10 length field: {total_len}")
         _require(not any(raw[0x70:0x80]), "Non-zero reserved header bytes 0x70..0x7F")
-        _require(not any(raw[0x680:0x700]) and not any(raw[0x748:]), "Non-zero reserved FX10 tail")
+        _require(not any(raw[0x680:0x690]) and not any(raw[0x69c:0x700]) and not any(raw[0x748:]), "Non-zero reserved FX10 tail")
         extension = {}
         if any(raw[0x700:0x748]):
             _require(raw[0x700:0x704] == b"M2F2", "Unknown FX10 extension")
@@ -308,8 +309,14 @@ def parse_fx10_diag(raw: bytes, *, allow_raw=False) -> dict:
             _require(not any(raw[a:b]), f"Reserved or pointer bytes at {a:#x}")
         _require(not flags & ~31 and mount_ready == int(bool(flags & 16)), "Invalid flags")
         _require(pool0_free <= 0xb00000 and (flags & 4 or not pool0_free), "Invalid pool")
-        _require(proj_ver == "fenestra-z5ii v0.1.0-m1" and re.fullmatch(r"m1-[0-9a-f]{8}", build_tag),
-                 "Unknown M1 version/tag")
+        _require(proj_ver == "fenestra-z5ii v0.1.0-m1" and re.fullmatch(r"(?:m1|m5|v5)-[0-9a-f]{8}", build_tag),
+                 "Unknown project version/tag")
+        if any(raw[0x690:0x69c]):
+            location,opened,detail = struct.unpack_from("<3I",raw,0x690)
+            _require(build_tag.startswith("v5-") and 1<=location<=9,"Invalid FX11 probe span")
+            extension["probe"] = dict(location=location,open_result=opened,
+                                      close_result=detail if opened<0x80000000 else None,
+                                      directory_result=detail if 5<=location<=8 and opened==0x80001001 else None)
         _require(flags & 1 or not any(raw[0x80:]), "Unmapped control page has data")
         _require(not flags & 8 or (flags & 1 and not raw[0x84] & 4 and
                                     struct.unpack_from("<II",raw,0x600) == (MENU_MAGIC,5)),
@@ -511,6 +518,19 @@ def format_summary(result: dict) -> str:
             f"  Loader: state={ctrl['state_name']}({ctrl['state']}) stage={ctrl['stage_name']}({ctrl['stage']}) "
             f"result={ctrl['result']} drive={ctrl['drive'] or ctrl['drive_raw']} "
             f"gate=[{', '.join(ctrl['gate_flags']) or '-'}] alias={ctrl['alias_va']}"
+        )
+    probe = s.get("probe")
+    if probe:
+        location = probe["location"]
+        path = "FENESTRA/BOOT.BIN" if location == 9 else (
+            ("", "FWEXT/", "FENESTRA/", "FURRYKON/")[(location-1) % 4] +
+            ("SAFE.FLG" if location <= 4 else "SAFE.FLAG"))
+        close = probe["close_result"]
+        directory = probe["directory_result"]
+        lines.append(
+            f"  FX11 probe {location} {path} Z5_OPEN=0x{probe['open_result']:08x} "
+            + ("Z5_CLOSE=not-called" if close is None else f"Z5_CLOSE=0x{close:08x}")
+            + ("" if directory is None else f" directory=0x{directory:08x}")
         )
     pt = s.get("port_trace")
     if pt:

@@ -280,7 +280,7 @@ static void test_attach(void)
 {
     assert(m3_files_attach(&files, 1, FX_SDK_QUERY, "id", media) == FX_CAPABILITY);
     assert(attach(0, "id") == FX_ARGUMENT);
-    const char *bad[] = {NULL, "", "nul", "aux", "com1", "lpt9", "x.x", "a/b", "A", "{",
+    const char *bad[] = {NULL, "", "nul", "aux", "com1", "lpt9", "x.x", "a/b", "A", "{", "debugb~1",
                          "01234567890123456789012345678901"};
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) assert(attach(1, bad[i]) == FX_ARGUMENT);
     media.drive = 'C';

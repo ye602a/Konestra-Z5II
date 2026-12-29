@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 #include "z5_slim_menu_text.h"
 #include <stddef.h>
 
@@ -12,7 +13,7 @@ uint64_t z5_slim_text_budget_bytes(uint32_t n, uint32_t chars, uint32_t dynamic)
         chars >= UINT32_MAX / 2u)
         return UINT64_MAX;
     return sizeof(z5_slim_text_table) + (uint64_t)n * sizeof(z5_slim_text_slot)
-         + (uint64_t)dynamic * (sizeof(z5_dynamic_text) + 4ull * (chars + 1u));
+         + (uint64_t)dynamic * (sizeof(z5_dynamic_text) + 2ull * Z5_TEXT_BANKS * (chars + 1u));
 }
 
 uint32_t z5_ascii_utf16(uint16_t *dst, uint32_t cap, const char *s)
@@ -58,7 +59,7 @@ bool z5_slim_text_init(z5_dynamic_text *d, uint16_t *storage, uint32_t cap)
     if (!d || !storage || !cap || cap > UINT32_MAX / 2u)
         return false;
     d->capacity = cap;
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < Z5_TEXT_BANKS; ++i) {
         d->buf[i] = storage + i * cap;
         d->buf[i][0] = 0;
         d->bytes[i] = 0;
@@ -72,7 +73,13 @@ bool z5_slim_text_update(z5_dynamic_text *d, const char *s)
 {
     if (!d || !s)
         return false;
+#ifdef Z5_WAVE1
+    unsigned active = atomic_load(&d->active);
+    unsigned next = (active+1u)%Z5_TEXT_BANKS;
+    if (atomic_load(&d->readers[next])) next = (next+1u)%Z5_TEXT_BANKS;
+#else
     unsigned next = atomic_load_explicit(&d->active, memory_order_relaxed) ^ 1u;
+#endif
     if (atomic_load(&d->readers[next]))
         return false;
     d->bytes[next] = z5_ascii_utf16(d->buf[next], d->capacity, s);
@@ -82,7 +89,12 @@ bool z5_slim_text_update(z5_dynamic_text *d, const char *s)
 
 void z5_slim_text_release(z5_dynamic_text *d, const uint16_t *ptr)
 {
-    atomic_fetch_sub(&d->readers[ptr == d->buf[1]], 1);
+#ifdef Z5_WAVE1
+    for (unsigned i=0;i<Z5_TEXT_BANKS;i++)
+        if (ptr==d->buf[i]) { z5_drop(&d->readers[i],1); return; }
+#else
+    z5_drop(&d->readers[ptr == d->buf[1]], 1);
+#endif
 }
 
 z5_text_result z5_slim_text_resolve(const z5_slim_text_table *tbl, int32_t lang,
@@ -118,18 +130,25 @@ z5_text_result z5_slim_text_resolve(const z5_slim_text_table *tbl, int32_t lang,
     }
     /* Sequential consistency orders pin/recheck against flip/reuse across
        distinct atomics. A losing reader never touches the unpublished data. */
+#ifdef Z5_V050
+    for (unsigned retry=0;retry<8;retry++) {
+#else
     for (;;) {
+#endif
         unsigned i = atomic_load(&d->active);
-        atomic_fetch_add(&d->readers[i], 1);
+        if (!z5_pin(&d->readers[i])) return Z5_TEXT_FALLBACK;
         if (i == atomic_load(&d->active)) {
             if (d->bytes[i]) {
                 *ptr = d->buf[i];
                 *bytes = d->bytes[i];
                 return Z5_TEXT_BORROWED;
             }
-            atomic_fetch_sub(&d->readers[i], 1);
+            z5_drop(&d->readers[i], 1);
             return Z5_TEXT_FALLBACK;
         }
-        atomic_fetch_sub(&d->readers[i], 1);
+        z5_drop(&d->readers[i], 1);
     }
+#ifdef Z5_V050
+    return Z5_TEXT_FALLBACK;
+#endif
 }

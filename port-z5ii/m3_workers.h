@@ -26,7 +26,7 @@ FxResult z5_workers_start(unsigned count) {
  * id pins the table even on resume failure, cancellation or dormancy. */
 void z5_workers_release_unused(void) {
     for (unsigned i=0;i<worker_count;++i)
-        if (workers[i].task.id>0) return;
+        if (workers[i].task.id>0 || atomic_load(&workers[i].entered)) return;
     Worker *unused=workers;
     workers=NULL;
     worker_count=0;

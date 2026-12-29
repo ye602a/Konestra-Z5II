@@ -107,11 +107,19 @@ static void start(uint32_t slot)""")
 
 
 def companion(out, loader, recipe, profile, *, _check_installed=False):
+    import v050
+    slim = profile in v050.UNITS
     m5 = profile == "m5a-furrykon"
     m4 = m5 or profile == "m4-furrykon"
-    menu = m4 or profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
+    menu = slim or m4 or profile in ("m1-menu", "m2-base", "m2-dynamic", "m2-full")
     tag = "m1-" + hashlib.sha256(loader + profile.encode() + b"".join(
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
+    if slim:
+        # Changes to the reader or fixed veneers must invalidate the NOR tag.
+        slim_reader = v050.reader(out)
+        slim_tail = v050.tail(out,profile)
+        tag = "v5-" + hashlib.sha256(loader + profile.encode() + slim_reader.read_bytes()
+                                      + slim_tail.read_bytes()).hexdigest()[:8]
     if m5:
         import m5a_build
         tag = f"m5-{m5a_build.identity():08x}"
@@ -147,7 +155,16 @@ def companion(out, loader, recipe, profile, *, _check_installed=False):
     if profile == "m2-full":
         flags.extend(("-DZ5_M2_FULL=1", "-fno-pic"))
         extra = [f"--defsym={name}_continue={site+4:#x}" for name, site, _ in m2_sites.full_hooks()]
-    if profile in ("m2-dynamic", "m2-full"):
+    if slim:
+        flags.extend(("-DZ5_M2_FULL=1", "-fno-pic", "-ffunction-sections", "-fdata-sections"))
+        extra = [f"--defsym={name}_continue={site+4:#x}" for name, (site, _, _) in v050.ROUTES.items()
+                 if name not in ("tkhd", "text")]
+        extra.extend(("--defsym=stock_copy=0x40ce6680", "--gc-sections"))
+        if profile in v050.v051.UNITS:
+            extra.extend(f"--defsym={k}_continue={va+4:#x}"
+                         for k,(va,_,word) in v050.v051.ROUTES.items() if word)
+            extra.extend(f"--defsym=stock_{k}={va:#x}" for k,va in v050.v051.CALLS.items())
+    if slim or profile in ("m2-dynamic", "m2-full"):
         flags.append("-DZ5_DYNAMIC=1")
     if menu:
         flags.append("-DZ5_SLIM_MENU=1")
@@ -155,11 +172,16 @@ def companion(out, loader, recipe, profile, *, _check_installed=False):
     def run(*args):
         return subprocess.check_output(args, cwd=out, text=True)
 
-    if profile == "m2-full":
+    if slim or profile == "m2-full":
         run("clang", *flags, "-c", PORT / "z5_dual_slot.c", "-o", "slots.o")
         extra.append("slots.o")
+    if slim:
+        flags.extend(["-I",str(PORT)])
     for name in ("m1_static_tail.S", "m1_fx10.c"):
-        run("clang", *flags, "-c", PORT / name, "-o", name+".o")
+        src = PORT / name
+        if slim:
+            src = slim_tail if name.endswith(".S") else slim_reader
+        run("clang", *flags, "-c", src, "-o", name+".o")
     (out / "tail.ld").write_text("""ENTRY(m1_lookup)
 SECTIONS {
   . = 0x401f8000;
@@ -186,14 +208,16 @@ SECTIONS {
         raise ValueError("tail vector moved")
     run("llvm-objcopy", "-O", "binary", "tail.elf", "tail.bin")
     tail = (out / "tail.bin").read_bytes()
-    hooks = {"dispatch": [0x40d63c94, 0x401fd000, 0x5000+recipe["missing_word_offset"]],
+    if slim:
+        v050.verify_tail(profile, symbols, tail)
+    hooks = v050.hooks(profile) if slim else {"dispatch": [0x40d63c94, 0x401fd000, 0x5000+recipe["missing_word_offset"]],
              "ptp": [0x40803f68, ORIGIN, symbols["m1_ptp_word"]-ORIGIN]}
-    if menu:
+    if menu and not slim:
         hooks["text"] = [0x40339564, symbols["m1_text"], symbols["m1_text_word"]-ORIGIN]
     if profile in ("m2-base", "m2-full"):
         for name, site, offset in (m2_sites.full_hooks() if profile == "m2-full" else m2_sites.guards()):
             hooks[name] = [site, symbols["m2_" + name], offset + 112]
-    if profile == "m2-full" and (len(tail) > 0x5000 or len(loader) > 0x2000 or
+    if (slim or profile == "m2-full") and (len(tail) > 0x5000 or len(loader) > 0x2000 or
                                  run("llvm-nm", "-u", "bootstrap.elf").strip()):
         raise ValueError("full loader contract")
     image = tail.ljust(0x5000, b"\0") + loader
@@ -207,7 +231,7 @@ SECTIONS {
             raise ValueError("ambiguous M1 tag")
         image = image.replace(tag.encode(), source_tag.encode())
         tag = source_tag
-    if any(image[k:k+4] != bytes(4) for _, _, k in hooks.values()):
+    if any(image[k:k+4] != bytes(4) for _, _, k in hooks.values() if k is not None):
         raise ValueError("non-zero displaced instruction")
     if m5:
         resident, ipu = m5a_build.link(out, tag)

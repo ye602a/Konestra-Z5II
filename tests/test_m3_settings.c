@@ -36,7 +36,7 @@ static int32_t mock_open(const char *p,unsigned flags,unsigned mode) {
     ++opens;
     if (change) ++generation;
     if (flags) {
-        assert(!seen && flags==0x301);
+        assert(!seen && flags==0x101);
         if (readonly) return -1;
         ++writes;
         seen=1;
@@ -55,6 +55,11 @@ static uint32_t mock_remove(const char *p) {
 #define Z5_OPEN mock_open
 #define Z5_CLOSE mock_close
 #define Z5_UNLINK mock_remove
+enum { Z5_COUNT=10, Z5_IO_ERROR=-1 };
+void z5_path(char path[32],unsigned i,unsigned slot);
+#define Z5_NO_FILE UINT32_C(0x80000010)
+static uint64_t now_ms(void) { return 12; }
+static int z5_flush_task(unsigned g,uint64_t t) { assert(g && t==12); return readonly ? -1:0; }
 #include "settings.h"
 
 static unsigned attempt(unsigned bit) {
@@ -68,6 +73,68 @@ int main(void) {
     assert(!m3_settings_request(M3_SAFE));
     for (char d='A';d<='B';++d) {
         z5_drive=d;
+        char boot[]="A:\\FENESTRA\\B_D6280B.FLG";
+        boot[0]=d;
+        allowed=boot;
+        writes=0;
+        seen=1;
+        assert(!m3_boot_arm() && m3_sd_log.boot==M3_BOOT_STALE);
+        m3_boot_complete();
+        assert(seen && !writes);
+        seen=0;
+        readonly=true;
+        assert(!m3_boot_arm() && m3_sd_log.boot==M3_BOOT_BLOCKED && m3_sd_log.error==UINT32_MAX);
+        readonly=false;
+        present=false;
+        assert(!m3_boot_arm());
+        present=true;
+        format=1;
+        assert(!m3_boot_arm());
+        format=0;
+        drain=true;
+        assert(!m3_boot_arm());
+        drain=false;
+        m3_power.users[0].floor=20;
+        assert(!m3_boot_arm() && !writes);
+        m3_power.users[0].floor=0;
+        assert(m3_boot_arm() && seen && m3_sd_log.boot==M3_BOOT_ARMED);
+        ++generation;
+        m3_boot_complete();
+        assert(seen && writes==1 && m3_sd_log.boot==M3_BOOT_RETAINED);
+        assert(!m3_boot_arm() && seen && writes==1);
+        seen=0;
+        assert(m3_boot_arm());
+        format=1;
+        m3_boot_complete();
+        assert(seen && writes==2 && m3_sd_log.boot==M3_BOOT_RETAINED);
+        format=0;
+        seen=0;
+        assert(m3_boot_arm());
+        m3_boot_complete();
+        m3_boot_complete();
+        assert(!seen && writes==4 && !locked && m3_sd_log.boot==M3_BOOT_CLEARED);
+        m3_shutdown_begin();
+        readonly=true;
+        m3_shutdown_begin();
+        readonly=false;
+        assert(m3_sd_log.early==2u*(d-'A'+1) && m3_sd_log.early_errors==(unsigned)(d-'A'+1));
+        for (unsigned i=0;i<Z5_COUNT;i++) for (unsigned slot=0;slot<2;slot++) {
+            char path[32];
+            z5_path(path,i,slot);
+            path[0]=d;
+            assert(m3_journal_path(path));
+            path[strlen(path)-1]='2';
+            assert(!m3_journal_path(path));
+        }
+        assert(!m3_journal_path(boot) && !m3_journal_path("A:\\FURRYKON\\ACTIVE.TMP"));
+        char journal[32];
+        z5_path(journal,1,0);
+        journal[0]=d;
+        allowed=journal;
+        seen=1;
+        assert(m3_lock(true));
+        assert(m3_journal_path(journal) && !m3_remove(journal) && !seen);
+        m3_unlock(true);
         for (unsigned bit=1;bit<=2;++bit) {
             char root[]="A:\\SAFE.FLG", vnvm[]="A:\\FENESTRA\\VNVM.ON";
             root[0]=vnvm[0]=d;

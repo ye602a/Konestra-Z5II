@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 /* Private to port.c. A portable module's name never grants authority. */
 static FxResult inspect(void *ctx, const void *data, uint32_t n) {
     Z5Package *p = ctx;
     const uint8_t *file = data;
     const unsigned ui_caps = FX_SDK_MENU | FX_SDK_QUERY | FX_SDK_BINDING;
     const unsigned files = FX_SDK_FILES | FX_SDK_QUERY | FX_SDK_BINDING;
-    if (n != p->package_size || n < 128 || file[8] != 2 || file[9] || file[10] || file[11] ||
+    if (n != p->package_size || n < 128 ||
+#ifdef Z5_M3_SD
+        (file[8] != 2 && file[8] != 3) ||
+#else
+        file[8] != 2 ||
+#endif
+        file[9] || file[10] || file[11] ||
         !same32(file+24, portable) || fx_module_header_entry(file,n) != FX_MODULE_ENTRY_SERVICES)
         return FX_INTEGRITY;
     FxModule *m = &catalog[z5_count];
@@ -19,6 +26,11 @@ static FxResult inspect(void *ctx, const void *data, uint32_t n) {
     FxResult r = fx_module_inspect_digest(file, n, identity, supported, 256*1024, m, p->digest);
 #endif
     if (r != FX_OK) return r;
+#ifdef Z5_M3_SD
+    /* The pinned inspector decodes little-endian offsets 120/124 and
+     * supplies the legacy defaults for v2. Recheck before allocation. */
+    if (!fx_module_stacks_valid(m->stacks)) return FX_BOUNDS;
+#endif
     if (m->prepared || m->entry_abi != FX_MODULE_ENTRY_SERVICES ||
 #ifdef Z5_M3_SD
         (m->optional_capabilities & FX_SDK_NATIVE) ||
@@ -40,7 +52,7 @@ static FxResult inspect(void *ctx, const void *data, uint32_t n) {
             m->required_capabilities != files) return FX_CAPABILITY;
     } else if (m->required_capabilities & ~((uint64_t)ui_caps)) return FX_CAPABILITY;
 #endif
-    /* v2 embeds body SHA-256, not a CRC field. Bind the complete second
+    /* v2/v3 embed body SHA-256, not a CRC field. Bind the complete second
      * read (including its header) to this independent CRC and SHA-256. */
     p->crc = fx_card_payload_crc32(file,n);
     p->allowed = (uint32_t)m->required_capabilities;
@@ -64,6 +76,15 @@ static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
 #endif
     for (unsigned k=0; k<n-4; ++k) {
         char c=p->name[k];
+#ifdef Z5_M3_SD
+        if (c=='~' && k && n-4<=8 && k+1<n-4 && p->name[k+1]>='1' && p->name[k+1]<='9') {
+            /* A single DOS numeric tail, never a path or a service name. */
+            for (unsigned j=k+1;j<n-4;++j)
+                if (p->name[j]<'0' || p->name[j]>'9') return 0;
+            p->id[k]=c;
+            continue;
+        }
+#endif
         if (!(c>='a' && c<='z') && !(c>='0' && c<='9') && c!='-' && c!='_') return 0;
         p->id[k]=c;
     }
@@ -167,6 +188,13 @@ static FxResult load_all(void) {
 #endif
 #ifdef Z5_M3_SD
     if (z5_aborted()) return FX_INTERRUPTED;
+#ifndef Z5_V050
+    if (z5_count && !m3_boot_arm()) {
+        /* No launch on unprotected or stale media. Keep the SD supervisor
+         * and settings UI, never remove a marker from a previous boot. */
+        z5_count=0;
+    }
+#endif
     r=z5_workers_start(z5_count);
     if (r!=FX_OK) return r;
 #endif
@@ -176,7 +204,7 @@ static FxResult load_all(void) {
         trace->current=i;
         volatile SessionTrace *log=i<2 ?
             (volatile SessionTrace *)(borrowed->alias_address+512+512*i) : &z5_extra[i-2];
-        atomic_fetch_or(&active,1u<<i);
+        z5_or(&active,1u<<i);
         r=z5_run(i,p->package_size,p->allowed,p->digest,&catalog[i],0,log);
 #ifdef Z5_DYNAMIC
         if (z5_aborted()) return FX_INTERRUPTED;
@@ -185,7 +213,7 @@ static FxResult load_all(void) {
 #else
         if (r!=FX_OK) return r;
 #endif
-        if (log->app_phase==FX_OWNER_FINISHED) atomic_fetch_and(&active,~(1u<<i));
+        if (log->app_phase==FX_OWNER_FINISHED) z5_and(&active,~(1u<<i));
         if (i<2) {
             trace->item[i].size=p->package_size;
             trace->item[i].image=catalog[i].bytes;

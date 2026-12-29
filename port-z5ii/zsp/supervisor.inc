@@ -187,7 +187,7 @@ static bool persist(unsigned slot,unsigned expected_active) {
     }
     (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
     if (!ticket() || m3_power_file_refused(&m3_power)) return false;
-    int fd=FN(Z5_OPEN,Open)(tmp,0x301,0);
+    int fd=FN(Z5_OPEN,Open)(tmp,0x101,0);
     if (fd<0) return false;
     Control *c=(Control *)atomic_load(PTR(0x750));
     memcpy(c->buffer,cfg,ZSP_CFG);
@@ -330,6 +330,8 @@ static unsigned zsp_poll(M4Inputs *input,M4Status *out,bool first) {
     if (!first || !retry) {
         pending=tick(input,out);
         r=(ZResident *)atomic_load(PTR(0x750));
+        if (r && !r->c.id && !r->in.stop && out->state==FK_ACTIVE)
+            zsp_note_legacy(&zsp_log,owns_choice,r->c.activated);
     }
     if (!r || r->c.id || r->in.stop || r->c.state==FK_FAULT_ISOLATED || !file_locked) return pending;
     unsigned request=atomic_load(&zsp_log.request);

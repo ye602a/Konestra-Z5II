@@ -141,7 +141,9 @@ def run():
     cursor = RAM+4096
     allocations, freed = [], []
     fail_allocation = 0
-    fail_task = False
+    fail_task = fail_resume = False
+    sd = manifest.get("m1_profile") == "m3-sd"
+    removed = []
     card_b = 0xa035b14e0+104
     mount_delay = 0
 
@@ -196,9 +198,12 @@ def run():
         if not mode and name in files:
             pending[:] = files[name]
             return 8
-        if mode == 0x301:
+        create = 0x101 if sd else 0x301
+        if mode == create:
+            if sd:
+                require(removed and removed.pop() == name and name not in files, "exclusive after unlink")
             files[name] = b""
-        if name.endswith(b"BOOT.BIN") or mode == 0x301:
+        if name.endswith(b"BOOT.BIN") or mode == create:
             return 7
         return 0x80000010
 
@@ -219,7 +224,7 @@ def run():
         for addr in (0x40e87d68, 0x40e87d4c, 0x40e87e24, 0x406af528):
             intercept(addr, lambda *_: 0)
     intercept(0x4018507c, submit)
-    intercept(0x401855f8, lambda *_: 0)
+    intercept(0x401855f8, lambda *_: int(fail_resume and len(tasks)>1))
     intercept(0x40187b18, delay)
     intercept(0x4017f8dc, mutex)
     intercept(0x40d318f8, acquire)
@@ -252,6 +257,11 @@ def run():
 
     def unlink(path, *_):
         name = bytes(u.mem_read(path, 40)).split(b"\0")[0]
+        if sd and name[1:].startswith(b":\\FENESTRA\\NVM\\D6280B\\B_"):
+            require(name[0] in (65, 66) and name[-2:] in (b".0", b".1") and
+                    name[-4:-2] in b"07 0D 0E 0F 10 11 4C 4F 55 57".split(), "journal whitelist")
+            removed.append(name)
+            return 0 if files.pop(name, None) is not None else 0x80000010
         require(name == br"A:\DCIM\DSC.NEF", "unprotected file only")
         directories[br"A:\DCIM"].remove((b"DSC.NEF", 32))
 
@@ -314,6 +324,10 @@ def run():
         else:
             files.pop(marker, None)
         result = call(sym["z5_full_start"], ALIAS)
+        if fail_resume:
+            require(result and len(tasks) == 2 and not freed and not any(published()) and
+                    get(CTRL+4) & 4, "failed RESUME must pin the task stack and guard")
+            return
         if fail_allocation or fail_task:
             require(result and len(set(freed)) == (2 if fail_task else 1)
                     and not any(published()), "partial-init cleanup")
@@ -354,6 +368,10 @@ def run():
         require(snap["m2_full"]["features"] == get(sym["z5_full_diag"]) and
                 snap["power_raw"]["valid"] == 1 and not any(packet[0x680:0x700]) and not any(packet[0x748:]), "M2F2 redaction")
 
+    if sd:
+        fail_resume = True
+        boot(0, 9500000)
+        fail_resume = False
     fail_task = True
     boot(0, 9500000)
     fail_task = False
@@ -493,6 +511,9 @@ def run():
         event(cmd, 0)
         tick()
         require(published() == initial and get(CTRL+0x6a8) == 1 and get(CTRL+4) == 42, "shutdown drain")
+        if sd:
+            diag = PORT + meta["sd_log_offset"]
+            require(get(diag+8) == (1 if cmd == 8 else 2) and not get(diag+12), "early shutdown pass")
         event(cmd+1, 0)
         tick()
         require(get(CTRL+0x6a8) == 0 and published() == initial and

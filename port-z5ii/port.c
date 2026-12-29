@@ -62,17 +62,28 @@ static FxModule catalog[COUNT];
 static _Atomic uint32_t active;
 static volatile Trace *trace;
 static _Atomic uint32_t *gate;
+#include "z5_atomic.h"
+#if defined(Z5_V050) && defined(__aarch64__)
+#include "v050/rmw.inc"
+#endif
+#ifdef Z5_V050
+#include "dma_card.h"
+_Alignas(64) uint8_t v050_bounce[Z5_CHUNK];
+_Atomic unsigned v050_dma_busy;
+#endif
 static const FxCardPayloadBoot *borrowed;
 #ifdef Z5_M1
 int z5_aborted(void) {
-#ifdef Z5_M2_FULL
+#ifdef Z5_V050
+    if (atomic_load((const _Atomic uint32_t *)0x401ff6a8)) return 1;
+#elif defined(Z5_M2_FULL)
     /* A cancellable drain must not permanently stop WLM workers. */
     if (atomic_load((const _Atomic uint32_t *)0x401ff6a8)==2) return 1;
 #endif
     return !!(atomic_load(gate) & FX_BOOT_GATE_ABORT);
 }
 void z5_trace_epoch(uint32_t delta) {
-    atomic_fetch_add((_Atomic uint32_t *)((uintptr_t)gate + 0x684), delta);
+    z5_add((_Atomic uint32_t *)((uintptr_t)gate + 0x684), delta);
 }
 #endif
 
@@ -108,25 +119,30 @@ static uint32_t pool_remaining(unsigned i) {
 }
 uint32_t z5_pool_remaining(void) {
     uint32_t now=pool_remaining(0), low=atomic_load(&z5_pools[2]);
+#ifdef Z5_V050
+    for (unsigned i=0;i<8 && now<low;i++)
+        if (z5_compare32(&z5_pools[2],&low,now)) break;
+#else
     while (now<low && !atomic_compare_exchange_weak(&z5_pools[2],&low,now)) {}
+#endif
     return now;
 }
-#ifdef Z5_M2_FULL
+#if defined(Z5_M2_FULL) && !defined(Z5_V050)
 static void *pool_allocate(unsigned bytes,unsigned pool,unsigned floor) {
     if (pool || (uint64_t)bytes+floor+128u>z5_pool_remaining()) {
 #else
 void *z5_general(unsigned bytes,unsigned pool) {
     if (pool || (uint64_t)bytes+Z5_FLOOR+128u>z5_pool_remaining()) {
 #endif
-        atomic_fetch_add(&z5_pools[6],1);
+        z5_add(&z5_pools[6],1);
         return NULL;
     }
     void *ptr=((void *(*)(unsigned,unsigned))Z5_POOL_ALLOC)(bytes,0);
-    if (ptr) atomic_fetch_add(&z5_pools[4],bytes);
+    if (ptr) z5_add(&z5_pools[4],bytes);
     (void)z5_pool_remaining();
     return ptr;
 }
-#ifdef Z5_M2_FULL
+#if defined(Z5_M2_FULL) && !defined(Z5_V050)
 void *z5_general(unsigned bytes,unsigned pool) {
     /* The menu still requests its render buffer after publication. */
 #ifdef Z5_M4
@@ -150,10 +166,10 @@ void *z5_package_temp(unsigned bytes,unsigned requested) {
 #else
     if (requested!=1 || bytes>65537) return NULL;
 #endif
-    atomic_fetch_add(&z5_pools[5],bytes);
+    z5_add(&z5_pools[5],bytes);
     return z5_general(bytes,0);
 }
-void z5_slot_stopped(unsigned index) { atomic_fetch_and(&active,~(1u<<index)); }
+void z5_slot_stopped(unsigned index) { z5_and(&active,~(1u<<index)); }
 bool z5_slot_online(unsigned index) { return !!(atomic_load(&active)&(1u<<index)); }
 #endif
 static void *allocate(uint32_t n, uint32_t flags) {
@@ -367,22 +383,39 @@ FxResult z5_install(const FxCardPayloadBoot *b) {
     z5_menu_init(b->alias_address + 1536u);
 #endif
     uint32_t old = atomic_load(gate);
+
+#ifdef Z5_V050
+    unsigned budget_committed=8;
+#endif
     do {
+#ifdef Z5_V050
+        if (!budget_committed--) return FX_BUSY;
+#endif
         if (old & (FX_BOOT_GATE_ABORT | FX_BOOT_GATE_BARRIER_EXPIRED)) return FX_INTERRUPTED;
         if (old & (FX_BOOT_GATE_COMMITTING | FX_BOOT_GATE_COMMITTED)) return FX_BUSY;
-    } while (!atomic_compare_exchange_weak(gate, &old, old | FX_BOOT_GATE_COMMITTED));
+    } while (!z5_gate_try(gate, &old, old | FX_BOOT_GATE_COMMITTED));
     borrowed = b;
     return FX_OK;
 }
 
+#ifdef Z5_V050
+#include "v050/menu_retry.h"
+#endif
 static FxResult z5_attach(void) {
     if (!borrowed) return FX_STATE;
     uint32_t old = atomic_load(gate);
     const uint32_t abort = FX_BOOT_GATE_ABORT | FX_BOOT_GATE_BARRIER_EXPIRED;
+
+#ifdef Z5_V050
+    unsigned budget_attached=8;
+#endif
     do {
+#ifdef Z5_V050
+        if (!budget_attached--) return FX_BUSY;
+#endif
         if (old & abort) return FX_INTERRUPTED;
         if (old & FX_BOOT_GATE_ATTACHED) return FX_BUSY;
-    } while (!atomic_compare_exchange_weak(gate, &old, old | FX_BOOT_GATE_ATTACHED));
+    } while (!z5_gate_try(gate, &old, old | FX_BOOT_GATE_ATTACHED));
 #ifdef Z5_DYNAMIC
     z5_pools[0]=pool_remaining(0);
     z5_pools[1]=pool_remaining(1);
@@ -408,6 +441,10 @@ static FxResult z5_attach(void) {
         atomic_store(&active, 1u);
 #endif
 #ifdef Z5_DYNAMIC
+#ifdef Z5_V050
+        r=v050_publish_menu();
+        if (r==FX_OK && !z5_aborted()) z5_full_post_menu();
+#else
         for (unsigned tries=0;;++tries) {
             r=z5_menu_publish();
 #ifdef Z5_M2_FULL
@@ -425,6 +462,7 @@ static FxResult z5_attach(void) {
 #ifdef Z5_M2_FULL
         atomic_store(&menu_reserve,0);
 #endif
+#endif
         z5_pools[3]=pool_remaining(1);
         z5_pools[7]=z5_pool_remaining();
 #else
@@ -438,12 +476,22 @@ static FxResult z5_attach(void) {
 #endif
     if (r == FX_OK) {
         old = atomic_load(gate);
+
+#ifdef Z5_V050
+        unsigned budget_ready=8;
+#endif
         do {
+#ifdef Z5_V050
+            if (!budget_ready--) { r=FX_BUSY; break; }
+#endif
             if (old & abort) { r = FX_INTERRUPTED; break; }
-        } while (!atomic_compare_exchange_weak(gate, &old, old | FX_BOOT_GATE_READY));
+        } while (!z5_gate_try(gate, &old, old | FX_BOOT_GATE_READY));
     }
 #ifdef Z5_M2_BASE
-    if (r != FX_OK) atomic_fetch_or(gate, FX_BOOT_GATE_ABORT);
+    if (r != FX_OK) z5_or(gate, FX_BOOT_GATE_ABORT);
+#endif
+#if defined(Z5_M3_SD) && !defined(Z5_V050)
+    if (r==FX_OK) m3_boot_complete();
 #endif
     trace->result = (uint32_t)r;
     return r;

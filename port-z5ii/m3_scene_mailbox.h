@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 /* One foreground store. No pointer into the worker or its stack crosses
  * the task boundary. The GUI never waits for the submitting task. */
 #ifndef Z5_M3_SCENE_MAILBOX_H
@@ -12,7 +13,7 @@ static struct {
 } frame;
 
 static bool transition(unsigned from,unsigned to) {
-    return atomic_compare_exchange_strong(&frame.state,&from,to);
+    return z5_compare32(&frame.state,&from,to);
 }
 static void discard_frame(void) {
     if (frame.store) {
@@ -28,7 +29,7 @@ static void scene_detach(unsigned index) {
 }
 uint32_t z5_scene_gui_draw(void *event) {
     (void)event;
-    if (!transition(QUEUED_FRAME,DRAWING_FRAME)) return 1;
+    if (!z5_ui_owner() || !transition(QUEUED_FRAME,DRAWING_FRAME)) return 1;
     const FxScene *s=fx_scene_candidate(frame.store);
     unsigned index=frame.index;
     frame.error=z5_present(index,&frame.focus,s);
@@ -49,7 +50,11 @@ static FxResult submit_frame(unsigned index,FxPlatformOwner *owner,const FxUiFoc
         /* Only the shared scene store uses the M3 runtime floor here.
          * The stricter startup floor can reject the first Play with
          * VNVM off even when the full scene and menu reserve fit. */
+#ifdef Z5_V050
+        frame.store=z5_general(Z5_SCENE_BYTES,0);
+#else
         frame.store=z5_vnvm_alloc(Z5_SCENE_BYTES,0);
+#endif
         if (!frame.store) {
             atomic_store(&frame.state,IDLE_FRAME);
             return FX_BUDGET;

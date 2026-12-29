@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 #ifdef Z5_M3_SD
 #include "fenestra_memory.h"
 #include "fenestra_extensions.h"
@@ -175,7 +176,7 @@ static bool pulse(Client *c,uint64_t now) {
 }
 bool m3_wake(unsigned index,uint64_t now) {
     Client *c=&clients[index];
-    return pulse(c,now) || atomic_exchange(&c->notified,0);
+    return pulse(c,now) || z5_take(&c->notified,0);
 }
 static FxResult timers(Client *c,const FxServiceRequest *q,FxServiceReply *a,uint64_t now) {
     uint64_t op=q->arg[2];

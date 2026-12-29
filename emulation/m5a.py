@@ -269,6 +269,8 @@ no_accel:
                         "-mgeneral-regs-only","-fuse-ld=lld",f"-Wl,-T,{script},-e,synthetic",
                         "-I",ROOT/"port-z5ii","-DZ5_M5A=1",f"-DM5_BUILD={fw.identity()}u",
                         f"-DEJECT={2 if args.case=='zsp-eject' else int(args.case=='eject')}",
+                        f"-DZSP_CAPTURE={int(args.case in ('switch','repeat','lost-ack','reboot'))}",
+                        f"-DZSP_MISSING_ACK={int(args.case=='lost-ack')}",
                         f"-DZSP_BUSY={2 if args.case=='busy-stuck' else int(args.case=='busy')}",asm,Path(__file__).with_name("m5a_fixture.c"),
                         *([Path(__file__).with_name("m5a_paint.c")] if args.case=="eject" else []),
                         "-o",elf],check=True)

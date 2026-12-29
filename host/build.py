@@ -13,6 +13,7 @@ import sys
 import zlib
 from pathlib import Path
 
+import v050
 from deps import ROOT, LOCK, private_build, stage
 
 sys.dont_write_bytecode = True
@@ -57,16 +58,20 @@ def core_build(tmp):
     return b.read_core(tmp / "core")
 
 
-def modules_build(tmp, sdk, base=False):
+LIGHT_STACKS = ("--native-stack-bytes", "32768", "--user-stack-bytes", "8192")
+
+
+def modules_build(tmp, sdk, base=False, light=False):
     modules = {}
     for name, source in (("hello", "examples/hello/module.c"), ("demo", "modules/demo/sdk.c")):
         dst = tmp / name
         subprocess.run([sys.executable, "-B", sdk / "host/build_sdk_module.py",
                         sdk / source, "--id", name, "--output-dir", dst,
-                        "--portable", "--required", "0x100000" if name == "hello" else ("0x310000" if base else "0x370000")], cwd=sdk, check=True, stdout=subprocess.DEVNULL)
+                        "--portable", *(LIGHT_STACKS if light else ()), "--required", "0x100000" if name == "hello" else ("0x310000" if base else "0x370000")], cwd=sdk, check=True, stdout=subprocess.DEVNULL)
         pkg = (dst / (name + ".wlm")).read_bytes()
-        ensure(struct.unpack_from("<I", pkg, 8)[0] == 2 and
-               struct.unpack_from("<I", pkg, 116)[0] == 1, "expected portable WLM v2")
+        ensure(struct.unpack_from("<I", pkg, 8)[0] == (3 if light else 2) and
+               (not light or struct.unpack_from("<II", pkg, 120) == (32768, 8192)) and
+               struct.unpack_from("<I", pkg, 116)[0] == 1, "unexpected portable WLM header")
         modules[name] = pkg
     return modules
 
@@ -114,12 +119,32 @@ def boot_fragment(tmp, p, eg, m1=None):
     if m1:
         import m1_build
         saved = native.read_bytes()
-        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 in ("m2-full", "m4-furrykon", "m5a-furrykon"))
+        text, code = m1_build.adapt(text, saved.decode(), m1 == "m2-dynamic", m1 in ("m2-full", "m4-furrykon", "m5a-furrykon", *v050.UNITS))
         if m1 in ("m4-furrykon", "m5a-furrykon"):
             import m4_build
             text = m4_build.bootstrap(text)
             if m1 == "m5a-furrykon":
                 text = "#define Z5_M5A 1\n"+text
+        if m1 in v050.UNITS:
+            from zsp_sd import once
+            text = once(text, "0x401f8780", "0x401f8240")
+            text = once(text, "off<0x748", "off<0x780")
+            text = once(text, "atomic_store((_Atomic uintptr_t *)(alias+0x6c0),0);",
+                        "atomic_store((_Atomic uintptr_t *)(alias+0x760),0);\n"
+                        "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);")
+            # Once released, hooks stay down through a cancelled shutdown.
+            # The boot generation can only be replaced by a fresh attach.
+            text = once(text, "            uint32_t requested = 1;\n"
+                        "            (void)atomic_compare_exchange_strong(CTRL_W(alias,0x6a8),&requested,0);\n", "")
+            # Disarm synchronously. Only the supervisor is allowed to flush
+            # a pending request, outside the SysC event handler.
+            text = once(text, "if (emergency) {\n            atomic_store((_Atomic uintptr_t *)(alias+0x680),0);",
+                        "if (emergency || shutdown) {\n"
+                        "            atomic_store((_Atomic uintptr_t *)(alias+0x6b0),0);\n"
+                        "            atomic_store((_Atomic uintptr_t *)(alias+0x680),0);")
+            text = once(text, "atomic_store(CTRL_W(alias,0x6b8),0);",
+                        "atomic_store((_Atomic uintptr_t *)(alias+0x6b8),0);\n"
+                        "            atomic_store((_Atomic uintptr_t *)(alias+0x748),0);")
         native.write_text(code)
     try:
         source.write_text(text)
@@ -202,7 +227,7 @@ def bindings(out, p, core, hello, m2=False, base=False):
     (out / "bindings.h").write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
-MULTI = ("m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon")
+MULTI = (*v050.UNITS, "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon")
 
 
 def icon_set(out):
@@ -246,9 +271,12 @@ def verify_rc21(eg, fragment, recipe):
 def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, subjects=None):
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
+    slim = m1 in v050.UNITS
+    dev = m1 in (v050.DEV,v050.v051.DEV)
+    wave = m1 in v050.v051.UNITS
     m5 = m1 == "m5a-furrykon"
     m4 = m1 in ("m4-furrykon", "m5a-furrykon")
-    if m4:
+    if m4 or slim:
         m1 = "m2-full"
     bindings(out, p, core, hello, m2, m1 in ("m2-base", "m2-full"))
     conf = ['#include "bindings.h"', '#define FX_PORT_TARGET_IDENTITY Z5_EG',
@@ -265,6 +293,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                          "void *z5_general(unsigned,unsigned);\n"
                          "void *z5_package_temp(unsigned,unsigned);\n"
                          f"#define Z5_POOL_ALLOC UINT64_C({p['functions']['rtos.memory.allocate']})\n")
+    if m3:
+        conf.insert(0, "#pragma once")
     (out / "platform_port_profile.h").write_text("\n".join(conf) + "\n", encoding="ascii")
     common = ("port_task.c", "port_address_space.c", "port_exec_context.c", "port_module_stage.c",
               "port_module_session.c", "private_call.S", "user_call.S")
@@ -280,7 +310,7 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                     import m5a_build
                     m5a_build.icons(out)
                     defines.extend(("Z5_M5A=1", f"M5_BUILD=0x{m5a_build.identity():08x}u"))
-                else:
+                elif not slim:
                     icon_set(out)
                 defines.extend(("Z5_M2_FULL=1", "FX_UNIVERSAL_CORE=1"))
                 sources += [PORT / (name + ".c") for name in (
@@ -288,11 +318,27 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                     "z5_lang_unlock", "z5_icon_host", "z5_icon_override")]
         else:
             sources += [PORT / "z5_safe_format_vnvm.c", PORT / "m2_guard.c"]
+    if slim:
+        defines.append("Z5_V050=1")
+        if wave:
+            defines.append("Z5_WAVE1=1")
+        if dev:
+            defines.append("Z5_DEV=1")
+        sources = [s for s in sources if Path(s).stem not in
+                   ("m2_full", "z5_icon_host", "z5_icon_override", "m2_guard_v2")]
+        sources += [out/"sd_full.c", out/"format_only.c", PORT/"zsp/zsp_catalog.c", PORT/"zsp/zsp_geometry.c"]
     if m4:
         defines.extend(("Z5_M4=1", "ZSP_PORT=1", "FK_SD_ENABLE_754_WRITE=1"))
         sources[sources.index(PORT / "m2_full.c")] = out / "sd_full.c"
         sources.append(PORT / "zsp/zsp_catalog.c")
     if m3:
+        import m3_sd
+        if not m4 and not slim:
+            sources[sources.index(PORT / "m2_full.c")] = out / "sd_full.c"
+            for header in PORT.glob("*.h"):
+                shutil.copyfile(header, out / header.name)
+        if not slim:
+            m3_sd.project(out, PORT, m4)
         defines.append("Z5_M3_SD=1")
         sources.extend([PORT / "m3_display.c", "src/native_vg_call.S"])
         sources += [PORT / (name + ".c") for name in
@@ -356,6 +402,19 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
             m3_core.verify_port(data, pie["rx_bytes"], pie["relocs"])
             if m4:
                 meta["subjects"] = dict(keys=subjects, diag=syms["zsp_log"][0], admission=syms["z5_admission"][0])
+            meta["sd_log_offset"] = syms["m3_sd_log"][0]
+            meta["launch_offset"] = syms["m3_launch"][0]
+            if slim:
+                meta["subjects"] = dict(keys=subjects, diag=syms["zsp_log"][0], open=not subjects)
+                meta["slim"] = {k: syms[k][0] for k in ("slim","zsp_items","m3_settings_request","v050_copy","v050_slider",*(("v050_help","v050_help_visible") if not wave else ()),"v050_language","v050_format","v050_format_mbr","save_slot","m3_lock","m3_unlock","text","v050_running","gate","alias","z5_aborted","z5_menu_publish","m3_power","zsp_select","v050_arm","z5_compare32","z5_compare64","z5_update32","z5_loan")}
+                if wave:
+                    meta["slim"].update({k:syms[k][0] for k in
+                        ("ux","ux_route","ux_request","ux_gui_attach","ux_gui_detach","ux_apply_scene","ux_retire","ux_load_lut")})
+                    if dev:
+                        meta["slim"]["ux_preview_stats"]=syms["ux_preview_stats"][0]
+                ensure(not any(k.startswith("z5_vnvm") for k in syms) and
+                       not any(k in syms for k in ("z5_enable_vnvm", "z5_flush_task", "z5_specs",
+                                                    "native_read", "z5_decode")), "VNVM code in slim Port")
             meta["pool_sample_offset"] = syms["z5_pool_sample"][0]
             meta["scene_offset"] = syms["z5_scene_log"][0]
         meta["power_cache_offset"] = syms["z5_power_cache"][0]
@@ -363,7 +422,7 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
         if m1 in ("m2-dynamic", "m2-full"):
             if m1 == "m2-full":
                 meta["full_offsets"] = {key: syms[key][0] for key in
-                                        ("z5_full_diag", "z5_guard_entry", "z5_icon_entry",
+                                        ("z5_full_diag", "z5_guard_entry", *(() if slim else ("z5_icon_entry",)),
                                          "z5_full_start", "z5_full_post_menu", "z5_drive", "z5_icon_resource")}
             else:
                 ensure(not any(k.startswith(("z5_guard", "z5_vnvm", "z5_safe_format")) for k in syms),
@@ -391,14 +450,18 @@ def publish(out, files):
 
 
 def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754=None, m3=False, eg=None, approved=()):
+    slim = recipe.get("profile") in v050.UNITS
     m4 = recipe.get("profile") in ("m4-furrykon", "m5a-furrykon")
     subjects = None
+    light = mods["hello"][8] == 3
+    if slim:
+        subjects = v050.prepare(tmp/"port", eg, approved, bool(approved))
     if m4:
         import zsp_sd
         subjects = zsp_sd.prepare(tmp/"port", frag, eg, approved, recipe["profile"] == "m5a-furrykon", p)
     port, meta = port_build(tmp / "port", p, core, mods["hello"], ui=ui, m1=recipe.get("profile"),
-                            m2=m2, m3=m3 or m4, subjects=subjects)
-    dynamic = m4 or recipe.get("profile") in ("m2-dynamic", "m2-full")
+                            m2=m2, m3=m3 or m4 or slim, subjects=subjects)
+    dynamic = slim or m4 or recipe.get("profile") in ("m2-dynamic", "m2-full")
     if dynamic:
         # The locked SDK exports every function by default. Relink only the
         # verified Port imports so section GC can discard unused subsystems.
@@ -412,13 +475,13 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         sources = b.SHARED
         try:
             b.defined_object_functions = lambda objs: set(original(objs)).intersection(meta["imports"])
-            if m3 or m4:
+            if m3 or m4 or slim:
                 import m3_core
                 runtime = m3_core.compose(tmp / "sdk", tmp / "private", PORT / "port.c")
                 ensure(sources.count(m3_core.SOURCE) == 1, "Core runtime source list")
                 b.SHARED = tuple(runtime if path == m3_core.SOURCE else path for path in sources)
             b.build_core(tmp / "compact")
-            if m3 or m4:
+            if m3 or m4 or slim:
                 meta["runtime"] = m3_core.verify_link(b.symbols(tmp / "compact/main.elf"), meta["imports"])
             core, boot = b.read_core(tmp / "compact")
         finally:
@@ -431,7 +494,8 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     files = {"FENESTRA/BOOT.BIN": boot, f"FENESTRA/PORTS/{TAG}.BIN": port,
              "FENESTRA/hello.wlm": mods["hello"]}
     if m2:
-        ensure((dynamic or sha(boot) == M1_CORE_SHA) and sha(mods["hello"]) == M1_HELLO_SHA, "M1 Core/hello drift")
+        ensure((dynamic or sha(boot) == M1_CORE_SHA) and
+               sha(mods.get("legacy_hello", mods["hello"])) == M1_HELLO_SHA, "M1 Core/hello drift")
         if recipe["profile"] in MULTI:
             files.update({"FENESTRA/demo.wlm": mods["demo"], "qemu/loader.fragment": frag,
                           "qemu/recipe.json": as_json(recipe)})
@@ -442,7 +506,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                       "qemu/recipe.json": as_json(recipe)})
     if m4:
         subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py", ROOT / "tests/m3_probe.c",
-                        "--id", "m3_probe", "--portable", "--output-dir", tmp / "m3_probe"], cwd=tmp,
+                        "--id", "m3_probe", "--portable", *(LIGHT_STACKS if light else ()), "--output-dir", tmp / "m3_probe"], cwd=tmp,
                        check=True, stdout=subprocess.DEVNULL)
         files["qemu/m3_probe.wlm"] = (tmp / "m3_probe/m3_probe.wlm").read_bytes()
     if m3:
@@ -454,6 +518,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         for test in ("m3_probe", "m3_calib"):
             subprocess.run([sys.executable, "-B", tmp / "sdk/host/build_sdk_module.py",
                             ROOT / f"tests/{test}.c", "--id", test, "--portable",
+                            *(LIGHT_STACKS if light and test == "m3_probe" else ()),
                             "--output-dir", tmp / test], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
             files[f"qemu/{test}.wlm"] = (tmp / test / f"{test}.wlm").read_bytes()
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
@@ -462,7 +527,15 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                     core_abi=CORE_ABI, core_exports=core["export_count"],
                     external_module_sha256=FK_SHA if m2 else POC_SHA,
                     files={k: dict(bytes=len(v), sha256=sha(v)) for k, v in files.items()})
-    if m4:
+    if m3 or m4 or slim:
+        # The locked target's ABI records the legacy default. Publish the
+        # additional portable header support separately from the SDK lock.
+        manifest["sd_modules"] = dict(accepted_headers=[2, 3],
+                                      boot_marker=None if slim else "FENESTRA/B_D6280B.FLG")
+    if slim:
+        manifest.update(sd_only=False, nor_units=v050.UNITS[recipe["profile"]], hardware_target=False,
+                        experimental_no_go=True, version="0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0", ddr=v050.memory(boot,port))
+    elif m4:
         from build_m1_zplugin import PROFILES
         manifest.update(sd_only=False, nor_units=PROFILES[recipe["profile"]], hardware_target=False,
                         experimental_no_go=True)
@@ -494,15 +567,17 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     return files
 
 
-def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=()):
+def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(), light=False):
+    if light:
+        ensure(m3 or m1 in ("m4-furrykon", "m5a-furrykon", *v050.UNITS), "light stacks require an SD profile")
     if approved:
-        ensure(not (m3 or m2) and m1 in ("m4-furrykon", "m5a-furrykon"), "ZSP requires M4 or M5-A")
+        ensure(not (m3 or m2) and m1 in ("m4-furrykon", "m5a-furrykon", *v050.UNITS), "ZSP requires M4, M5-A or v050")
     if m3:
         m1 = "m2-full"
     base = m1 in MULTI
     with private_build() as tmp:
         sdk = prepare(tmp)
-        if m1 in ("m4-furrykon", "m5a-furrykon"):
+        if m1 in ("m4-furrykon", "m5a-furrykon", *v050.UNITS):
             # Total free is not the contiguous Pool 0 tail. Bound both
             # loader reads up front rather than depending on hole reuse.
             payload = sdk / "src/card_payload.c"
@@ -516,11 +591,13 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             payload.write_text(source.replace(read, read +
                 "\n        if(loaded<*cap_io && requested>*cap_io-loaded)requested=*cap_io-loaded;"))
         eg = verify.read_eg(p0)
+        if m1 in v050.v051.UNITS:
+            v050.v051.check(eg)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")
         if base:
             from build_m1_zplugin import check_sites
-            check_sites(eg, m1 in ("m2-full", "m4-furrykon", "m5a-furrykon"))
+            check_sites(eg, m1 in ("m2-full", "m4-furrykon", "m5a-furrykon", *v050.UNITS))
             check_power(eg)
         if m3:
             frag, recipe = boot_fragment(tmp, p, eg, "m2-full")
@@ -532,6 +609,19 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
         else:
             frag, recipe = boot_fragment(tmp, p, eg, m1)
         mods = modules_build(tmp, sdk, base)
+        if light:
+            # Verify the frozen v2 module first. The v3 variant uses the
+            # same segments, capabilities, digest and entry ABI.
+            legacy = mods
+            for name in ("hello", "demo"):
+                (tmp / name).rename(tmp / ("legacy_" + name))
+            mods = modules_build(tmp, sdk, base, True)
+            mods["legacy_hello"] = legacy["hello"]
+            for name in ("hello", "demo"):
+                want = bytearray(legacy[name])
+                struct.pack_into("<I", want, 8, 3)
+                struct.pack_into("<II", want, 120, 32768, 8192)
+                ensure(mods[name] == want, name + " v3 body drift")
         core, boot = core_build(tmp)
         ui = None
         if menu or m1 in ("m1-menu", *MULTI):
@@ -573,12 +663,29 @@ if __name__ == "__main__":
     cli.add_argument("--m1-profile", choices=("m1-core", "m1-menu", *MULTI))
     cli.add_argument("--m2-sd", action="store_true", help="SD only, existing m1-menu NOR")
     cli.add_argument("--fk754", type=Path, help="include the pinned optional fk754.wlm in the SD tree")
+    cli.add_argument("--light-stacks", action="store_true",
+                     help="build SD hello, demo and m3_probe as v3 (32 KiB native, 8 KiB EL0)")
     cli.add_argument("--m3-sd", action="store_true", help="SD-only upgrade over pinned RC2.1 NOR")
     cli.add_argument("--zsp-sd", choices=("m4-furrykon", "m5a-furrykon"),
                      help="output only the SD Port with an empty NOR change list")
     cli.add_argument("--zsp-approve", action="append", type=Path, default=[],
                      help="pin one reviewed, off-card KSP1 package to the SD Port (repeat up to eight)")
+    cli.add_argument("--profile", choices=("release", "dev", *v050.UNITS), help="v0.5.0 fixed veneers, offline only")
+    modes = cli.add_mutually_exclusive_group()
+    modes.add_argument("--zsp-open", action="store_true", help="v050 default, validate every KSP1 on card")
+    modes.add_argument("--zsp-strict", action="store_true", help="v050, require reviewed keys")
     args = cli.parse_args()
+    if args.profile:
+        if any((args.m1_profile,args.m1,args.zsp_sd,args.m3_sd,args.m2_sd,args.menu)):
+            cli.error("v050 requires a separate output")
+        args.m1_profile = {"release": v050.RELEASE, "dev": v050.DEV}.get(args.profile,args.profile)
+    if args.m1_profile in v050.UNITS:
+        if args.zsp_open and args.zsp_approve or args.zsp_strict and not args.zsp_approve:
+            cli.error("open mode excludes approvals, strict mode needs at least one")
+    elif args.zsp_open or args.zsp_strict:
+        cli.error("v050 policy flags require a slim profile")
+    if args.light_stacks and not (args.m3_sd or args.m1_profile in ("m4-furrykon", "m5a-furrykon", *v050.UNITS)):
+        cli.error("--light-stacks requires M3-SD, M4, M5-A or v050")
     if args.zsp_sd:
         if any((args.m3_sd, args.m1_profile, args.m1, args.m2_sd, args.menu, args.fk754)):
             cli.error("--zsp-sd requires a separate output")
@@ -596,9 +703,15 @@ if __name__ == "__main__":
             cli.error(str(exc))
     elif args.m1_profile in MULTI:
         args.m1 = True
-        args.out = args.out or OUT / args.m1_profile
-        if not args.out.resolve().is_relative_to(OUT.resolve() / args.m1_profile):
-            cli.error(f"outputs must stay under build/{args.m1_profile}")
+        if args.m1_profile in v050.UNITS:
+            try:
+                args.out = v050.output(OUT,args.m1_profile,args.zsp_approve,args.out)
+            except ValueError as exc:
+                cli.error(str(exc))
+        else:
+            args.out = args.out or OUT / args.m1_profile
+            if not args.out.resolve().is_relative_to(OUT.resolve() / args.m1_profile):
+                cli.error(f"outputs must stay under build/{args.m1_profile}")
         if not args.fk754 and (args.out / "FENESTRA/fk754.wlm").exists():
             args.fk754 = args.out / "FENESTRA/fk754.wlm"
     elif args.fk754 and not args.m2_sd:
@@ -626,7 +739,7 @@ if __name__ == "__main__":
     if args.menu and args.out.resolve() == OUT.resolve():
         args.out = OUT / "ui"
     ensure(args.out.resolve().is_relative_to(OUT.resolve()), "outputs must stay under build/")
-    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd, approved=args.zsp_approve)
+    artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd, approved=args.zsp_approve, light=args.light_stacks)
     if args.zsp_sd:
         artifacts = sd_port_upgrade(artifacts)
     publish(args.out, artifacts)

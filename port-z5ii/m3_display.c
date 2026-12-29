@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "z5_atomic.h"
 /* C 1.20 only. The pinned WL path batcher runs in the Port, with a
  * restricted viewport and no global, image or text extension service. */
 #ifdef Z5_M3_SD
@@ -112,7 +113,11 @@ Z5SceneFailure z5_scene_failure(void) {
     return (Z5SceneFailure){LOG(ERROR),LOG(KIND),LOG(DEVICE),LOG(TARGET),LOG(WIDTH),LOG(HEIGHT)};
 }
 static FxNativeDisplay display;
+#ifdef Z5_V050
+static _Atomic unsigned gate;
+#else
 static _Atomic bool gate;
+#endif
 static unsigned producer;
 static FxUiFocus expected;
 
@@ -146,7 +151,7 @@ static void paint(FxNativeDisplay *d) {
         return;
     }
     unsigned before=FN(vgGetError,unsigned (*)(void))();
-    LOG(VG_BEFORE)|=before;
+    z5_or(&LOG(VG_BEFORE),before);
     if (!before) {
         const unsigned keys[]={0x1131,0x1100,0x1101,0x1102,0x1104,0x1105,0x1130,0x1170};
         const unsigned values[]={0,0x1400,0x1901,1,0x2001,0x1f00,0,0};
@@ -171,21 +176,21 @@ static void paint(FxNativeDisplay *d) {
         FN(vgLoadMatrix,void (*)(const void *))(matrix);
         for (unsigned i=STATES;i--;) FN(vgSeti,void (*)(unsigned,unsigned))(keys[i],saved[i]);
         d->error|=FN(vgGetError,unsigned (*)(void))();
-        LOG(VG_AFTER)|=d->error;
+        z5_or(&LOG(VG_AFTER),d->error);
     } else d->error=before;
     FN(native_graphics_release,void (*)(void))();
 }
 static unsigned callback(void *obj,void *progress) {
     (void)progress;
     FxNativeDisplay *d=&display;
-    if (obj!=d->object || !atomic_exchange(&gate,false)) return 1;
-    LOG(READERS)++;
+    if (obj!=d->object || !z5_take(&gate,false)) return 1;
+    if (!z5_pin(&LOG(READERS))) return 1;
     if (fxi_native_display_is_current_locked(d)) {
         paint(d);
-        LOG(DRAWS)++;
+        z5_add(&LOG(DRAWS),1);
         LOG(QUADS)=d->rectangles;
     } else d->error=1;
-    LOG(READERS)--;
+    z5_drop(&LOG(READERS),1);
     return !d->error;
 }
 static void *find(void *parent) {
@@ -248,7 +253,7 @@ static unsigned draw_locked(FxNativeDisplay *d) {
     unsigned inserted=FN(gui_object_insert,unsigned (*)(void *,void *))(surface,d->object);
     bool valid=inserted && find(surface)==d->object && count(surface)==before+1;
     if (valid) {
-        LOG(LINKED)++;
+        z5_add(&LOG(LINKED),1);
         atomic_store(&gate,true);
         FN(native_object_dispatch,unsigned (*)(void *,void *,void *))(d->object,NULL,NULL);
         atomic_store(&gate,false);
@@ -257,7 +262,7 @@ static unsigned draw_locked(FxNativeDisplay *d) {
         (void)FN(gui_object_remove,unsigned (*)(void *,void *))(surface,d->object);
     if (find(surface) || count(surface)!=before) return 9;
     if (!valid) return 8;
-    LOG(REMOVED)++;
+    z5_add(&LOG(REMOVED),1);
     return d->error || LOG(DRAWS)!=calls+1 ? 10 : 0;
 }
 /* Only the native menu task calls this function, including submission. */
@@ -266,9 +271,9 @@ unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) 
     producer=index;
     expected=*focus;
     if (!focused()) return 1;
-    LOG(TRIES)++;
+    z5_add(&LOG(TRIES),1);
     display.scene=scene;
-    LOG(SEQ)++;
+    z5_add(&LOG(SEQ),1);
     LOG(ERROR)=LOG(KIND)=LOG(DEVICE)=LOG(TARGET)=LOG(WIDTH)=LOG(HEIGHT)=0;
     FN(native_mutex_acquire,void (*)(uintptr_t))(GUI_LOCK);
     unsigned err=draw_locked(&display);
@@ -278,9 +283,9 @@ unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) 
     if (!err) {
         FN(native_menu_compositor_submit,void (*)(uintptr_t,unsigned,unsigned))
             (z5_display.native_menu_progress,3,7);
-        LOG(PRESENTED)++;
+        z5_add(&LOG(PRESENTED),1);
     } else LOG(ERROR)=err;
-    LOG(SEQ)++;
+    z5_add(&LOG(SEQ),1);
     return err;
 }
 #endif

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "../z5_atomic.h"
+#include "temp.inc"
+/* Never unlink a name which we only probed. The same card lock covers
+ * creation of the absent name, the entire transaction, and any rollback. */
+static __attribute__((noinline)) bool save_slot(unsigned slot) {
+    if (!ticket() || m3_power_file_refused(&m3_power)) return false;
+    char path[]="A:\\FURRYKON\\ACTIVE.CFG",tmp[]="A:\\FURRYKON\\ACTIVE.TMP",dir[]="A:\\FURRYKON";
+    path[0]=tmp[0]=dir[0]=z5_drive;
+    uint8_t data[ZSP_CFG],back[ZSP_CFG];
+    struct zsp_choice c={.slot=slot};
+    memcpy(c.key,zsp_items.slot[slot].key,32);
+    zsp_encode(data,&c);
+    (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
+    M3Media m=m3_media();
+    int fd=v050_create_temp(&m,tmp,sizeof tmp-2);
+    if (fd<0) return false;
+    unsigned n=0;
+    bool ok=ticket() && !private_write(&m,fd,data,sizeof data,&n) && n==sizeof data;
+    if (!owner_live()) return false; /* stale descriptors must not be closed */
+    if (FN(Z5_CLOSE,Close)(fd) || !ok || !ticket() ||
+        load(NULL,guard,tmp,back,sizeof back,&n) || n!=sizeof data || !zsp_equal(data,back,n) ||
+        m3_power_file_refused(&m3_power) || !ticket() ||
+        FN(0x402e6f10,unsigned (*)(const char *,const char *))(tmp,path)) {
+        if (owner_live() && m3_mutable(&m)) {
+            if (m3_remove(tmp)) z5_add(&slim.cleanup_errors,1);
+            else z5_add(&slim.cleanup,1);
+        }
+        return false;
+    }
+    /* A successful rename transfers ownership. Never unlink the old name
+     * or a committed intent if verification of the final path fails. */
+    if (!ticket() || load(NULL,guard,path,back,sizeof back,&n) || n!=sizeof data ||
+        !zsp_equal(data,back,n)) return false;
+    z5_add(&zsp_log.saves,1);
+    return true;
+}

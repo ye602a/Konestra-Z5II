@@ -175,6 +175,17 @@ class Trial(m2_base.Display):
             return proof.matches(dict(state, count=2), step, True)
         return super().matches(state, step)
 
+    def retry_stock_tab(self,q,stats,step,state,when):
+        # An early MENU can still be settling when the first DOWN arrives.
+        # Retry only an unchanged stock tab, never a selection or SysC event.
+        if (step.name.startswith("tab_") and step.key=="down" and state.get("id")==proof.TABS
+                and state.get("selected")==step.row-1 and time.monotonic()>=when):
+            print("unchanged stock tab",state.get("selected"),flush=True)
+            self.tap(q,stats,"down")
+            ensure(not self.failed,self.failed)
+            return time.monotonic()+4
+        return when
+
     def present(self, item):
         if item["name"]=="settings" and self.args.case=="low":
             label=self.native_text(0x7fa1)
@@ -219,13 +230,47 @@ class Trial(m2_base.Display):
         end = time.monotonic()+90
         while not stats.shell and not stats.first_error and time.monotonic()<end:
             time.sleep(.2)
+        if self.args.case in ("repeat","lost-ack","reboot","switch","low-reboot"):
+            # Reject a rolled-back transaction rather than waiting for the
+            # desired bytes. No retry of a failed publication or stale KAC1.
+            gate=sample(q,self.manifest)
+            print("shell snapshot",json.dumps(gate),flush=True)
+            while not gate.get("log",[0])[0] and not stats.first_error and time.monotonic()<end:
+                time.sleep(.1)
+                gate=sample(q,self.manifest)
+            ensure(gate.get("log",[0])[0],"missing cold transaction result")
         q.call("stop")
         try:
             first = sample(q,self.manifest)
-            if self.args.case in ("switch","reboot","bad","low","low-bad","low-reboot","cycle"):
-                index = 2 if self.args.case in ("reboot","low-reboot") else 1
+            if self.args.case in ("switch","reboot","bad","low","low-bad","low-reboot","cycle","repeat","lost-ack"):
+                index = 2 if self.args.case in ("reboot","low-reboot","repeat","lost-ack") else 1
                 first["body"] = sha(m5a.mem(q,0xa013cc0b0,z.MODEL))
-                ensure(first["body"] == sha(self.files[SUBJECT.format(index)][-z.MODEL:]),"cold live model")
+                expected = sha(self.files[SUBJECT.format(index)][-z.MODEL:])
+                if self.args.case in ("repeat","lost-ack","reboot") and "diag" in first:
+                    d=first["diag"]
+                    print("cold terminal",dict(expected=expected,actual=first["body"],phase=d[0],
+                          owner=d[24],rejected=d[17],fault=d[33],hs=d[34],timeouts=d[35],
+                          counts=first["telemetry"][5:7],status=first["log"][:7]),flush=True)
+                    fault=q.words(boot.CTRL+0xd80,14)
+                    print("candidate first fault",fault,"terminal elapsed",d[9:15],flush=True)
+                    if self.args.case=="repeat":
+                        ensure(not any(fault),"candidate had already failed")
+                    if self.args.case=="lost-ack":
+                        ensure(fault[:2]==[6,1] and fault[7]>0 and fault[9]&0x80000000 and
+                               fault[11] and fault[12]>0 and fault[13] and fault[2:8]!=d[9:15],
+                               "missing first-fault witness")
+                        ensure(first["body"]==m5a.fw.ROM and d[33]==6 and d[35] and d[17] and
+                               first["log"][4] and not first["log"][1],"undetected lost handshake")
+                        expected=m5a.fw.ROM
+                    else:
+                        ensure(first["log"][:7]==[1,2,0,0,0,1,0] and not d[0] and not d[24] and
+                               d[4:7]==[1,1,1] and not d[17] and first["telemetry"][5:7]==[1,0] and
+                               not first["telemetry"][0]&1,"cold selection did not commit cleanly")
+                if first["body"] != expected:
+                    # The usual "before" log is emitted after this check. Keep
+                    # the cold snapshot even on a failed same-card replay.
+                    print("cold mismatch", expected, json.dumps(first), flush=True)
+                ensure(first["body"] == expected, "cold live model")
         finally:
             q.call("cont")
         self.before = first
@@ -266,6 +311,7 @@ class Trial(m2_base.Display):
                     print("retry MENU",state.get("ready"),stats.now(),flush=True)
                     self.tap(q,stats,"menu")
                     next_key=time.monotonic()+4
+                next_key=self.retry_stock_tab(q,stats,step,state,next_key)
                 if time.monotonic()>=deadline or stats.first_error or stats.stops:
                     raise ValueError((step,state))
                 time.sleep(.18)
@@ -334,7 +380,7 @@ def run(args, volume, case, subjects):
     keys = [bytes.fromhex(sha(v[:64])) for v in subjects]
     ensure(manifest["port"]["subjects"]["keys"] == [k.hex() for k in keys], "approval mismatch")
     files[z.REQ] = b"3"
-    if m5 and case in ("switch","reboot","low","low-reboot"):
+    if m5 and case in ("switch","reboot","low","low-reboot","repeat","lost-ack"):
         lang = struct.pack("<4sII",b"LANG",1,4)
         value = struct.pack("<I",26)
         files["FENESTRA/LANG.CFG"] = lang+struct.pack("<I",zlib.crc32(lang+value))+value
@@ -378,6 +424,8 @@ def run(args, volume, case, subjects):
     args.fk_digest = sha(subjects[0])
     args.m2_inputs = lambda _: dict(files)
     def mount(_, volumes, mode):
+        if case in ("repeat","reboot","lost-ack"):
+            ensure(read_cfg(volume.sd)=={"ACTIVE.CFG":z.marker(2,keys[1])},"before cold KAC1")
         if not hasattr(volume,"sd"):
             volume.sd,volume.extents = m2_exfat.make(volume.path,volumes,mode)
         # Check every immutable extent through boot.run. The path-bound
@@ -433,12 +481,12 @@ def run(args, volume, case, subjects):
            all(cpu.get("IRQ") and set(cpu)<={"IRQ","SVC"} for cpu in d["cpu_exceptions"][:3]), "guest fault")
     s = d["snap"]
     cfg = read_cfg(volume.sd)
-    writes = 3 if case=="cycle" else 2 if case in ("switch","reboot","zsp-eject","Q3-format") else int(case not in ("safe","observe","zero","busy-stuck"))
+    writes = 3 if case=="cycle" else 2 if case in ("switch","reboot","zsp-eject","Q3-format","lost-ack") else int(case not in ("safe","observe","zero","busy-stuck"))
     ensure(counts["model"]==z.MODEL*writes and not counts["ring"] and not counts["A694"] and
            not counts["A7B4"],"U29 write accounting")
     if m5:
         ensure(counts["C194"]==counts["C218"]==writes and
-               counts["ba2"]==524288*writes+48269*(writes-int(case in ("reboot","zsp-eject","Q3-format","basic"))),
+               counts["ba2"]==524288*writes+48269*(writes-int(case in ("reboot","zsp-eject","Q3-format","basic","lost-ack"))),
                "BA2 / native event 40 accounting")
         if case not in ("safe","observe"):
             ensure(s["handshake"]==[1,0,0,0,5,1],"native initial handshake")
@@ -450,7 +498,14 @@ def run(args, volume, case, subjects):
         ensure(s["pools"][2] >= 7864320 and s["tail"]>=7864320 and not s["retained"], "Pool 0 / release")
     if not m5 and not legacy and case not in ("safe","observe","eight"):
         ensure(s["log"][12]==18, "M4 must explicitly decline S04 with RANK and BH-02d")
-    if case in ("switch","reboot"):
+    if case in ("repeat","lost-ack"):
+        ensure(cfg=={"ACTIVE.CFG":z.marker(2,keys[1])},"unexpected persistence")
+        if case=="repeat":
+            ensure(s["log"][:7]==[1,2,0,0,0,1,0] and s["telemetry"][5:7]==[1,0] and
+                   counts["ready"]==2,"second transaction or unexpected rollback")
+        else:
+            ensure(counts["ready"]==2 and s["diag"][15:18]==[1,0,1],"stock recovery signature")
+    elif case in ("switch","reboot"):
         before, after = (1,2) if case=="switch" else (2,0)
         ensure(trial.before["log"][1]==before and trial.before["log"][8+3]==5, "cold choice / bad S03")
         ensure(not trial.failed and len(d["menu"])==len(trial.plan), "native menu")
@@ -523,7 +578,7 @@ def run(args, volume, case, subjects):
                and cfg==uncommitted, "legacy replay")
     elif case in ("observe","zero"):
         ensure(not any(s["telemetry"][5:7]) and not s["log"][1], "suppressed request")
-    live = 2 if case in ("switch","low-reboot","basic") else int(legacy or case in ("cold","busy","telemetry","bad","eight","low","low-bad","cycle"))
+    live = 2 if case in ("switch","low-reboot","basic","repeat") else int(legacy or case in ("cold","busy","telemetry","bad","eight","low","low-bad","cycle"))
     expected = sha(subjects[live-1][-z.MODEL:]) if live else m5a.fw.ROM
     ensure(s["body"]==expected and s["image"]==(m5a.fw.BA2 if live and m5 and case!="basic" else m5a.fw.STOCK), "actual pair")
     if live and m5 and not legacy and case!="basic":
@@ -539,7 +594,11 @@ def main():
     cli.add_argument("cases",nargs="+",choices=("cold","switch","bad","zsp-eject","legacy","legacy-tmp","safe","observe","zero","telemetry","Q3-format","eight","low","low-bad","cycle","busy","busy-stuck","basic"))
     cli.add_argument("--build-dir",type=Path)
     cli.add_argument("--prepare",action="store_true",help="build a disposable test bundle in a new build directory")
+    cli.add_argument("--cold-repeat",type=int,default=0,help="extra same-volume S02 boots before selecting Stock")
+    cli.add_argument("--lost-ack",action="store_true",help="negative control after same-volume S02 boots")
     args=cli.parse_args()
+    if (args.cold_repeat or args.lost_ack) and (args.cases!=["switch"] or args.profile!=m5a.PROFILE):
+        cli.error("cold controls require M5-A switch")
     if set(args.cases)&{"eight","basic"} and len(args.cases)>1:
         cli.error("eight and basic each use a separate Port")
     if set(args.cases)&{"zsp-eject","cycle","busy","busy-stuck","basic"} and args.profile!=m5a.PROFILE:
@@ -564,6 +623,12 @@ def main():
             volume=argparse.Namespace(path=Path(tmp))
             subjects=[p.read_bytes() for p in vectors(vector_profile,volume.path,count)]
             run(args,volume,case,subjects)
+            if case=="switch":
+                for i in range(args.cold_repeat):
+                    print("S02 iteration",i+1,flush=True)
+                    run(args,volume,"repeat",subjects)
+                if args.lost_ack:
+                    run(args,volume,"lost-ack",subjects)
             if case in ("switch","low"):
                 run(args,volume,"reboot" if case=="switch" else "low-reboot",subjects)
 

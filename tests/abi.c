@@ -83,8 +83,16 @@ int main(int argc, char **argv) {
     core(argv[1]);
     port(argv[2]);
     module(argv[3], hello_hash, FX_SDK_MENU);
+#ifdef Z5_V050
+    module(argv[4], 0, 0x310000);
+#else
     module(argv[4], 0, 0x370000);
+#endif
     module(argv[5], poc_hash, FX_SDK_QUERY | FX_SDK_FILES | FX_SDK_BINDING);
+#ifdef Z5_V050
+    puts("PASS  FNB3/FPI1, Port v3 + 14-word ABI, slim hello/demo and separate FK reference");
+#else
     puts("PASS  FNB3/FPI1, Port v3 + 14-word ABI, hello/demo/PoC portable WLM and rejection cases");
+#endif
     return 0;
 }

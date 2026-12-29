@@ -46,7 +46,7 @@ def build_iat(sdk, out, exports, objs):
 def link_flags():
     public = ("z5_full_diag z5_guard_entry z5_icon_entry z5_full_start z5_full_post_menu z5_drive "
               "z5_icon_resource z5_pools z5_rejected z5_extra z5_metrics z5_hud z5_power_cache "
-              "z5_pool_sample z5_scene_log zsp_log z5_admission")
+              "z5_pool_sample z5_scene_log zsp_log z5_admission m3_sd_log m3_launch")
     return ["--icf=safe", *("--undefined="+s for s in public.split())]
 
 

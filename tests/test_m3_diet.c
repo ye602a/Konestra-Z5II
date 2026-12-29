@@ -18,6 +18,41 @@ static void release(void *p) { CHECK(live); live=0; free(p); }
 #include "platform/common/port_worker.h"
 #include "worker_layout.h"
 #include "m3_workers.h"
+static unsigned closes;
+FxResult fx_port_session_close(FxPortModuleSession *s) {
+    CHECK(s && live);
+    ++closes;
+    return FX_OK;
+}
+uint32_t z5_pool_remaining(void) { return 10000000-live; }
+#include "m3_launch.h"
+
+static void test_rollback(void) {
+    Worker w={0};
+    M3Launch log={.heap_before=z5_pool_remaining(),.bytes=4096};
+    w.allocation=z5_general(log.bytes,0);
+    w.task.id=-1;
+    m3_rollback(&w,&log);
+    CHECK(!w.allocation && !live && !closes && log.heap_before==log.heap_after && log.returned==log.bytes);
+    w.session=w.allocation=z5_general(log.bytes,0);
+    w.task.stack=(uintptr_t)w.allocation;
+    w.task.stack_bytes=4096;
+    w.buf.kernel_stack=w.allocation;
+    w.task.id=7;
+    log.returned=0;
+    m3_rollback(&w,&log);
+    CHECK(live && log.retained==log.bytes && !log.returned && !closes && w.session && w.task.stack);
+    /* Independent failed CREATE with the same mocked backing store. */
+    w.task.id=-1;
+    atomic_store(&w.entered,1u);
+    m3_rollback(&w,&log);
+    CHECK(live && !closes);
+    atomic_store(&w.entered,0u);
+    m3_rollback(&w,&log);
+    m3_rollback(&w,&log);
+    CHECK(!live && !w.session && !w.allocation && !w.task.stack && !w.task.stack_bytes && !w.buf.kernel_stack);
+    CHECK(closes==1 && log.heap_before==log.heap_after && log.returned==4096);
+}
 
 static uintptr_t d[]={0xa00001000ull,0xa00000,0xa00000000ull};
 static unsigned calls,mode;
@@ -32,6 +67,7 @@ static int32_t report(uintptr_t h,uint64_t *v) {
     return mode==5 ? -1 : 0;
 }
 int main(void) {
+    test_rollback();
     CHECK(z5_workers_start(9)==FX_BOUNDS);
     fail=1;
     CHECK(z5_workers_start(2)==FX_BUDGET && !workers && !worker_count);
