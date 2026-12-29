@@ -20,6 +20,9 @@ typedef struct {
 #endif
 } UxRuntime;
 static UxRuntime ux;
+#ifdef Z5_V052
+static _Atomic unsigned af_parked,af_preview_refs;
+#endif
 
 unsigned ux_mode(void) { return atomic_load(&ux.mode); }
 unsigned ux_pending(void) { return atomic_load(&ux.request); }
@@ -66,7 +69,13 @@ static bool ux_live(void) {
 void ux_route(uintptr_t *x,unsigned site) {
     unsigned mode=ux_live() ? ux_mode():0;
     if (site==7) {
+#ifdef Z5_V052
+        if (!z5_pin(&af_preview_refs)) return;
+        ux_preview(x,af_parked ? 0:mode);
+        z5_drop(&af_preview_refs,1);
+#else
         ux_preview(x,mode);
+#endif
         return;
     }
     if (site<4 && (mode&UX_KEYS)) {

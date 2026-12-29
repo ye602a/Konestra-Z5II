@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 /* APPMENU only. The parent owns independent IDs, the one child slot
  * is projected before entry. No GUI re-lock or SD access in a callback. */
+#ifdef Z5_V052
+#include "../v052/af.h"
+#endif
 static bool chinese(void) {
     return *(const volatile uint32_t *)0xa03058e28ull==8;
 }
@@ -47,6 +50,18 @@ static void af_labels(bool zh) {
         status=text;
     }
     label(LABEL_ROW+9,status);
+#ifdef Z5_V052
+    label(LABEL_ROW+10,(af_options&V52_BH) ? "FurryKON BH-02d ON":"FurryKON BH-02d OFF");
+    label(LABEL_ROW+11,(af_options&V52_WOLF) ? "Wolf Icon ON":"Wolf Icon OFF");
+    BhWire w;
+    if (bh_read(&af_probe,&w)) {
+        unsigned n=append(text,0,w.active ? "BHP1 ON E":"BHP1 OFF E");
+        n=number(text,n,w.counts[BHP_ENTRY]);
+        n=number(text,append(text,n," P"),w.counts[BHP_PUBLISH]);
+        number(text,append(text,n," H"),w.counts[BHP_HOLD]);
+        label(LABEL_ROW+12,text);
+    } else label(LABEL_ROW+12,"BHP1 Wait");
+#endif
 }
 #ifdef Z5_DEV
 static unsigned wave_app(unsigned row) {
@@ -145,6 +160,12 @@ static uint32_t wave_safe(void *p) {
     return 1;
 }
 static void wave_activate(unsigned row) {
+#ifdef Z5_V052
+    if (wave_page==W_AF && (row==10 || row==11)) {
+        z5_ui->last_route=af_toggle(row==10 ? V52_BH:V52_WOLF) ? FX_OK:FX_BUSY;
+        return;
+    }
+#endif
     if (wave_page==W_AF && row<=8) {
         if (atomic_load(&zsp_log.ready) && !zsp_items.status[row])
             z5_ui->last_route=zsp_select(row) ? FX_OK:FX_BUSY;

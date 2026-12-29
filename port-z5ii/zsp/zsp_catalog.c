@@ -231,6 +231,11 @@ static enum zsp_result stream_model(struct stream *s,struct zsp_data *d,const st
     struct sha hash;
     start(&hash);
     unsigned pos=0,count=0,left=0,at=0;
+#ifdef Z5_V052
+    uint8_t *window=d->stage;
+#else
+#define window d->stage
+#endif
     for (unsigned i=0;i<1769;i++) {
         struct zsp_span r=zsp_geometry[zsp_order[i]];
         for (unsigned j=0;j<r.repeat;j++) {
@@ -240,10 +245,13 @@ static enum zsp_result stream_model(struct stream *s,struct zsp_data *d,const st
                     if (pos>=ZSP_MODEL) return Z_GRAPH;
                     at=pos;
                     left=ZSP_MODEL-pos>65536u ? 65536u:ZSP_MODEL-pos;
-                    if (!take(s,d->stage,left)) return Z_IO;
-                    update(&hash,d->stage,left);
+#ifdef Z5_V052
+                    if (d->full) window=d->stage+at;
+#endif
+                    if (!take(s,window,left)) return Z_IO;
+                    update(&hash,window,left);
                 }
-                const uint8_t *p=d->stage+(pos-at);
+                const uint8_t *p=window+(pos-at);
                 if (k<r.mutable_words) {
                     unsigned a=p[0]|((p[1]&127u)<<8);
                     if (a>=0x7c00 || (a && a<0x400)) return Z_FP16;
@@ -251,14 +259,20 @@ static enum zsp_result stream_model(struct stream *s,struct zsp_data *d,const st
                 } else if (!zsp_equal(p,ref->model+pos,2)) return Z_GRAPH;
                 pos+=2;
                 left-=2;
-                if (!left && d->chunk && !d->chunk(at,d->stage,pos-at)) return Z_CANCELED;
+                if (!left && d->chunk && !d->chunk(at,window,pos-at)) return Z_CANCELED;
             }
         }
     }
     if (pos!=ZSP_MODEL || count!=714372u) return Z_GRAPH;
+#ifndef Z5_V052
+#undef window
+#endif
     finish_hash(&hash,d->digest);
     return Z_OK;
 }
+#endif
+#ifdef Z5_V052
+#include "../v052/zsp2.inc"
 #endif
 static enum zsp_result fields(struct stream *s, struct zsp_work *w,
                               const struct zsp_base *base, uint32_t idcrc) {
@@ -346,6 +360,9 @@ static enum zsp_result fields(struct stream *s, struct zsp_work *w,
             break;
         case 4:
             if (!rank_valid(to,base->rank)) return Z_RANK;
+#ifdef Z5_V052
+            if (d->full) copy(d->stage+ZSP_STAGE+4,to,n);
+#endif
             break;
         case 5:
             if (to[0]!=1 || to[1]!=32) return Z_TOP;
@@ -363,12 +380,17 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
                          struct zsp_reader *in, bool legacy) {
     struct zsp_info *m=&w->candidate;
     uint8_t h[64], digest[32];
-#ifdef Z5_V050
+#if defined(Z5_V050) && !defined(Z5_V052)
     if (legacy) return Z_DENIED;
 #endif
     clear(m,sizeof *m);
     if (in->size<64 || in->size>ZSP_MAX) return Z_SIZE;
     if (!in->read(in->ctx,h,64)) return Z_IO;
+#ifdef Z5_V052
+    if (!base || !base->model || !w->data.stage) return Z_DENIED;
+    if (zsp_equal(h,"ZSP2",4)) return read_zsp2(w,base,in,h);
+    legacy=zsp_equal(h,"Z8M1",4);
+#endif
     if (le(h+60)!=zsp_crc(h,60)) return Z_CRC;
     m->af[0]=2; m->af[3]=3;
     if (legacy) {
@@ -388,12 +410,23 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
     s.in=in; s.left=(uint32_t)in->size-64; s.crc=~0u;
     start(&s.hash);
     if (legacy) {
+#ifdef Z5_V052
+        enum zsp_result r=stream_model(&s,&w->data,base);
+        if (r) return r;
+#else
         if (!take(&s,w->data.stage,ZSP_MODEL)) return Z_IO;
+#endif
     } else {
         enum zsp_result r=fields(&s,w,base,m->item.id_crc);
         if (r) return r;
     }
     if (~s.crc!=le(h+(legacy?20:56))) return Z_CRC;
+#ifdef Z5_V052
+    m->header_crc=le(h+60);
+    m->parameter_crc=~s.crc;
+    if (w->data.full) m->body_crc=zsp_crc(w->data.stage,ZSP_MODEL);
+    if (legacy) m->item.id_crc=m->parameter_crc;
+#endif
     finish_hash(&s.hash,digest);
     if (legacy) copy(m->item.key,digest,32);
     else if (!zsp_equal(digest,h+24,32)) return Z_SHA;
@@ -414,6 +447,11 @@ enum zsp_result zsp_load(struct zsp_work *w, const struct zsp_base *base,
     path[19]=(char)('0'+slot);
     struct zsp_reader in;
     enum zsp_result r=fs->open(fs->ctx,slot==ZSP_LEGACY?"FWEXT/PCNNP754.BIN":path,&in);
+#ifdef Z5_V052
+    if (slot==1 && r==Z_ABSENT) r=fs->open(fs->ctx,"FWEXT/PCNNP754.BIN",&in);
+    if (slot==1 && r==Z_ABSENT) r=fs->open(fs->ctx,"FENESTRA/SUBJECT/PCNNP754.BIN",&in);
+    if (slot==1 && r==Z_ABSENT) r=fs->open(fs->ctx,"PCNNP754.BIN",&in);
+#endif
     if (r) return r;
     r=zsp_read(w,base,&in,slot==ZSP_LEGACY);
     bool done=fs->finish(fs->ctx);

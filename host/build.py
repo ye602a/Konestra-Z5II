@@ -128,7 +128,7 @@ def boot_fragment(tmp, p, eg, m1=None):
         if m1 in v050.UNITS:
             from zsp_sd import once
             text = once(text, "0x401f8780", "0x401f8240")
-            text = once(text, "off<0x748", "off<0x780")
+            text = once(text, "off<0x748", "off<0x7a0" if m1 in v050.v052.UNITS else "off<0x780")
             text = once(text, "atomic_store((_Atomic uintptr_t *)(alias+0x6c0),0);",
                         "atomic_store((_Atomic uintptr_t *)(alias+0x760),0);\n"
                         "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);")
@@ -272,8 +272,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
     slim = m1 in v050.UNITS
-    dev = m1 in (v050.DEV,v050.v051.DEV)
-    wave = m1 in v050.v051.UNITS
+    dev = m1 in (v050.DEV,v050.v051.DEV,v050.v052.DEV)
+    unified = m1 in v050.v052.UNITS
+    wave = m1 in v050.WAVE
     m5 = m1 == "m5a-furrykon"
     m4 = m1 in ("m4-furrykon", "m5a-furrykon")
     if m4 or slim:
@@ -326,6 +327,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
             defines.append("Z5_DEV=1")
         sources = [s for s in sources if Path(s).stem not in
                    ("m2_full", "z5_icon_host", "z5_icon_override", "m2_guard_v2")]
+        if unified:
+            v050.v052.prepare(out, sources, defines)
         sources += [out/"sd_full.c", out/"format_only.c", PORT/"zsp/zsp_catalog.c", PORT/"zsp/zsp_geometry.c"]
     if m4:
         defines.extend(("Z5_M4=1", "ZSP_PORT=1", "FK_SD_ENABLE_754_WRITE=1"))
@@ -407,6 +410,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
             if slim:
                 meta["subjects"] = dict(keys=subjects, diag=syms["zsp_log"][0], open=not subjects)
                 meta["slim"] = {k: syms[k][0] for k in ("slim","zsp_items","m3_settings_request","v050_copy","v050_slider",*(("v050_help","v050_help_visible") if not wave else ()),"v050_language","v050_format","v050_format_mbr","save_slot","m3_lock","m3_unlock","text","v050_running","gate","alias","z5_aborted","z5_menu_publish","m3_power","zsp_select","v050_arm","z5_compare32","z5_compare64","z5_update32","z5_loan")}
+                if unified:
+                    meta["af"]={k:syms[k][0] for k in ("af_owner","af_install","af_toggle","af_dispatch","af_icon_entry",
+                        "af_snapshot","af_probe","af_options","af_advanced","af_tx","af_icons","af_change")}
                 if wave:
                     meta["slim"].update({k:syms[k][0] for k in
                         ("ux","ux_route","ux_request","ux_gui_attach","ux_gui_detach","ux_apply_scene","ux_retire","ux_load_lut")})
@@ -534,7 +540,8 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                                       boot_marker=None if slim else "FENESTRA/B_D6280B.FLG")
     if slim:
         manifest.update(sd_only=False, nor_units=v050.UNITS[recipe["profile"]], hardware_target=False,
-                        experimental_no_go=True, version="0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0", ddr=v050.memory(boot,port))
+                        experimental_no_go=True, version="0.5.2-furrykon" if recipe["profile"] in v050.v052.UNITS else
+                        "0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0", ddr=v050.memory(boot,port))
     elif m4:
         from build_m1_zplugin import PROFILES
         manifest.update(sd_only=False, nor_units=PROFILES[recipe["profile"]], hardware_target=False,
@@ -568,6 +575,8 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
 
 
 def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(), light=False):
+    if m1 in v050.v052.UNITS and approved:
+        raise ValueError("v052 requires open subject validation")
     if light:
         ensure(m3 or m1 in ("m4-furrykon", "m5a-furrykon", *v050.UNITS), "light stacks require an SD profile")
     if approved:
@@ -591,7 +600,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             payload.write_text(source.replace(read, read +
                 "\n        if(loaded<*cap_io && requested>*cap_io-loaded)requested=*cap_io-loaded;"))
         eg = verify.read_eg(p0)
-        if m1 in v050.v051.UNITS:
+        if m1 in v050.WAVE:
             v050.v051.check(eg)
         p = verify.profile()
         verify.verify(p, eg, sdk / "targets/z63-c201.json")

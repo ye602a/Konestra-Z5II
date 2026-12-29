@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "device.inc"
+#include "v050/pool0_arbiter.h"
+
+struct E7Prepared {
+    unsigned slot, options, token;
+    int progress;
+    bool rebind;
+    uint64_t epoch, previous, started;
+    AfSubject subject;
+    struct zsp_work work;
+};
+static struct E7Prepared af_tx;
+static struct zsp_info af_loaded;
+static uint64_t af_loaded_rank;
+static uint64_t af_lease;
+static E7Stamp af_stamp;
+static bool af_refresh_pending;
+static bool af_reserved;
+static uint64_t af_clock(void) {
+    uint64_t hz;
+    __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
+    uint64_t t=ticks();
+    return hz ? t/hz*1000000+t%hz*1000000/hz:UINT64_MAX;
+}
+static bool af_live(void *ctx,unsigned gen) {
+    (void)ctx;
+    return ticket() && accepted==gen;
+}
+static unsigned af_remaining(void *ctx) { (void)ctx; return z5_pool_remaining(); }
+static void *af_alloc(void *ctx,unsigned n) {
+    (void)ctx;
+    if (z5_pool_remaining()<=P0_FLOOR+n+P0_RESERVE) return NULL;
+    return FN(Z5_POOL_ALLOC,void *(*)(unsigned,unsigned))(n,0);
+}
+static void af_free(void *ctx,void *ptr) { (void)ctx; FN(Z5_FREE,void (*)(void *))(ptr); }
+// Wave 1 has no Z7 owner. Refuse a scope claim until a real detach/drain
+// callback is available. Never free another consumer's allocation.
+static bool af_scope(void *ctx) { (void)ctx; return false; }
+static const Pool0Ops af_ops={NULL,af_scope,af_scope,af_live,af_remaining,af_alloc,af_free};
+
+static unsigned af_sidecar(unsigned slot,struct zsp_work *work,uint64_t *rank) {
+    uint8_t *table=work->data.stage+ZSP_STAGE+4;
+    char path[]="FENESTRA/SUBJECT/S01.RNK";
+    path[19]=(char)('0'+slot);
+    struct file f;
+    struct zsp_reader reader;
+    unsigned rc=open_subject(&f,path,&reader);
+    if (rc==Z_ABSENT) {
+        if (work->candidate.item.flags&ZSP_HAS_RANK) *rank=1u+(uint64_t)zsp_crc(table,ZSP_RANK);
+        return Z_OK;
+    }
+    if (rc) return rc;
+    bool ok=reader.size==ZSP_RANK && !(work->candidate.item.flags&ZSP_HAS_RANK) &&
+            exact(&f,table,ZSP_RANK);
+    if (!finish_file(&f) || !ok || !v052_rank_valid(table,(const uint8_t *)0x41f7e3ac)) return Z_RANK;
+    memcpy(path+21,"CRC",3);
+    uint32_t crc[2];
+    if (open_subject(&f,path,&reader)) return Z_RANK;
+    ok=reader.size==sizeof crc && exact(&f,(uint8_t *)crc,sizeof crc);
+    if (!finish_file(&f) || !ok || crc[0]!=work->candidate.body_crc ||
+        crc[1]!=zsp_crc(table,ZSP_RANK)) return Z_CRC;
+    *rank=1u+(uint64_t)crc[1];
+    return Z_OK;
+}
+static int32_t af_reserve(void *ctx,E7Plan *p) {
+    (void)ctx;
+    if (af_reserved || !af_owner || af_lease==UINT64_MAX) return E7_BUSY;
+    af_reserved=true;
+    p->resources=1;
+    p->stamp.lease=++af_lease;
+    return E7_OK;
+}
+static void af_unreserve(void *ctx,uint64_t resources) {
+    (void)ctx;
+    if (resources==1) af_reserved=false;
+}
+static void af_release(void *ctx,E7Prepared *t) {
+    (void)ctx;
+    if (t->work.data.stage) {
+        af_owner->fk.staging_raw=NULL;
+        if (!pool0_end(&pool0,&af_ops,t->work.data.stage)) zsp_log.revoked=1;
+        t->work.data.stage=NULL;
+    }
+    af_parked=0;
+}
+static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
+    E7Prepared *t=ctx;
+    *out=t;
+    if (plan->target==E7_FACTORY) return E7_OK;
+    if (t->rebind) {
+        // A policy change keeps the already committed image. No SD handle
+        // and no second 1.5 MiB copy while live view owns the remaining RAM.
+        if (!ticket() || !t->slot || t->slot!=zsp_log.active || af_stamp.media!=accepted ||
+            !m5_open(M5_LOAD(af_owner->m.epoch)) || af_owner->m.diag.hs!=M5_RX5)
+            return E7_STALE;
+        t->work.candidate=af_loaded;
+        return af_subject(&t->subject,&af_loaded,plan->stamp.activation,
+                          af_loaded_rank,t->options) ? E7_OK:E7_REJECT;
+    }
+    af_parked=1;
+    for (unsigned i=0;i<64 && (af_preview_refs || ux.dirty[0] || ux.dirty[1]);i++)
+        if (!ticket() || fx_port_task_delay_ticks(1)!=FX_OK) break;
+    if (atomic_load(&af_preview_refs) || ux.dirty[0] || ux.dirty[1]) {
+        af_parked=0;
+        return E7_BUSY;
+    }
+    void *stage=pool0_begin(&pool0,&af_ops,accepted);
+    if (!stage) { af_parked=0; return E7_BUSY; }
+    t->work.data.stage=stage;
+    t->work.data.full=true;
+    unsigned tail=z5_pool_remaining();
+    zsp_log.low=tail;
+    if (tail<=P0_FLOOR || ((uintptr_t)stage&7) || !m3_lock(true)) {
+        af_release(ctx,t);
+        return E7_BUSY;
+    }
+    unsigned rc=load_slot(&t->work,t->slot);
+    struct zsp_info *m=&t->work.candidate;
+    if (!rc && !zsp_equal(m->item.key,zsp_items.slot[t->slot].key,32)) rc=Z_STALE;
+    uint64_t rank=0;
+    if (!rc) rc=af_sidecar(t->slot,&t->work,&rank);
+    m3_unlock(true);
+    if (!rc && !af_subject(&t->subject,m,plan->stamp.activation,rank,t->options)) rc=Z_POLICY;
+    if (!rc && !ticket()) rc=Z_CANCELED;
+    if (rc) { t->token=rc; af_release(ctx,t); return E7_REJECT; }
+    af_ranked=rank!=0;
+    af_owner->fk.staging_raw=stage;
+    af_owner->fk.candidate_crc=m->body_crc;
+    slim.offset=ZSP_MODEL;
+    memcpy(slim.model_sha,t->work.data.digest,32);
+    return E7_OK;
+}
+static bool af_phase(E7Prepared *t,unsigned phase,unsigned mode,uint64_t deadline) {
+    M5State *m=&af_owner->m;
+    M5_STORE(m->diag.phase,phase);
+    uint64_t start=af_clock();
+    bool ok=start<deadline && m5_valid(m,t->epoch) &&
+        m5_step(af_owner,phase,mode,t->epoch,&t->progress);
+    uint64_t end=af_clock();
+    if (phase>=M5_CLOSE && phase<=M5_WAIT) m->diag.elapsed[phase-1]=(unsigned)(end-start);
+    if (!ok || end>=deadline || !m5_valid(m,t->epoch) ||
+        (mode==M5_ON && (M5_LOAD(m->stop_timeout) || !af_media(af_owner)))) {
+        m->diag.last_fault=phase;
+        return false;
+    }
+    return true;
+}
+static int32_t af_close(void *ctx,E7Prepared *t,uint64_t deadline,uint64_t *health) {
+    (void)ctx;
+    M5State *m=&af_owner->m;
+    struct fk_control *c=&af_owner->fk;
+    unsigned idle=0;
+    if (!fk_boot_ready() || !m5_layout() || !headers_ok() || M5_READY!=1 ||
+        (M5_RESET&1) || LOAD(c->ipu.gap) || af_clock()>=deadline ||
+        !z5_compare32((_Atomic unsigned *)&m->diag.owner,&idle,1)) return E7_BUSY;
+    // The observer is installed after native boot DMA. Reservations
+    // and pending jobs are still drained before touching either buffer.
+    c->baseline_dma=LOAD(c->ipu.dma);
+    c->baseline_reset=LOAD(c->ipu.resets);
+    t->started=af_clock();
+    t->previous=M5_LOAD(m->epoch);
+    if (!(t->previous&M5_CLOSED) && !m->diag.conflict &&
+        af_close_word(&c->ipu.gate_word)) {
+        z5_add((_Atomic unsigned *)&c->telemetry.snapshot_seq,1);
+        M5_READY=0;
+        M5_DSB();
+        t->epoch=m5_revoke(m);
+        *health=t->epoch;
+        t->progress=M5_DID_CLOSE;
+        if (!t->rebind) m->diag.hs=M5_DISARMED;
+        m->diag.hs_epoch=t->epoch;
+        return E7_OK;
+    }
+    M5_STORE(m->diag.owner,0);
+    return E7_BUSY;
+}
+static int32_t af_drain(void *ctx,E7Prepared *t,uint64_t deadline,E7Drain *out) {
+    (void)ctx;
+    struct fk_ipu *p=&af_owner->fk.ipu;
+    if (!af_phase(t,M5_DRAIN,M5_STOCK,deadline)) return E7_BUSY;
+    *out=(E7Drain){t->epoch,LOAD(p->submits),LOAD(p->completes),LOAD(p->pending),
+        LOAD(p->gate_word)&~CLOSED,LOAD(p->service),0,(unsigned)(M5_LOAD(af_owner->m.epoch)&65535),
+        LOAD(p->gap)};
+    return E7_OK;
+}
+static int32_t af_compare(void *ctx,E7Prepared *t,uint64_t deadline,uint32_t *result) {
+    (void)ctx;
+    if (af_clock()>=deadline || !af_media(af_owner) || !m5_valid(&af_owner->m,t->epoch))
+        return E7_STALE;
+    // Only an explicit policy change can reuse the existing verified model.
+    // Compare both role buffers under the drained gate. A mismatch must
+    // restore ROM, never attempt apply() with a missing staging allocation.
+    if (t->rebind) {
+        M5State *m=&af_owner->m;
+        if (!(t->previous&M5_FURRY) || m->diag.hs!=M5_RX5 || !m->profile ||
+            af_loaded.body_crc!=m->diag.model_crc || !headers_ok() ||
+            zsp_crc(NC_BODY,FK_PAYLOAD)!=af_loaded.body_crc ||
+            zsp_crc((const uint8_t *)M5_BA,0x80000)!=m->diag.image_crc ||
+            !m5_valid(m,t->epoch) || af_clock()>=deadline) return E7_UNCERTAIN;
+    }
+    *result=t->rebind ? E7_MATCH:E7_DIFFERENT;
+    return E7_OK;
+}
+static int32_t af_transfer(E7Prepared *t,unsigned mode,uint64_t deadline) {
+    M5State *m=&af_owner->m;
+    m->intent=mode;
+    m->diag.hs=M5_DISARMED;
+    m->diag.hs_epoch=t->epoch;
+    for (unsigned phase=M5_STOP;phase<=M5_WAIT;phase++)
+        if (!af_phase(t,phase,mode,deadline)) return E7_UNCERTAIN;
+    return E7_OK;
+}
+static int32_t af_apply(void *ctx,E7Prepared *t,uint64_t deadline) {
+    (void)ctx;
+    return af_transfer(t,M5_ON,deadline);
+}
+static int32_t af_restore(void *ctx,E7Prepared *t,uint64_t deadline) {
+    (void)ctx;
+    return af_transfer(t,M5_STOCK,deadline);
+}
+static int32_t af_verify(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline) {
+    (void)ctx;
+    Resident *r=af_owner;
+    if (M5_READY || (M5_RESET&1) || r->m.intent!=(unsigned)(target==E7_SELECTED) ||
+        M5_LOAD(r->m.diag.hs)!=M5_RX5 || M5_LOAD(r->m.epoch)!=t->epoch ||
+        !quiet(&r->fk,LOAD(r->fk.ipu.seq)) || af_clock()>=deadline) return E7_UNCERTAIN;
+    return E7_OK;
+}
+static int32_t af_bind(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline) {
+    (void)ctx;
+    if (af_clock()>=deadline) return E7_TIMEOUT;
+    bool advanced=target==E7_SELECTED && t->subject.advanced;
+    if (advanced) {
+        E7Zsp2 *z=&t->subject.source;
+        E7Session s={.epoch=(unsigned)af_lease,.subject_id=z->id_key,.model=z->model,
+            .enabled=bh02d.capabilities,.min_eye_px=bh02d.requested_min_eye_px,
+            .header_crc=z->header_crc,.parameter_crc=z->parameter_crc,.scene=t->work.candidate.af[3],
+            .style=t->work.candidate.af[4],.options=t->work.candidate.af[5]};
+        for (unsigned i=0;i<6;i++) s.source[i]=(int8_t)((int)((z->parts>>(3*i))&7)-1);
+        if (bh02d.on_activate(&af_context,&s)) return E7_REJECT;
+    } else bh02d.on_deactivate(&af_context,E7_STOP_SWITCH);
+    if (!bh_begin(&af_probe,(unsigned)af_lease,advanced)) return E7_BUSY;
+    af_advanced=advanced;
+    return E7_OK;
+}
+static void af_open(Resident *r,E7Prepared *t) {
+    uint64_t elapsed=af_clock()-t->started;
+    if (elapsed>r->fk.telemetry.max_gate_us) r->fk.telemetry.max_gate_us=(uint32_t)elapsed;
+    M5_STORE(r->m.diag.phase,M5_IDLE);
+    M5_DSB();
+    M5_READY=1;
+    M5_DSB();
+    z5_and((_Atomic unsigned *)&r->fk.ipu.gate_word,~CLOSED);
+    M5_STORE(r->m.diag.owner,0);
+    z5_add((_Atomic unsigned *)&r->fk.telemetry.snapshot_seq,1);
+}
+static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health,
+                         uint32_t target,uint64_t deadline) {
+    (void)ctx;
+    Resident *r=af_owner;
+    M5State *m=&r->m;
+    if (!health || health!=t->epoch || !healthy(&r->fk) || M5_RESET&1 ||
+        M5_READY || !m5_valid(m,health) || af_clock()>=deadline) return E7_UNCERTAIN;
+    if (target!=E7_FACTORY && (!af_media(r) || p->stamp.media!=accepted ||
+        p->stamp.lease!=af_lease)) return E7_STALE;
+    if (target==E7_PREVIOUS) {
+        if (t->progress&M5_DID_STOP) return E7_REJECT;
+        uintptr_t old=M5_LOAD(m->epoch);
+        if ((old&~UINT64_C(65535))!=health ||
+            !z5_compare64((_Atomic uintptr_t *)&m->epoch,&old,
+                          (old&~(M5_CLOSED|M5_FURRY))|(t->previous&M5_FURRY))) return E7_BUSY;
+        af_open(r,t);
+        return E7_OK;
+    }
+    unsigned on=target==E7_SELECTED;
+    if (af_verify(ctx,t,target,deadline)) return E7_UNCERTAIN;
+    M5_STORE(m->diag.phase,M5_PUBLISH);
+    if (on && t->rebind) memset(m->bh,0,sizeof m->bh);
+    if (!m5_commit(m,health,on)) return E7_UNCERTAIN;
+    if (on) {
+        af_loaded=t->work.candidate;
+        af_loaded_rank=t->subject.models[1].asset;
+    }
+    m->profile=on; m->proof=7; m->live++;
+    if (on) ++m->diag.commits; else ++m->diag.restores;
+    af_stamp=p->stamp;
+    af_refresh_pending=true;
+    af_options=t->options;
+    zsp_log.active=on ? t->slot:0;
+    zsp_log.basic=on && !af_advanced;
+    slim.generation=(unsigned)af_stamp.activation;
+    z5_add(&zsp_log.publishes,1);
+    af_open(r,t);
+    return E7_OK;
+}
+static int32_t af_refresh(void *ctx,E7Stamp stamp,uint64_t deadline) {
+    (void)ctx;
+    if (af_clock()>=deadline || !e7_same_stamp(stamp,af_stamp)) return E7_STALE;
+    af_icon_update();
+    af_refresh_pending=false;
+    return E7_OK;
+}
+static void af_isolate(void *ctx,uint64_t resources) {
+    (void)ctx; (void)resources;
+    Resident *r=af_owner;
+    z5_or((_Atomic unsigned *)&r->fk.ipu.gate_word,CLOSED);
+    M5_READY=0;
+    (void)m5_revoke(&r->m);
+    M5_STORE(r->m.diag.phase,M5_FAULT);
+    af_advanced=0;
+    bh_end(&af_probe);
+    zsp_log.active=0;
+    zsp_log.revoked=1;
+    af_icon_update();
+}
+static const E7SubjectPortV0 af_port={
+    E7_PORT_REVISION,sizeof(E7SubjectPortV0),E7_PORT_LIVE,&af_tx,
+    af_reserve,af_unreserve,af_prepare,af_release,af_close,af_drain,af_compare,af_apply,
+    af_restore,af_verify,af_bind,af_commit,af_refresh,af_isolate};
+static unsigned af_change(unsigned slot,unsigned options) {
+    if (slot>8 || (slot && zsp_items.status[slot])) return Z_DENIED;
+    if (slot && !ticket()) return Z_CANCELED;
+    if (!slot && !zsp_log.active) { af_options=options; return Z_OK; }
+    bool same=slot && slot==zsp_log.active && ((options^af_options)&V52_BH);
+    af_tx=(E7Prepared){.slot=slot,.options=options,.rebind=same};
+    E7Plan plan={.request=af_lease+1,.stamp={af_stamp.activation+1,1,accepted,0},
+        .mode=E7_PHOTO,.target=slot ? E7_SELECTED:E7_FACTORY,.reason=E7_CHANGE,
+        .package=slot ? &af_tx.subject.package:NULL};
+    uint64_t now=af_clock();
+    int32_t rc=af_switch(&af_port,&plan,now+12000000,now+18000000);
+    if (!rc) return Z_OK;
+    if (af_tx.token) return af_tx.token;
+    if (af_owner->m.diag.phase==M5_FAULT) return Z_ISOLATED;
+    return rc==E7_BUSY ? Z_BUSY:rc==E7_STALE ? Z_CANCELED:Z_RESTORED;
+}
+static void withdraw(void) {
+    if (!af_owner) return;
+    af_icon_update();
+    if (zsp_log.active && af_change(0,af_options)) {
+        if (af_owner->m.diag.phase!=M5_FAULT) af_isolate(NULL,1);
+        zsp_log.result=Z_ISOLATED;
+    }
+    bh_end(&af_probe);
+}
+bool af_toggle(unsigned bit) {
+    unsigned empty=0;
+    return (bit==V52_BH || bit==V52_WOLF) && zsp_log.ready && !zsp_log.revoked &&
+           z5_compare32(&zsp_log.request,&empty,16+bit);
+}
+#include "v050/persist.inc"
+static void af_request(unsigned request) {
+    unsigned slot=zsp_log.active,options=af_options,rc=Z_OK;
+    if (request<=9) slot=request-1;
+    else options^=request-16;
+    if (request==16+V52_WOLF) { af_options=options; af_icon_update(); }
+    else rc=af_change(slot,options);
+    if (!rc) {
+        if (m3_lock(true)) {
+            if (!save_slot(slot)) rc=Z_VOLATILE;
+            m3_unlock(true);
+        } else rc=Z_VOLATILE;
+    }
+    zsp_log.result=rc;
+    zsp_log.request=0;
+}
+static void initial_slot(void) {
+    uint8_t data[V52_CONFIG];
+    char path[]="A:\\FURRYKON\\AF.CFG";
+    path[0]=z5_drive;
+    unsigned n=0,slot,options;
+    if (!m3_lock(true)) { zsp_log.result=Z_BUSY; return; }
+    int rc=load(NULL,guard,path,data,sizeof data,&n);
+    m3_unlock(true);
+    if (rc==1) return;
+    if (rc || !af_decode(data,n,&slot,&options)) { zsp_log.result=Z_CONFIG; return; }
+    af_options=options;
+    zsp_log.result=af_change(slot,options);
+}

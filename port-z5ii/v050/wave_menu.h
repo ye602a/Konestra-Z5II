@@ -30,7 +30,13 @@ static inline const char *wave_home(bool zh,unsigned page,unsigned safe) {
 }
 static inline unsigned wave_rows(unsigned page) {
     /* Includes Back, excludes transient status (painted in place). */
-    static const uint8_t rows[W_HOME_COUNT]={11,4,4,2,0,6,
+    static const uint8_t rows[W_HOME_COUNT]={
+#ifdef Z5_V052
+        14,
+#else
+        11,
+#endif
+        4,4,2,0,6,
 #ifdef Z5_DEV
         9,
 #endif
@@ -62,6 +68,9 @@ static inline const char *wave_readonly(bool zh,unsigned page,unsigned row) {
         {"Konestra for Z5II v0.5.0","Fenestra 开放相机扩展","FurryKON / Emulora (Spektra)",
          "开源项目 / 共享共建","github.com/ye602a/Konestra-Z5II"}
     };
+#ifdef Z5_V052
+    if (page==W_ABOUT && !row) return "Konestra Z5II v0.5.2 FurryKON";
+#endif
     if (page==W_ABOUT && row<5) return about[zh][row];
     if (page==W_COLOR && row<3) {
         if (!row) return "Emulora (Spektra)";

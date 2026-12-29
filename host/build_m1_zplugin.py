@@ -311,7 +311,7 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
     if profile in v050.UNITS:
         expected = v050.hooks(profile)
         v050.check_pages(eg)
-        if profile in v050.v051.UNITS:
+        if profile in v050.WAVE:
             v050.v051.check(eg)
     if profile in ("m2-base", "m2-full"):
         for name, site, offset in (m2_sites.full_hooks() if profile == "m2-full" else m2_sites.guards()):
@@ -324,14 +324,18 @@ def materialize(eg: bytes, fragment: bytes, recipe: dict, profile: str) -> bytes
              and recipe.get("hooks")==expected, "incorrect M1 layout or profile")
     _require(len(eg)==EG_SIZE and sha256_hex(eg)==recipe.get("firmware")==STOCK_EG_SHA256,
              "wrong firmware")
-    _require(0x500c <= len(fragment) <= CONTROL_PAGE_VA-origin and
+    limit = 0xf000 if profile in v050.v052.UNITS else CONTROL_PAGE_VA-origin
+    _require(0x500c <= len(fragment) <= limit and
              recipe.get("fragment_sha256")==sha256_hex(fragment), "bad fragment")
     start = origin-EG_BASE_VA
     _require(not any(eg[UNIT31_VA_MIN-EG_BASE_VA:CONTROL_PAGE_END-EG_BASE_VA]), "dirty Unit 31")
     if profile in ("m2-base", "m2-dynamic", "m2-full"):
         check_sites(eg, profile == "m2-full")
     image = bytearray(eg)
-    image[start:start+len(fragment)] = fragment
+    high = fragment[:0x7000] if profile in v050.v052.UNITS else fragment
+    image[start:start+len(high)] = high
+    if profile in v050.v052.UNITS:
+        v050.v052.apply(image, eg, fragment[0x7000:], recipe["v052"])
     for name, (site, entry, slot) in expected.items():
         if name=="tkhd" or name in v050.v051.CALLS:
             word, = struct.unpack_from("<I", eg, site-EG_BASE_VA)

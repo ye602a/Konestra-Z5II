@@ -116,10 +116,13 @@ def companion(out, loader, recipe, profile, *, _check_installed=False):
         f.read_bytes() for f in sorted(PORT.iterdir()) if f.suffix in (".h", ".c", ".S"))).hexdigest()[:8]
     if slim:
         # Changes to the reader or fixed veneers must invalidate the NOR tag.
-        slim_reader = v050.reader(out)
+        slim_reader = v050.reader(out,profile)
+        low = b""
+        if profile in v050.v052.UNITS:
+            low, layout = v050.v052.low(out)
         slim_tail = v050.tail(out,profile)
         tag = "v5-" + hashlib.sha256(loader + profile.encode() + slim_reader.read_bytes()
-                                      + slim_tail.read_bytes()).hexdigest()[:8]
+                                      + slim_tail.read_bytes()+low).hexdigest()[:8]
     if m5:
         import m5a_build
         tag = f"m5-{m5a_build.identity():08x}"
@@ -160,7 +163,7 @@ def companion(out, loader, recipe, profile, *, _check_installed=False):
         extra = [f"--defsym={name}_continue={site+4:#x}" for name, (site, _, _) in v050.ROUTES.items()
                  if name not in ("tkhd", "text")]
         extra.extend(("--defsym=stock_copy=0x40ce6680", "--gc-sections"))
-        if profile in v050.v051.UNITS:
+        if profile in v050.WAVE:
             extra.extend(f"--defsym={k}_continue={va+4:#x}"
                          for k,(va,_,word) in v050.v051.ROUTES.items() if word)
             extra.extend(f"--defsym=stock_{k}={va:#x}" for k,va in v050.v051.CALLS.items())
@@ -255,7 +258,10 @@ SECTIONS {
             probe, metadata = companion(out, loader, recipe, profile, _check_installed=True)
             if hashlib.sha256(probe).hexdigest() == pinned:
                 return probe, metadata
-    return image, dict(**({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
+    if profile in v050.v052.UNITS:
+        image = image.ljust(0x7000, b"\0") + low
+    return image, dict(**({"v052":layout} if profile in v050.v052.UNITS else {}),
+                       **({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
                        firmware=recipe["firmware"], origin=hex(ORIGIN), control=recipe["control"],
                        fragment_sha256=hashlib.sha256(image).hexdigest(), hooks=hooks,
                        policy="async-event-25", tail_bytes=len(tail), sections=sections,

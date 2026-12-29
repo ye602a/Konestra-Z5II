@@ -60,7 +60,7 @@ def trial(root,stock,profile):
         u.emu_start(site,end,count=40000)
         require(u.reg_read(PC)==end,f"did not return {site:x}")
         return u.reg_read(X0)
-    if profile in (v050.DEV,v050.v051.DEV):
+    if profile in (v050.DEV,*v050.PTP):
         d = invoke(0x40803f68,0x94f0)
         require(v050.ORIGIN<=d<0x401fd000 and u.mem_read(d,8)==struct.pack("<II",0x94f0,1),"lookup")
         check, = struct.unpack("<Q",u.mem_read(d+40,8))
@@ -81,7 +81,7 @@ def trial(root,stock,profile):
     probe = v050.ORIGIN+384
     off=probe-pack.EG_BASE_VA
     window = list(dis.disasm(image[off:off+36],probe))
-    loads = list(dis.disasm(image[off+64:off+64+(88 if profile in v050.v051.UNITS else 76)],probe+64))
+    loads = list(dis.disasm(image[off+64:off+64+(88 if profile in v050.WAVE else 76)],probe+64))
     require([i.mnemonic for i in window]==["mrs","msr","mrs","at","isb","mrs","msr","isb","b"]
             and window[5].op_str=="x17, par_el1" and window[6].op_str=="par_el1, x10"
             and window[8].operands[0].imm==probe+64 and
@@ -92,7 +92,7 @@ def trial(root,stock,profile):
         machine.reg_write(X0+17,pa)
         machine.reg_write(PC,address+4)
     u.hook_add(UC_HOOK_CODE,translate,begin=probe+20,end=probe+20)
-    if profile in v050.v051.UNITS:
+    if profile in v050.WAVE:
         from v051_arm64 import exercise
         # Resolve the same compact Core ABI as the SD loader. In particular,
         # the UX projection and restore paths use the real fx_memcpy.
@@ -109,6 +109,9 @@ def trial(root,stock,profile):
             target=cheader+struct.unpack_from("<Q",core,pos+8)[0]
             require(core.count(ident)==1 and 48<=target<csize,"Core export")
             put(DDR+slots+j*8,DDR+0x80000+target,"<Q")
+        if profile in v050.v052.UNITS:
+            import v052_arm64
+            v052_arm64.exercise(u,stock,image,recipe,meta['port'],DDR)
         exercise(u,stock,sym,DDR,STACK,CTRL,RET)
     # These are the bytes from the package. Only slot data may change.
     for name,(site,entry,word) in v050.ROUTES.items():
@@ -165,7 +168,7 @@ def trial(root,stock,profile):
         require(struct.unpack("<I",u.mem_read(icon+8,4))==(first,) and
                 struct.unpack("<5I",u.mem_read(icon+0xd0,20))==(first,first+1,first+1,first,0),
                 "slider")
-    for parity in (() if profile in v050.v051.UNITS else (1,0)):
+    for parity in (() if profile in v050.WAVE else (1,0)):
         require(invoke(DDR+sym["v050_help"],HOLDER)==1 and
                 invoke(DDR+sym["v050_help_visible"])==parity,"help toggle")
     put(CTRL+v050.SLOTS["tkhd"],DDR+sym["v050_copy"],"<Q")
@@ -204,7 +207,7 @@ def trial(root,stock,profile):
         addr=machine.reg_read(src)
         machine.reg_write(dst,0xa1702b000 if addr in (CTRL,alias) else addr&~4095)
         machine.reg_write(PC,pc+4)
-    for i in dis.disasm(fragment[0x5000:],0x401fd000):
+    for i in dis.disasm(fragment[0x5000:0x7000],0x401fd000):
         if i.mnemonic=="at":
             probe=i.address,X0+int(i.op_str.split(", x")[1])
         if probe and i.mnemonic=="mrs" and "par_el1" in i.op_str and i.address-probe[0]<=12:
@@ -389,6 +392,7 @@ def trial(root,stock,profile):
 if __name__=="__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--build-dir",type=Path,required=True)
+    cli.add_argument("--profile",choices=tuple(v050.UNITS),action="append")
     args = cli.parse_args()
     stock = pack.load_stock_eg(Path(os.environ["Z5II_P0"]))
     v050.check_pages(stock)
@@ -402,5 +406,5 @@ if __name__=="__main__":
         require("0x402e6000" in str(exc),"wrong preimage guard")
     else:
         raise ValueError("mutable rename preimage")
-    for profile in v050.UNITS:
+    for profile in args.profile or v050.UNITS:
         trial(args.build_dir,stock,profile)

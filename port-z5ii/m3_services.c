@@ -9,7 +9,13 @@
 #include "m3_status.h"
 #include "bindings.h"
 
-M3Power m3_power={.cache=&z5_power_cache,.read=z5_power_read_local};
+M3Power m3_power={
+    .cache=&z5_power_cache,
+    .read=z5_power_read_local,
+#ifdef Z5_V052
+    .users={[M3_POWER_USERS-1]={.owner=UINT64_MAX,.floor=11}},
+#endif
+};
 static M3Files files;
 enum { BUFFERS=M3_BUFFERS, OWNER_BYTES=16384, TOTAL_BYTES=M3_MEMORY_BYTES, TIMERS=4, QUEUE=2 };
 typedef struct { uint64_t id; unsigned bytes; uint8_t *data; } Buffer;

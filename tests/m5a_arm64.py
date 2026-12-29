@@ -102,7 +102,7 @@ def movement(env):
         print("PASS real C194/C218, A694=0, resident copy mode",mode,digests,flush=True)
 
 
-def af(env):
+def af(env,roi_base=fw.ROI):
     u,stock,image,sym,put,get,run,hook = env
     tables,constants = fw.reference()
     for pc,table in zip(fw.OLD,tables):
@@ -226,7 +226,7 @@ def af(env):
     install("gold")
     base = fw.OLD[1]
     roi_out = [wide(*d) for d in dims]
-    base = fw.ROI
+    base = roi_base
     install("candidate")
     for key,val in zip(dims,roi_out):
         test = wide(*key)

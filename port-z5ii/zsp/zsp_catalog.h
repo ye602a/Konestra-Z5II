@@ -45,6 +45,9 @@ struct zsp_info {
     char id[65];
     uint32_t revision;
     uint8_t af[12];
+#ifdef Z5_V052
+    uint32_t header_crc, parameter_crc, body_crc;
+#endif
 };
 struct zsp_catalog {
     struct zsp_entry slot[9];
@@ -52,6 +55,9 @@ struct zsp_catalog {
 };
 struct zsp_data {
 #ifdef Z5_V050
+    #ifdef Z5_V052
+    bool full;
+    #endif
     uint8_t *stage; /* one 64 KiB window, never a full legacy body */
     uint8_t digest[32];
     bool (*chunk)(unsigned,const uint8_t *,unsigned);
@@ -82,6 +88,9 @@ struct zsp_choice {
     unsigned request; /* only legacy: 1 pinned, 3 extended */
     uint8_t key[32];
 };
+#ifdef Z5_V052
+bool v052_rank_valid(const uint8_t *,const uint8_t *);
+#endif
 uint32_t zsp_crc(const uint8_t *, unsigned);
 void zsp_sha(const uint8_t *, unsigned, uint8_t out[32]);
 bool zsp_equal(const void *, const void *, unsigned);

@@ -46,7 +46,7 @@ def vectors(profile, folder, count=3):
     return subjects
 
 
-def read_cfg(image):
+def read_cfg(image,prefix="ACTIVE",length=48):
     with image.open("rb") as f:
         f.seek(card.START*512 + m2_exfat.HEAP + 6*m2_exfat.CLUSTER)
         raw = f.read(m2_exfat.CLUSTER)
@@ -58,11 +58,11 @@ def read_cfg(image):
                 continue
             entry = raw[offset:offset+96]
             name = entry[66:66+2*entry[35]].decode("utf-16le")
-            if name!="ACTIVE.CFG" and not name.startswith("ACTIVE.TM"):
+            if name!=prefix+".CFG" and not name.startswith(prefix+".TM"):
                 continue
             cluster, size = struct.unpack_from("<IQ", entry, 52)
-            valid_size = size==48 if name=="ACTIVE.CFG" else 0<size<=48
-            ensure(valid_size and cluster >= 2 and name not in found, "KAC1 entry")
+            valid_size = size==length if name==prefix+".CFG" else 0<size<=length
+            ensure(valid_size and cluster >= 2 and name not in found, prefix+" entry")
             f.seek(card.START*512 + m2_exfat.HEAP + (cluster-2)*m2_exfat.CLUSTER)
             found[name] = f.read(size)
         print("exFAT", {k:v.hex() for k,v in found.items()}, flush=True)

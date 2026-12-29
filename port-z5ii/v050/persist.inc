@@ -5,12 +5,19 @@
  * creation of the absent name, the entire transaction, and any rollback. */
 static __attribute__((noinline)) bool save_slot(unsigned slot) {
     if (!ticket() || m3_power_file_refused(&m3_power)) return false;
+#ifdef Z5_V052
+    char path[]="A:\\FURRYKON\\AF.CFG",tmp[]="A:\\FURRYKON\\AF.TMP",dir[]="A:\\FURRYKON";
+    uint8_t data[V52_CONFIG],back[V52_CONFIG];
+    af_encode(data,slot,af_options);
+    path[0]=tmp[0]=dir[0]=z5_drive;
+#else
     char path[]="A:\\FURRYKON\\ACTIVE.CFG",tmp[]="A:\\FURRYKON\\ACTIVE.TMP",dir[]="A:\\FURRYKON";
     path[0]=tmp[0]=dir[0]=z5_drive;
     uint8_t data[ZSP_CFG],back[ZSP_CFG];
     struct zsp_choice c={.slot=slot};
     memcpy(c.key,zsp_items.slot[slot].key,32);
     zsp_encode(data,&c);
+#endif
     (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
     M3Media m=m3_media();
     int fd=v050_create_temp(&m,tmp,sizeof tmp-2);

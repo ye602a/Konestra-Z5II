@@ -32,12 +32,12 @@ RESIDENT={"pc-eject":(83,27),"main-eject":(1458,27),"settings-wake":(1588,8),
           "main-wake":(1458,8),"settings-eject":(1588,27),"ux-eject":(1588,27)}
 EARLY={"start8":8,"start11":11,"start89":8}
 OBSERVE=("observe","observe-long","observe-alias")
-EVENTS={"drain31":8,"shutdown":8,"eject":27,"peer":27,"wake":8,"generation":23,"lost32":31,
+EVENTS={"af-eject":27,"drain31":8,"shutdown":8,"eject":27,"peer":27,"wake":8,"generation":23,"lost32":31,
         **{key:v[1] for key,v in RESIDENT.items()},**EARLY}
 BUSY={"busy":101,"busy-short":3}
 UX_ERRORS=("ux-full","ux-rename")
 UX_SETTINGS=("ux","ux-zh",*UX_ERRORS)
-CASES=(*BUSY,*UX_SETTINGS,"ux-neutral","ux-invalid","ux-bad-lut",*VIDEO,*RESIDENT,*EARLY,"drain31","generation","lost32","persist","low","observe-long","observe-alias","cold","zsp","fault","expanded","Q3-format","no-card","safe","crash","stale-zero","plugins",
+CASES=("af","af-busy","af-eject",*BUSY,*UX_SETTINGS,"ux-neutral","ux-invalid","ux-bad-lut",*VIDEO,*RESIDENT,*EARLY,"drain31","generation","lost32","persist","low","observe-long","observe-alias","cold","zsp","fault","expanded","Q3-format","no-card","safe","crash","stale-zero","plugins",
        "observe","help","slider","bad-config","vnvm","strict","corrupt","shutdown","eject","stale","s02","rich","bad-key","short","mixed","invalid","probe","peer","wake")
 FLOOR=7864320
 
@@ -106,17 +106,54 @@ class Trial(zsp.Trial):
     def stage(self,images,manifest):
         # M5-A baseline uses stock contents and no accelerator fake.
         m2_base.Display.stage(self,images,manifest)
-        if self.args.case in (*VIDEO,*EVENTS,"help","persist","low","ux-zh","ux-rename") or (self.args.case in BUSY and not self.args.replay):
+        self.initial_rx=0
+        if self.args.case in ("af","af-eject"):
+            self.stage_responses(images)
+        if self.args.case in (*VIDEO,*EVENTS,"af","help","persist","low","ux-zh","ux-rename") or (self.args.case in BUSY and not self.args.replay):
             self.stage_input(images,manifest["port"])
         if self.args.case=="ux-neutral":
             self.stage_neutral(images,manifest["port"]["slim"])
         # Include every code page in U31 and the PTP page. Keep the data
         # page 0x401ff000 out of this check. Capture anonymous input
         # producers after setup, before the QEMU process can execute.
-        pages=(*fw.PAGES,*(fw.v051.PAGES if self.args.profile in fw.v051.UNITS else ()),0x403e6000,0x40d63000,0x40803000,*range(0x401f8000,0x401ff000,4096))
+        pages=(*fw.PAGES,*(fw.v051.PAGES if self.args.profile in fw.WAVE else ()),0x403e6000,0x40d63000,0x40803000,*range(0x401f8000,0x401ff000,4096))
         if self.args.case=="ux-neutral":
             pages=(*pages,0x40ca3000)
+        if self.args.profile in fw.v052.UNITS:
+            import m4_build, m5a_build
+            sites=(*fw.v052.ICONS,*m5a_build.SITES,*(v[0] for v in m4_build.SITES.values()))
+            pages=(*pages,*range(0x401f0000,0x401f8000,4096),*(site&~4095 for site in sites))
         self.fixed={page:sha(images["eg"][page-0x40160000:page-0x40160000+4096]) for page in pages}
+
+    def stage_responses(self,images):
+        # The disposable triplet below is never passed to a builder.
+        from m5a_build import branch
+        image=bytearray(images["eg"])
+        entry=0x401c9000
+        pos=entry-0x40160000
+        with tempfile.TemporaryDirectory() as tmp:
+            elf=Path(tmp)/"responses.elf"
+            src=Path(__file__).with_name("v052_responses.c")
+            subprocess.run(["clang-21","--target=aarch64-none-elf","-Oz","-Wall","-Werror",
+                            "-ffreestanding","-mgeneral-regs-only","-nostdlib","-fuse-ld=lld",
+                            "-I",src.parents[1]/"port-z5ii","-DM5_BUILD=0x05200001u",
+                            f"-Wl,-Ttext={entry:#x},--defsym=rx_continue=0x40c9a5e8,-e,initial_rx",
+                            src,"-o",elf],check=True)
+            subprocess.run(["llvm-objcopy","-O","binary",elf,elf.with_suffix(".bin")],check=True)
+            blob=elf.with_suffix(".bin").read_bytes()
+            listing=subprocess.check_output(["llvm-nm","--defined-only",elf],text=True).splitlines()
+            symbols={name:int(a,16) for a,_,name in (line.split() for line in listing)}
+        ensure(len(blob)<=4096 and not any(image[pos:pos+4096]),"anonymous reply space")
+        image[pos:pos+len(blob)]=blob
+        for site,original,dst in ((0x40c9a5e4,0x129bffe8,"boot_return"),
+                                  (0x40c0c2a4,0xd65f03c0,"cold_rx"),
+                                  (0x40c9ae24,0xd65f03c0,"unavailable")):
+            index=site-0x40160000
+            ensure(struct.unpack_from("<I",image,index)[0]==original,"RX continuation")
+            struct.pack_into("<I",image,index,branch(site,symbols[dst]))
+        self.initial_rx=symbols["initial_rx"]
+        print("anonymous synthetic IPU responses",len(blob),sha(blob),flush=True)
+        images["eg"]=bytes(image)
 
     def stage_neutral(self,images,symbols):
         # Sparse jobs, the mask observer and a single RAM reset are confined to this
@@ -163,6 +200,12 @@ class Trial(zsp.Trial):
         defines=[f"-D{key}_DELTA={symbols[name]-symbols['v050_format']}" for key,name in
                  (("POWER","m3_power"),("LOCK","m3_lock"),("UNLOCK","m3_unlock"),
                   ("SAVE","save_slot"),("SELECT","zsp_select"))]
+        if self.initial_rx:
+            defines.append(f"-DINITIAL_RX={self.initial_rx}")
+            if self.args.af_controls:
+                for key,offset in (("TOGGLE",port["af"]["af_toggle"]),("LOG",port["subjects"]["diag"]),
+                                   ("FLAGS",port["af"]["af_options"])):
+                    defines.append(f"-DAF_{key}={offset-symbols['v050_format']}")
         defines+= [f"-DBUSY={BUSY.get(case,0)}",f"-DCJK={int(case=='ux-zh')}",
                     f"-DREJECT_UX={int(case=='ux-rename')}",
                     f"-DPUBLISH_DELTA={symbols['z5_menu_publish']-symbols['v050_format']}"]
@@ -252,7 +295,7 @@ class Trial(zsp.Trial):
         ensure(slider==[expected] and entries==[self.port+self.meta["slim"]["v050_help"]],"private slider/help")
 
     def matches(self,state,step):
-        if self.args.profile in fw.v051.UNITS and step.page==proof.HELLO:
+        if self.args.profile in fw.WAVE and step.page==proof.HELLO:
             ids=[*range(0x7fa0,0x7faa),0x7ff3]
             if state.get("count")!=11 or state.get("rows")!=ids:
                 return False
@@ -331,7 +374,7 @@ class Trial(zsp.Trial):
         self.pc_masks=hidden
 
     def navigate(self,q,stats):
-        if self.args.profile in fw.v051.UNITS:
+        if self.args.profile in fw.WAVE:
             import v051_menu
             return v051_menu.navigate(self,q,stats,pool)
         self.stats,self.qmp=stats,q
@@ -512,7 +555,7 @@ class Trial(zsp.Trial):
             print("FX_BUSY",count,state.get("control"),state.get("port"),q.words(boot.CTRL+0x7c4,1))
             ensure(count==BUSY[case] and q.words(boot.CTRL+0x7c4,1)==[0],"UX route during BUSY")
             if case=="busy":
-                if self.args.profile in fw.v051.UNITS:
+                if self.args.profile in fw.WAVE:
                     self.pc_clean(q)
                     ensure(q.words(boot.CTRL+0x768,4)==[0]*4 and q.words(boot.CTRL+0x7c4,1)==[0],
                            "UX exposed during failed publication")
@@ -581,10 +624,32 @@ class Trial(zsp.Trial):
             print("C120 40CF22F8 through 40CF23A0",result[:4],raw.hex(),flush=True)
             ensure(result[0]==1 and raw==matrix(VIDEO[case],3840,2160),"original BL or stock epilogue")
         s=q.words(self.base,54)
-        ensure(s[34]==(0x94f0 if self.args.profile in (fw.DEV,fw.v051.DEV) else 0),"PTP lookup/check")
+        ensure(s[34]==(0x94f0 if self.args.profile in (fw.DEV,fw.v051.DEV,fw.v052.DEV) else 0),"PTP lookup/check")
         log=q.words(port+meta["subjects"]["diag"],22)
         print("runtime",s[:16],s[34:],"ZSP",log,flush=True)
         ensure(s[35:37]==[0x125b,0x1259] and s[40] and min(mem[2],s[40],pool(q))>=FLOOR,"slider or floor")
+        if case in ("af","af-busy","af-eject"):
+            owner=menu.ptr(q.words(boot.CTRL+0x780,2))
+            ensure(0xa1702b000<=owner<0xa17b2a000,"missing AF observer")
+            probe=port+meta["af"]["af_probe"]
+            counters=q.words(probe,34)
+            diag=q.words(owner+0x3880,43)
+            print("AF owner",hex(owner),"stage free",log[7],"BHP1",counters,
+                  "handshake",diag,"ready",q.words(0xa02fbaf64,1),"reset",q.words(0x15d80084,1),
+                  "boot",q.words(0xa03057e18,1),q.words(0xa02fbd820,1),q.words(0xa028139f4,1),flush=True)
+            if case=="af-busy":
+                ensure(log[:6]==[1,0,0,17,0,0] and log[7]>FLOOR and log[9]==0 and
+                       not any(counters[1:]) and not any(diag) and not q.words(0xa02fbaf64,1)[0]&255,
+                       "unavailable IPU must leave stock untouched")
+                print("PASS real P0 with no accelerator replies, staged and refused safely")
+                return []
+            print("synthetic responses",q.words(boot.CTRL+0x900,4),flush=True)
+            ensure(log[:6]==[1,1,0,0,0,1] and log[7]>7864320 and log[9]==0,
+                   "V4.1 card not applied through the IPU handshake")
+            ensure(counters[0]%2==0 and counters[1:3]==[1,1] and diag[2]==4 and diag[16]==1,
+                   "missing BHP1 generation or RX5")
+            if self.files[zsp.SUBJECT.format(1)][:4]==b"ZSP2":
+                ensure(diag[41]==0x2ad63642,"model readback CRC")
         if case=="expanded":
             rx,_,rw=struct.unpack_from("<III",self.files[card.PORT],80)
             ensure(m5a.mem(q,port+rx+rw-16384,16384)==bytes([0x5a])*16384,"expanded RW canary")
@@ -625,7 +690,7 @@ class Trial(zsp.Trial):
         if case=="strict":
             ensure(log[9:11]==[0,18],"strict policy")
             self.navigate(q,stats)
-        if self.args.profile in fw.v051.UNITS:
+        if self.args.profile in fw.WAVE:
             self.ux=port+meta["slim"]["ux"]
             status=q.words(self.ux,7)
             print("Wave 1",status,flush=True)
@@ -654,7 +719,7 @@ class Trial(zsp.Trial):
         if case in ("help","slider"):
             self.navigate(q,stats)
         if case in OBSERVE:
-            if self.args.profile in (fw.DEV,fw.v051.DEV):
+            if self.args.profile in (fw.DEV,fw.v051.DEV,fw.v052.DEV):
                 ensure(log[4] and not log[5],"observe mode")
             else:
                 ensure(log[0]==1 and not log[4],"Dev marker affected Release")
@@ -697,7 +762,7 @@ class Trial(zsp.Trial):
             self.pc_scene(q,stats)
         elif case in RESIDENT:
             self.navigate(q,stats)
-        if case not in ("shutdown","drain31","eject","wake","generation",*RESIDENT):
+        if case not in ("af-eject","shutdown","drain31","eject","wake","generation",*RESIDENT):
             self.check_fixed(q)
             return []
         end=time.monotonic()+60
@@ -719,7 +784,7 @@ class Trial(zsp.Trial):
                "settings request or synchronous slot revocation")
         ensure(all(q.words(boot.CTRL+off,2)==[0,0] for off in fw.SLOTS.values()) and
                q.words(self.base+64,2)==[0,0],"routes or selection still published")
-        if self.args.profile in fw.v051.UNITS:
+        if self.args.profile in fw.WAVE:
             slots=q.words(boot.CTRL+0x768,5)
             print("retired UX",q.words(self.ux,7),"routes",slots)
             self.pc_clean(q)
@@ -739,6 +804,20 @@ class Trial(zsp.Trial):
                q.words(boot.CTRL+0x6b0,6)==[0]*6,"hooks not disarmed")
         retired=q.words(port+meta["subjects"]["diag"],7)
         ensure(retired[1]==0 and retired[4],"active slot after drain")
+        if case=="af-eject":
+            checks=q.words(owner+0x3880,43)
+            print("eject diagnostics",checks,"owner",q.words(owner+0x2850,12),
+                  "BHP",q.words(probe,4),"event",q.words(boot.CTRL+0x900,4),
+                  "ready",q.words(0xa02fbaf64,1),"reset",q.words(0x15d80084,1),
+                  "retired",retired,"queues",q.words(owner+0x300,20),flush=True)
+            if self.args.af_controls:
+                rows=[q.words(boot.CTRL+0x960+i*24,6) for i in range(4)]
+                print("AF.CFG switch records",rows,flush=True)
+                ensure(rows==[[0,n+1,int(n==0),0x31504842,int(n!=0),opts]
+                             for n,opts in enumerate((2,3,1,3))],"switch persistence")
+            ensure(checks[15:17]==[1,3 if self.args.af_controls else 1] and checks[2]==4 and not checks[27]&1 and
+                   not q.words(probe+8,1)[0] and not q.words(owner+0x2850+4,1)[0]&0xc0000000,
+                   "incomplete IPU/AF/wolf rollback")
         print("after retirement",pool(q),q.words(boot.CTRL+0x680,2),q.words(port+meta["subjects"]["diag"],7),flush=True)
         return []
 
@@ -799,6 +878,16 @@ def run(args,volume):
         ensure(sha(v)==manifest["files"][k]["sha256"],k)
     case=args.case
     print("inputs",args.profile,case,sha(files[card.FRAG]),sha(files[card.PORT]),flush=True)
+    if case in ("af","af-busy","af-eject"):
+        ensure(args.profile in fw.v052.UNITS,"requires v052")
+        folder=args.subject_dir or args.build_dir/"v052-tests/cards/ZSP2"
+        for path in sorted(folder.rglob("*")):
+            if path.is_file():
+                key=path.relative_to(folder).as_posix()
+                ensure(key in ("FURRYKON/AF.CFG","FENESTRA/SUBJECT/S01.ZSP",
+                               "FENESTRA/SUBJECT/S01.RNK","FENESTRA/SUBJECT/S01.CRC"),"card input")
+                files[key]=path.read_bytes()
+        ensure("FURRYKON/AF.CFG" in files and zsp.SUBJECT.format(1) in files,"missing subject")
     if case=="short":
         files[hardening.SHORT]=files.pop(card.HELLO)
     if case=="mixed":
@@ -849,7 +938,7 @@ def run(args,volume):
         if case not in ("ux","ux-zh"):
             head=struct.pack("<4sII",b"UX51",1,4 if case in ("ux-bad-lut","ux-neutral") else 15)
             files["FENESTRA/UX.CFG"]=head+struct.pack("<I",zlib.crc32(head))
-    if case in ("pc-eject","busy","busy-short",*UX_ERRORS) and args.profile in fw.v051.UNITS:
+    if case in ("pc-eject","busy","busy-short",*UX_ERRORS) and args.profile in fw.WAVE:
         head=struct.pack("<4sII",b"UX51",1,2)
         files["FENESTRA/UX.CFG"]=head+struct.pack("<I",zlib.crc32(head))
     if case=="ux-invalid":
@@ -940,6 +1029,9 @@ def run(args,volume):
             m2_base.vnvm_records(extra.image,None,probe=True)
     if args.profile in fw.UNITS and case not in ("no-card","short"):
         sd=volume["card"][0] if case in ("zsp","busy",*UX_SETTINGS) else args.out/"slot1.img"
+        if args.af_controls:
+            from pack_v41b_subject import config
+            ensure(zsp.read_cfg(sd,"AF",16)=={"AF.CFG":config(1)},"AFC1 disk readback")
         with sd.open("rb") as disk:
             if case in ("shutdown","drain31","eject","wake","slider","ux-zh"):
                 disk.seek(card.START*512+m2_exfat.HEAP+2*m2_exfat.CLUSTER)
@@ -988,6 +1080,8 @@ if __name__=="__main__":
     cli.add_argument("case",choices=CASES)
     cli.add_argument("--cold-repeat",type=int,default=0,help="repeat a cold boot on the same exFAT image after zsp, busy or ux")
     cli.add_argument("--build-dir",type=Path,required=True)
+    cli.add_argument("--af-controls",action="store_true",help="AF switches before af-eject")
+    cli.add_argument("--subject-dir",type=Path)
     cli.add_argument("--m3-fixture",type=Path,default=Path("build/m3-sd"))
     for name,env in (("p0","Z5II_P0"),("li","LI"),("qemu","QEMU"),("lab","LAB")):
         cli.add_argument("--"+name,type=Path,default=os.environ.get(env))
@@ -997,6 +1091,8 @@ if __name__=="__main__":
     with (Path(__file__).resolve().parents[1]/"build"/"v050-guest.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         args=cli.parse_args()
+        if args.af_controls and args.case!="af-eject":
+            cli.error("--af-controls requires af-eject")
         if args.cold_repeat<0 or args.cold_repeat and (args.case not in ("zsp","busy","ux") or args.profile not in fw.UNITS):
             cli.error("--cold-repeat requires a fixed bundle and zsp, busy or ux")
         volume={}

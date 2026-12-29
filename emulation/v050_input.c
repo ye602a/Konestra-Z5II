@@ -5,6 +5,11 @@
  * Do not deliver test power events to the rest of the stock camera. */
 #include <stdint.h>
 #include <stdatomic.h>
+#if LOW || defined(AF_TOGGLE)
+#define Z5_DYNAMIC 1
+#include "../port-z5ii/z5_power_status.h"
+static bool battery_stub(const Z5PowerCache *c,Z5PowerSnapshotV1 *s,Z5External *ext);
+#endif
 #define STR_(x) #x
 #define STR(x) STR_(x)
 __asm__(
@@ -95,17 +100,6 @@ uintptr_t busy_page(uintptr_t caller) {
 __asm__(".text\n.org 64\n"
         ".inst 0xf81f0ffe\nbl on_gui_get\nldr x30,[sp,#8]\n"
         "mov x16,#0x6fd0\nmovk x16,#0x403e,lsl #16\nbr x16\n");
-#if LOW
-#define Z5_DYNAMIC 1
-#include "../port-z5ii/z5_power_status.h"
-static bool battery(const Z5PowerCache *c,Z5PowerSnapshotV1 *s,Z5External *ext) {
-    (void)c;
-    s->abi=1; s->bytes=sizeof *s; s->valid=1; s->active_slot=0; s->grip_attached=0;
-    s->battery_status=Z5_BATT_OK; s->slot[0].valid=1; s->slot[0].charge_pct=3;
-    ext->known=true; ext->active=false;
-    return true;
-}
-#endif
 void on_gui_get(void) {
     if (*(volatile unsigned *)0x401ff01c!=3 || *(volatile unsigned *)0x401ff600!=0x35554946 ||
         *(volatile unsigned *)0x401ff604!=4 || !*(volatile uintptr_t *)0x401ff6b0) return;
@@ -118,7 +112,7 @@ void on_gui_get(void) {
     /* Inject a 3% snapshot and 20% write floor, prior to the first
      * supervisor file operation. No card mutation. */
     uintptr_t power=*(volatile uintptr_t *)0x401ff6b0+POWER_DELTA;
-    *(volatile uintptr_t *)(power+8)=(uintptr_t)battery;
+    *(volatile uintptr_t *)(power+8)=(uintptr_t)battery_stub;
     atomic_store((_Atomic unsigned *)(power+32),20);
     atomic_store(mail,3);
 #else
@@ -135,6 +129,16 @@ void on_gui_get(void) {
     atomic_store(mail+4,*(volatile unsigned *)0x401ff6a8);
     atomic_store(mail,EVENT);
 #endif
+}
+#endif
+#if LOW || defined(AF_TOGGLE)
+static bool battery_stub(const Z5PowerCache *c,Z5PowerSnapshotV1 *s,Z5External *ext) {
+    (void)c;
+    s->abi=1; s->bytes=sizeof *s; s->valid=1; s->active_slot=0; s->grip_attached=0;
+    s->battery_status=Z5_BATT_OK; s->slot[0].valid=1;
+    s->slot[0].charge_pct=LOW ? 3:85;
+    ext->known=true; ext->active=false;
+    return true;
 }
 #endif
 #if VIDEO
@@ -162,6 +166,14 @@ void fixture(void) {
     for (unsigned i=0;i<8000;i++) {
         if (*(volatile unsigned *)(control+4)!=42) break;
         uintptr_t guard=*(const volatile uintptr_t *)(control+0x6b0);
+#ifdef INITIAL_RX
+        if (guard) ((void (*)(void))INITIAL_RX)();
+#if !EVENT
+        if (guard && *(const volatile unsigned *)(guard+READY_DELTA)) break;
+        ((void (*)(unsigned))0x40187b18)(25);
+        continue;
+#endif
+#endif
 #if VIDEO
         if (guard && *(const volatile unsigned *)(guard+READY_DELTA)) {
             _Alignas(16) uint32_t ctx[0x620/4];
@@ -216,6 +228,27 @@ void fixture(void) {
                 atomic_store(mail+4,RESIDENT);
 #else
             ((void (*)(unsigned))0x40187b18)(17000);
+#ifdef AF_TOGGLE
+            // QEMU has no physical battery sensor (reports 0%); supply an 85%
+            // battery reader while keeping the built-in v0.5.2 floor=11 untouched.
+            *(volatile uintptr_t *)(guard+POWER_DELTA+8)=(uintptr_t)battery_stub;
+            // Through the same serialized request API as the AF menu.
+            // Only observe the published state and the normal snapshot reader.
+            const volatile unsigned *log=(const volatile unsigned *)(guard+AF_LOG);
+            volatile unsigned *out=(volatile unsigned *)(alias+0x960);
+            typedef _Bool (*Snapshot)(void *,unsigned);
+            Snapshot snap=*(Snapshot volatile *)(control+0x790);
+            for (unsigned i=0;i<4;i++) {
+                unsigned wire[34];
+                unsigned bit=i<2 ? 1:2;
+                if (!((_Bool (*)(unsigned))(guard+AF_TOGGLE))(bit)) break;
+                for (unsigned j=0;j<160 && log[2];j++) ((void (*)(unsigned))0x40187b18)(10);
+                out[0]=log[3]; out[1]=log[6]; out[2]=log[21];
+                if (!snap(wire,0x42485031)) break;
+                out[3]=wire[0]; out[4]=wire[3]; out[5]=*(volatile unsigned *)(guard+AF_FLAGS);
+                out+=6;
+            }
+#endif
 #endif
             unsigned msg[32];
             for (unsigned j=0;j<32;j++) ((volatile unsigned *)msg)[j]=0;

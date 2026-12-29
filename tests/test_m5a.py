@@ -24,7 +24,7 @@ OUT = ROOT/"build/m5a-furrykon"
 UNITS = [29,31,46,47,51,128,201,214,215,252,256,269]
 
 
-def unpack(package, rom):
+def unpack(package, rom, units=UNITS):
     def check(ok, message):
         if not ok:
             raise ValueError(message)
@@ -52,7 +52,7 @@ def unpack(package, rom):
             undo.append((start,rom[start:min(a+k,(u-21)*65536)]))
         changed[a:a+k] = right
         last,pos,lit = a+k,p+k,lit+k
-    check(pos==size and sorted(seen)==UNITS and digest(changed)==package[192:224],"EG/unit set")
+    check(pos==size and sorted(seen)==units and digest(changed)==package[192:224],"EG/unit set")
     for unit in [22,28,192,500,503,504,*range(607,631),774,*range(792,1188)]:
         p = (unit-22)*65536
         check(changed[p:p+65536]==rom[p:p+65536],"protected ROM")

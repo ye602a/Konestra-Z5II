@@ -4,10 +4,14 @@ import hashlib
 from pathlib import Path
 import struct
 import v051
+import v052
+
+WAVE = (*v051.UNITS,*v052.UNITS)
+PTP = (v051.DEV,*v052.UNITS)
 
 RELEASE = "v050-prod-release"
 DEV = "v050-prod-dev"
-UNITS = {**v051.UNITS, RELEASE: [31, 46, 51, 207, 214, 215], DEV: [31, 46, 51, 128, 207, 214, 215]}
+UNITS = {**v051.UNITS, **v052.UNITS, RELEASE: [31, 46, 51, 207, 214, 215], DEV: [31, 46, 51, 128, 207, 214, 215]}
 PORT = Path(__file__).resolve().parents[1] / "port-z5ii"
 ORIGIN = 0x401f8000
 # Each site is a single B (BL for the original video memcpy).
@@ -45,11 +49,11 @@ def output(root,profile,approvals,requested):
 
 def hooks(profile):
     result = {"dispatch": [0x40d63c94, 0x401fd000, 0x5004]}
-    if profile in (DEV,v051.DEV):
+    if profile in (DEV,*PTP):
         result["ptp"] = [0x40803f68, ORIGIN, 24]
     for name, (site, entry, word) in ROUTES.items():
         result[name] = [site, ORIGIN+entry, word]
-    if profile in v051.UNITS:
+    if profile in WAVE:
         for name,(site,entry,word) in v051.ROUTES.items():
             result[name]=[site,ORIGIN+entry,word]
     return result
@@ -74,14 +78,14 @@ m1_lookup:
 """)
         src = cut(src, "lookup:\n    // Lookup", "// Fixed veneers")
         src = src[:src.index(".section .rodata.descriptor")]
-    if profile in v051.UNITS:
+    if profile in WAVE:
         src = "#define Z5_WAVE1 1\n"+src
     path = out/"slim.S"
     path.write_text(src)
     return path
 
 
-def reader(out):
+def reader(out, profile=None):
     from zsp_sd import once
     src = (PORT/"m1_fx10.c").read_text()
     # Leave m1_scan as pure slot resolution. The shared source is part of
@@ -100,6 +104,8 @@ def reader(out):
         log[2]=((uint32_t (*)(int32_t))0x402e6a64)(fd);
         return log[2] ? UINT32_MAX : 0;
     }""")
+    if profile in v052.UNITS:
+        src = v052.reader(src)
     path = out/"slim_reader.c"
     path.write_text(src)
     return path
@@ -107,7 +113,7 @@ def reader(out):
 
 def verify_tail(profile, symbols, image):
     expected = dict(m1_text=40, m2_format=128, m2_format_mbr=192, m2_flag_get=256, v050_tkhd=320)
-    if profile in v051.UNITS:
+    if profile in WAVE:
         expected.update({k:r[1] for k,r in v051.ROUTES.items()})
     if any(symbols[k] != ORIGIN+v for k, v in expected.items()):
         raise ValueError("slim vector drift")
@@ -121,7 +127,7 @@ def verify_tail(profile, symbols, image):
         if (ptp & symbols.keys() or b"fenestra-z5ii" in image or
                 entry != branch(symbols["m2_resolve"]) or any(image[12:40])):
             raise ValueError("release contains static PTP or bad resolver")
-    elif profile in (DEV,v051.DEV):
+    elif profile in (DEV,*PTP):
         if (not ptp <= symbols.keys() or entry != branch(ORIGIN+12) or
                 symbols["m1_ptp_word"] != ORIGIN+24 or b"fenestra-z5ii" not in image):
             raise ValueError("missing Dev PTP entry")

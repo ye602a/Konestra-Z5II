@@ -28,7 +28,7 @@ def check_reader(u,fragment,recipe,ctrl,stack,ret,req):
             vm.reg_write(PC,vm.reg_read(LR))
         hooks.append(u.hook_add(UC_HOOK_CODE,leaf,None,addr,addr))
 
-    dev=recipe["profile"] in (v050.DEV,v050.v051.DEV)
+    dev=recipe["profile"] in (v050.DEV,*v050.PTP)
     raw=[]
     buf=req+4096
     if dev:

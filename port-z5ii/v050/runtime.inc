@@ -117,6 +117,9 @@ static bool test_lookup(void) {
 #ifdef Z5_WAVE1
 #include "wave.inc"
 #endif
+#ifdef Z5_V052
+static bool af_install(void);
+#endif
 static bool configure(void) {
     accepted=(unsigned)m3_media().generation;
     char lang[]="A:\\FENESTRA\\LANG.CFG", video[]="A:\\FENESTRA\\VORIENT.CFG";
@@ -133,6 +136,9 @@ static bool configure(void) {
     atomic_store(&slim.live,1);
     if (!ticket()) return false;
     atomic_store(W(0x750),1);
+#ifdef Z5_V052
+    if (!af_install()) return false;
+#endif
 #ifdef Z5_WAVE1
     /* Read only. The GUI publishes both routes after it owns the pages. */
     ux_restore_cfg();
@@ -250,7 +256,11 @@ static void catalogue(void) {
         if (!code) {
             struct zsp_entry *e=&work->candidate.item;
             for (unsigned j=1;j<slot;j++)
+#ifdef Z5_V052
+                if (!zsp_items.status[j] && zsp_equal(e->key,zsp_items.slot[j].key,32)) code=Z_DUP;
+#else
                 if (!zsp_items.status[j] && e->id_crc==zsp_items.slot[j].id_crc) code=Z_DUP;
+#endif
             if (!code) zsp_items.slot[slot]=*e;
         }
         zsp_log.status[slot]=zsp_items.status[slot]=(uint8_t)code;
@@ -264,6 +274,9 @@ bool zsp_select(unsigned slot) {
         !atomic_load(&zsp_log.revoked) &&
         z5_compare32(&zsp_log.request,&idle,slot+1);
 }
+#ifdef Z5_V052
+#include "../v052/service.inc"
+#else
 /* An SD-backed selection. Re-open the file and independently validate it
  * twice before publishing its immutable page digests. Only the inactive
  * record changes on failure. No staging buffer is kept over UI activity.
@@ -352,6 +365,7 @@ static void initial_slot(void) {
     }
     if (c.slot) zsp_log.result=apply_slot(c.slot);
 }
+#endif
 #ifdef Z5_DEV
 /* Read both the 8.3 and UTF-16 names on every present socket. A native
  * open of the four-letter extension is not a reliable absence test. */
@@ -417,8 +431,13 @@ static void flush_task(void *unused) {
             if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
 #endif
             if (ticket()) catalogue();
+#ifdef Z5_V052
+            m3_unlock(true);
+            if (ticket()) initial_slot();
+#else
             if (ticket()) initial_slot();
             m3_unlock(true);
+#endif
             slim.ready_tail=z5_pool_remaining();
             started=true;
         }
@@ -432,6 +451,10 @@ static void flush_task(void *unused) {
             withdraw();
         }
         unsigned req=atomic_load(&zsp_log.request);
+#ifdef Z5_V052
+        if (af_refresh_pending) (void)af_refresh(NULL,af_stamp,af_clock()+25000);
+        if (req && ticket()) af_request(req);
+#else
         if (req && m3_lock(true)) {
             unsigned result=apply_slot(req-1);
             if (!result && !save_slot(req-1)) result=Z_VOLATILE;
@@ -439,6 +462,7 @@ static void flush_task(void *unused) {
             zsp_log.request=0;
             m3_unlock(true);
         }
+#endif
         if (fx_port_task_delay_ticks(25)!=FX_OK) break;
     }
     atomic_store(&slim.stop,1);
