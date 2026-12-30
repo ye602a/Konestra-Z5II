@@ -4,12 +4,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* +0U LiveView Battery Percentage HUD (DISP0 EVF / DISP1 LCD Slot 0 Format 6).
+/* +0U LiveView Battery Percentage HUD (Z5II C 1.20 DU1 0x15484000 Slot 0 Format 6).
  * - Strictly 0 B Pool 0 heap (static BSS state only).
+ * - DU1 (0x15484000) drives BOTH LCD (1024x682) and EVF (1280x960); gated on live
+ *   DU1 clock bit 1 at 0xA02DAC928 and live LCD/EVF selector 0x403A099C in {1, 4}.
  * - Left-margin safe rect (x=8, y=240, w=68, h=28), even X & W for YUYV 4:2:2 pairs.
  * - Alpha-occupancy guard: writes ONLY sentinel alpha bytes 0xE8..0xEB; aborts
  *   immediately if ANY pixel in the rect has non-zero alpha outside [0xE8, 0xEB].
- * - 3-slot MRU alpha-plane ring wipe on menu / playback / standby / toggle-off / eject.
+ * - Cache-safe: uses DC CIVAC before reading/modifying partial cache lines and
+ *   DC CVAC after writes, plus geometry-checked 3-slot MRU wipe (never writes
+ *   stale DDR pointers when DU1 is off or LCD<->EVF geometry changed).
  */
 enum {
     BATT_HUD_X = 8,
@@ -23,21 +27,35 @@ enum {
     BATT_HUD_ALPHA_MAX = 0xEB,
     BATT_HUD_MRU_SLOTS = 3,
     BATT_HUD_FMT_YUYV_A8 = 6,
-    /* Verified Z5II C 1.20 Milbeaut DU0/DU1 MMIO bases & Slot 0 Format 6 offsets */
-    BATT_HUD_DU0_MMIO  = 0x15480000u,
-    BATT_HUD_DU1_MMIO  = 0x15484000u,
-    BATT_HUD_OFF_CTRL  = 0x1200u,
-    BATT_HUD_OFF_OSD_ON = 0x2100u,
-    BATT_HUD_OFF_FMT   = 0x2200u,
-    BATT_HUD_OFF_SIZE  = 0x2400u,
-    BATT_HUD_OFF_YUV_L = 0x2440u,
-    BATT_HUD_OFF_YUV_H = 0x2444u,
-    BATT_HUD_OFF_ALP_L = 0x2500u,
-    BATT_HUD_OFF_ALP_H = 0x2504u,
-    BATT_HUD_OFF_YSTR  = 0x2580u,
-    BATT_HUD_OFF_ASTR  = 0x25C0u,
-    BATT_HUD_OFF_EN    = 0x2640u,
+    /* Verified Z5II C 1.20 P0 DU1 MMIO base, clock gate & Slot 0 Format 6 offsets */
+    BATT_HUD_DU1_MMIO     = 0x15484000u,
+    BATT_HUD_DU_CLK_VA    = 0x02DAC928u, /* + 0xA00000000ULL: bit 1 (2u) = DU1 active */
+    BATT_HUD_DU1_CLK_BIT  = 2u,
+    BATT_HUD_OFF_OSD_ON   = 0x2100u,     /* bits [1:0] == 3u (enabled + active) */
+    BATT_HUD_OFF_FMT      = 0x2200u,     /* bits [2:0] == 6u (YUYV422 + A8) */
+    BATT_HUD_OFF_BANK_SEL = 0x2214u,     /* bits [17:16] = active YUV bank 0..3 */
+    BATT_HUD_OFF_SIZE     = 0x2400u,     /* [13:0] width, [29:16] height */
+    BATT_HUD_OFF_YUV_BASE = 0x2440u,     /* + bank*8 (lo), + bank*8 + 4 (hi[3:0]) */
+    BATT_HUD_OFF_ALP_L    = 0x2500u,
+    BATT_HUD_OFF_ALP_H    = 0x2504u,
+    BATT_HUD_OFF_YSTR     = 0x2580u,     /* bits [15:0] YUV stride */
+    BATT_HUD_OFF_ASTR     = 0x25C0u,     /* bits [15:0] Alpha stride */
+    BATT_HUD_OFF_EN       = 0x2640u,     /* bit 0 = Slot 0 enable */
 };
+
+typedef struct {
+    uint32_t osd_on;       /* +0x2100 */
+    uint32_t fmt;          /* +0x2200 */
+    uint32_t bank_sel;     /* +0x2214 */
+    uint32_t size;         /* +0x2400 */
+    uint32_t yuv_lo[4];    /* +0x2440 + bank*8 */
+    uint32_t yuv_hi[4];    /* +0x2444 + bank*8 */
+    uint32_t alp_lo;       /* +0x2500 */
+    uint32_t alp_hi;       /* +0x2504 */
+    uint32_t ystr;         /* +0x2580 */
+    uint32_t astr;         /* +0x25C0 */
+    uint32_t en;           /* +0x2640 */
+} BattHudMmio;
 
 typedef struct {
     uint8_t *yuv;
@@ -51,7 +69,7 @@ typedef void (*BattHudCacheOp)(const void *addr, size_t len);
 typedef struct {
     BattHudSurface mru[BATT_HUD_MRU_SLOTS];
     unsigned mru_count;
-    unsigned paints, wipes, collisions;
+    unsigned paints, wipes, collisions, stale_skips;
     bool drawn;
 } BattHudState;
 
@@ -78,6 +96,39 @@ static inline uintptr_t batt_hud_bus_to_va(uint64_t pa, size_t bytes) {
     else return 0;
     if (bytes == 0 || bytes > 0x40000000ull || va > 0xA40000000ull - bytes) return 0;
     return (uintptr_t)va;
+}
+
+/* Parse verified Z5II C 1.20 DU1 Slot 0 Format 6 MMIO fields with exact P0 masks. */
+static inline bool batt_hud_parse_mmio(const BattHudMmio *r, BattHudSurface *out) {
+    if (!r || !out) return false;
+    if ((r->osd_on & 3u) != 3u) return false;
+    if (!(r->en & 1u)) return false;
+    if ((r->fmt & 7u) != BATT_HUD_FMT_YUYV_A8) return false;
+
+    unsigned w = r->size & 0x3FFFu;
+    unsigned h = (r->size >> 16) & 0x3FFFu;
+    unsigned ystr = r->ystr & 0xFFFFu;
+    unsigned astr = r->astr & 0xFFFFu;
+    if (w < BATT_HUD_X + BATT_HUD_W || h < BATT_HUD_Y + BATT_HUD_H || w > 4096u || h > 4096u ||
+        (ystr & 1u) || ystr < w * 2u || ystr > 8192u || astr < w || astr > 4096u)
+        return false;
+
+    unsigned bank = (r->bank_sel >> 16) & 3u;
+    uint64_t yuv_pa = (uint64_t)r->yuv_lo[bank] | ((uint64_t)(r->yuv_hi[bank] & 0xFu) << 32);
+    uint64_t alp_pa = (uint64_t)r->alp_lo | ((uint64_t)(r->alp_hi & 0xFu) << 32);
+    uintptr_t yuv_va = batt_hud_bus_to_va(yuv_pa, (size_t)ystr * h);
+    uintptr_t alp_va = batt_hud_bus_to_va(alp_pa, (size_t)astr * h);
+    if (!yuv_va || !alp_va) return false;
+
+    *out = (BattHudSurface){
+        .yuv = (uint8_t *)yuv_va,
+        .alpha = (uint8_t *)alp_va,
+        .width = w,
+        .height = h,
+        .yuv_stride = ystr,
+        .alpha_stride = astr,
+    };
+    return true;
 }
 
 /* 5x7 crisp bitmap glyphs for '0'..'9', '%', 'E', 'X', 'T', '-' */
@@ -134,7 +185,9 @@ static inline void batt_hud_format(char out[5], unsigned pct, bool external, boo
 
 static inline void batt_hud_mru_record(BattHudState *st, const BattHudSurface *s) {
     for (unsigned i = 0; i < st->mru_count; i++) {
-        if (st->mru[i].alpha == s->alpha && st->mru[i].yuv == s->yuv) {
+        if (st->mru[i].alpha == s->alpha && st->mru[i].yuv == s->yuv &&
+            st->mru[i].width == s->width && st->mru[i].height == s->height &&
+            st->mru[i].yuv_stride == s->yuv_stride && st->mru[i].alpha_stride == s->alpha_stride) {
             BattHudSurface cur = st->mru[i];
             for (unsigned j = i; j > 0; j--) st->mru[j] = st->mru[j - 1];
             st->mru[0] = cur;
@@ -148,17 +201,18 @@ static inline void batt_hud_mru_record(BattHudState *st, const BattHudSurface *s
 }
 
 /* Format 6 YUYV422 + A8 paint with strict alpha-occupancy guard.
- * Returns true if painted cleanly, false if aborted (invalid surface or collision). */
+ * Uses dcache_civac (Clean & Invalidate) before reading partial cache lines,
+ * and dcache_cvac (Clean) after writing. Returns true if painted cleanly. */
 static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface *s,
                                           unsigned pct, bool external, bool valid,
-                                          BattHudCacheOp dcache_inval,
-                                          BattHudCacheOp dcache_clean) {
+                                          BattHudCacheOp dcache_civac,
+                                          BattHudCacheOp dcache_cvac) {
     if (!st || !batt_hud_surface_valid(s)) return false;
 
-    /* Step 1: Invalidate alpha rect and enforce strict occupancy guard. */
+    /* Step 1: Clean+invalidate alpha rect and enforce strict occupancy guard. */
     for (unsigned dy = 0; dy < BATT_HUD_H; dy++) {
         const uint8_t *arow = s->alpha + (size_t)(BATT_HUD_Y + dy) * s->alpha_stride + BATT_HUD_X;
-        if (dcache_inval) dcache_inval(arow, BATT_HUD_W);
+        if (dcache_civac) dcache_civac(arow, BATT_HUD_W);
         for (unsigned dx = 0; dx < BATT_HUD_W; dx++) {
             uint8_t a = arow[dx];
             if (a != 0u && !batt_hud_is_sentinel(a)) {
@@ -187,8 +241,6 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
         fg_y = 196u; fg_u = 72u; fg_v = 166u;
     }
 
-    /* 2x scaled 5x7 glyphs = 10x14 px each, 2 px spacing (12 px pitch).
-     * 4 chars = 46 px fits cleanly inside 68 px with 11 px horizontal margin. */
     unsigned total_w = len ? (len * 12u - 2u) : 0u;
     unsigned gx0 = (BATT_HUD_W - total_w) / 2u;
     unsigned gy0 = (BATT_HUD_H - 14u) / 2u;
@@ -196,6 +248,7 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
     for (unsigned dy = 0; dy < BATT_HUD_H; dy++) {
         uint8_t *arow = s->alpha + (size_t)(BATT_HUD_Y + dy) * s->alpha_stride + BATT_HUD_X;
         uint8_t *yrow = s->yuv + (size_t)(BATT_HUD_Y + dy) * s->yuv_stride + (size_t)BATT_HUD_X * 2u;
+        if (dcache_civac) dcache_civac(yrow, BATT_HUD_W * 2u);
         for (unsigned dx = 0; dx < BATT_HUD_W; dx += 2u) {
             uint8_t yv[2] = {18u, 18u};
             uint8_t av[2] = {BATT_HUD_ALPHA_BG, BATT_HUD_ALPHA_BG};
@@ -237,9 +290,9 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
             yrow[dx * 2u + 2u] = yv[1];
             yrow[dx * 2u + 3u] = has_fg ? fg_v : 128u;
         }
-        if (dcache_clean) {
-            dcache_clean(arow, BATT_HUD_W);
-            dcache_clean(yrow, BATT_HUD_W * 2u);
+        if (dcache_cvac) {
+            dcache_cvac(arow, BATT_HUD_W);
+            dcache_cvac(yrow, BATT_HUD_W * 2u);
         }
     }
 
@@ -249,19 +302,38 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
     return true;
 }
 
-/* Wipe ONLY sentinel pixels (0xE8..0xEB) across all 3 MRU triple-buffered OSD planes.
- * Never touches any pixel overwritten by Nikon native UI! */
-static inline void batt_hud_wipe_mru(BattHudState *st,
-                                     BattHudCacheOp dcache_inval,
-                                     BattHudCacheOp dcache_clean) {
+/* Geometry- & clock-checked 3-slot MRU wipe:
+ * - If DU1 is inactive or live_ref is unavailable, simply clear mru[] without
+ *   touching any potentially reclaimed/stale DDR pointer.
+ * - For each cached plane matching live_ref geometry, DC CIVAC both arow and
+ *   yrow before wiping ONLY sentinel pixels (0xE8..0xEB), then DC CVAC after. */
+static inline void batt_hud_wipe_mru_checked(BattHudState *st, bool du1_active,
+                                             const BattHudSurface *live_ref,
+                                             BattHudCacheOp dcache_civac,
+                                             BattHudCacheOp dcache_cvac) {
     if (!st || !st->mru_count) return;
+    if (!du1_active || !batt_hud_surface_valid(live_ref)) {
+        st->stale_skips += st->mru_count;
+        st->mru_count = 0;
+        st->drawn = false;
+        st->wipes++;
+        return;
+    }
     for (unsigned i = 0; i < st->mru_count; i++) {
         const BattHudSurface *s = &st->mru[i];
-        if (!batt_hud_surface_valid(s)) continue;
+        if (!batt_hud_surface_valid(s) ||
+            s->width != live_ref->width || s->height != live_ref->height ||
+            s->yuv_stride != live_ref->yuv_stride || s->alpha_stride != live_ref->alpha_stride) {
+            st->stale_skips++;
+            continue;
+        }
         for (unsigned dy = 0; dy < BATT_HUD_H; dy++) {
             uint8_t *arow = s->alpha + (size_t)(BATT_HUD_Y + dy) * s->alpha_stride + BATT_HUD_X;
             uint8_t *yrow = s->yuv + (size_t)(BATT_HUD_Y + dy) * s->yuv_stride + (size_t)BATT_HUD_X * 2u;
-            if (dcache_inval) dcache_inval(arow, BATT_HUD_W);
+            if (dcache_civac) {
+                dcache_civac(arow, BATT_HUD_W);
+                dcache_civac(yrow, BATT_HUD_W * 2u);
+            }
             bool touched = false;
             for (unsigned dx = 0; dx < BATT_HUD_W; dx += 2u) {
                 bool s0 = batt_hud_is_sentinel(arow[dx]);
@@ -281,9 +353,9 @@ static inline void batt_hud_wipe_mru(BattHudState *st,
                     yrow[dx * 2u + 3u] = 128u;
                 }
             }
-            if (touched && dcache_clean) {
-                dcache_clean(arow, BATT_HUD_W);
-                dcache_clean(yrow, BATT_HUD_W * 2u);
+            if (touched && dcache_cvac) {
+                dcache_cvac(arow, BATT_HUD_W);
+                dcache_cvac(yrow, BATT_HUD_W * 2u);
             }
         }
     }
