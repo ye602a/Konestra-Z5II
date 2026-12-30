@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="ROADMAP.md"><strong>产品路线图</strong></a> ·
   <a href="#verified"><strong>实机验收</strong></a> ·
   <a href="#architecture"><strong>架构与模块</strong></a> ·
   <a href="#quickstart"><strong>构建与卡工具</strong></a> ·
