@@ -1,109 +1,87 @@
 <p align="center">
-  <img src="docs/assets/konestra_hero_banner.png" alt="Konestra-Z5II — Lightweight Fenestra v1.0 Fixed-Veneer Base & Photographer UX Suite for Nikon Z5II" width="100%" />
+  <img src="docs/assets/konestra_hero_banner.png" alt="Konestra-Z5II — Nikon Z5II 开源扩展底座与摄影师工具集" width="100%" />
 </p>
 
 <p align="center">
   <a href="ROADMAP.md"><strong>产品路线图</strong></a> ·
-  <a href="#verified"><strong>实机验收</strong></a> ·
-  <a href="#architecture"><strong>架构与模块</strong></a> ·
-  <a href="#quickstart"><strong>构建与卡工具</strong></a> ·
-  <a href="docs/reproduce.md"><strong>上游 QEMU 复现</strong></a> ·
+  <a href="#features"><strong>核心特性</strong></a> ·
+  <a href="#roadmap"><strong>演进概览</strong></a> ·
+  <a href="#quickstart"><strong>离线构建</strong></a> ·
+  <a href="#safety"><strong>安全与救砖</strong></a> ·
+  <a href="https://github.com/ye602a/Konestra-Z5II/discussions/2"><strong>讨论区</strong></a> ·
   <a href="NOTICE.md"><strong>许可与致谢</strong></a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Release-v0.5.0--beta.1_Pre--release-D97706?style=flat-square&labelColor=17171A" alt="v0.5.0-beta.1 Pre-release" />
-  <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Hardware_Verified-245943?style=flat-square&labelColor=17171A" alt="Nikon Z5II C 1.20 Hardware Verified" />
-  <img src="https://img.shields.io/badge/Fixed_Veneer-6U_Base_%7C_10U_Wave1_(U29=0B)-2C3E4A?style=flat-square&labelColor=17171A" alt="6U Base or 10U Wave 1 U29=0B" />
+  <img src="https://img.shields.io/badge/Target-Nikon_Z5II_(C_1.20)-245943?style=flat-square&labelColor=17171A" alt="Nikon Z5II C 1.20" />
   <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room 0 Vendor Bytes" />
   <img src="https://img.shields.io/badge/License-PolyForm_NC_1.0_%2B_Commercial_Photo-6B5B45?style=flat-square&labelColor=17171A" alt="PolyForm NC 1.0 + Commercial Photography" />
 </p>
 
 # Konestra-Z5II
 
-**基于 [Fenestra v1.0](https://github.com/WonderLantern/Fenestra/tree/release/v1.0) 的 Nikon Z5II（`C 1.20`）极简固定跳板底座、纯只读卡载插件运行时、摄影师效率套件（Wave 1）与单底座 AI 主体识别承载。**
+**面向 Nikon Z5II（`C 1.20`）的开源扩展底座与摄影师工具集。**
+
+基于 [Fenestra v1.0](https://github.com/WonderLantern/Fenestra/tree/release/v1.0) 卡载运行期体系构建，全面沿用尼康原生菜单与操控逻辑，插卡启用、拔卡即回原厂。本项目为独立非官方开源项目，与 Nikon / RED 无任何官方关联。
 
 > [!WARNING]
-> **公开测试预览版（`v0.5.0-beta.1` · Pre-release）—— 尚未达到普通用户日常稳定使用的正式版标准！**
-> 本版本定位为**公开测试预览版（Pre-release）**，面向开发者、固件研究者与具备硬刷恢复能力的进阶玩家体验与反馈。
-> 虽然极简固定跳板底座（`6U/7U`）、Wave 1 摄影师体验套件（`10U/11U`，含 Round 5 拍照 2A 预览色表零闪烁修复）以及 `12U` 活体共存底座（`m5a-furrykon`）均已在作者个人单台实体 **Nikon Z5II（`C 1.20`）** 上完成多轮实机验证，但项目尚未经过多机身、长周期、高强度实拍考验，且后续 Wave 2（原生 9 档网格解锁、Emulora 物理胶片、长曝光 2B UI、补字包）与免改 Linux 无线快传仍在快速迭代中。**日常商业干活或单机主力摄影师请勿作为稳定正式版刷入，建议先观望或在纯净上游 QEMU 模拟器中体验。**
-
-> **为什么叫 Konestra？**
-> 名称取自目标机身品牌 **Nikon** 的尾音 `KON`（同时呼应作者个人独立维护的开源对焦项目 [FurryKON](https://github.com/ye602a/FurryKON)），加上 `nest` 与 **`Fenestra`**，意为基于 Fenestra v1.0 体系为 Z5II 打造一座安全、克制、标准的通用插件「巢/窗」。**本项目为社区第三方非官方独立开源项目，与 Nikon / RED 没有任何官方合作、关联或背书**；且与特定拍摄题材完全解耦——**面向所有 Nikon Z5II 摄影师**，机身设定菜单保留上游统一的 **`Fenestra`** 入口以遵循社区跨机型使用习惯。
-
-> **100% Clean-Room 声明**
-> 本仓库**不含**任何 Nikon 专有固件字节、加密密钥、预编译 `.zplugin` 刷机包、AI 模型权重或设备序列号。所有面向相机的差分包均需由开发者在本地基于自己只读提取的 Z5II `C 1.20` 备份离线生成。刷写固件存在变砖风险，请务必保留完整原始备份并具备硬刷恢复能力。
+> **公开测试预览版（Pre-release）与 Clean-Room 声明**  
+> 当前版本面向开发者与具备硬刷恢复能力的进阶用户测试与反馈，尚未经过多机身、长周期商业高强度验证，**日常主力商用拍摄请暂勿刷入**。  
+> 本仓库**不含**任何厂商固件字节、加密密钥、预编译刷机包或 AI 模型权重；所有差分包均需由开发者基于自己只读提取的 Z5II `C 1.20` 备份在本地离线生成。
 
 ---
 
-<a id="verified"></a>
+<a id="features"></a>
 
-## 一、物理 Nikon Z5II `C 1.20` 实机验收现状（`v0.5.0-beta.1`）
+## 核心特性
 
-在保留全部 6 套历史配置（`m1-core` / `m1-menu` / `m2-dynamic` / `m2-full` / `m4-furrykon` / `m5a-furrykon`）冷构建逐字节兼容（`cmp=0`）的基础上，`v0.5.0-beta.1` 完成了 **纯只读 `U31` 固定跳板架构重构** 与 **Wave 1 摄影师实用体验套件** 的物理 Z5II `C 1.20` 全链路实机闭环：
+| 模块 | 当前能力与亮点 | 状态 |
+| :--- | :--- | :---: |
+| **轻量卡载底座** | 固定跳板加载、插卡运行与拔卡回原厂、低电量写卡保护、Safe Format 防误格、一键安全模式 | 已实机验证 |
+| **基础操控增强** | 29 国系统语言完整解锁、全局 PC 英文 QWERTY 键盘、隐藏冗余创意优化校准、竖拍视频方向标记、原生双语菜单 | 已实机验证 |
+| **[Emulora](https://github.com/ye602a/emulora) 物理胶片模拟** | 基于 SpektraFilm 体系，由 Emulora 桌面端经 81 波长全光谱建模离线解算胶片色彩并拟合至机身硬件色彩管线；机内实时预览并可微调强度/影调/淡色/色温，后续将扩展优化校准独立入口与机内物理卤晕/颗粒成片 | 已就绪 · 持续迭代 |
+| **开放式 AI 主体识别** | 遵循 EXPEED 7 社区开放主体服务标准，存储卡热载自定义 AI 模型与专属眼部追焦策略；首发支持 [FurryKON](https://github.com/ye602a/FurryKON) 兽装识别并与原厂全部主体共存 | 已就绪 · 持续迭代 |
+| **跨核无线快传** | 运行于机身 Linux 协核侧的传输服务，支持 WebDrop 扫码网页直传（免装 App）、LocalSend v2 协议互通及回放按保护/星标键后台发送 | 已就绪 · 持续迭代 |
 
-| 配置 / 特性 | 物理 Z5II `C 1.20` 实测结果 | 说明 |
-| :--- | :--- | :--- |
-| **极简固定跳板底座（`v050-prod-release` 6U / `v050-prod-dev` 7U）** | 仅修改 **6U Release `[31, 46, 51, 207, 214, 215]`** / **7U Dev（加 `U128` USB 诊断）**；`U29 = 0 B`；实机 `Pool 0 = 9,312,384 B`（`v5-eb96e3e6`，`revertable=yes`） | **纯只读 `U31` 加载器**：开机零写入任何临时引导标记文件（彻底规避旧版真机 `B_D6280B.FLG` 创建误判）；`SAFE.FLG` 急停与无卡 5 秒冷启实机全通 |
-| **Wave 1 摄影师套件（`v051-wave1-release` 10U / `v051-wave1-dev` 11U）** | 在 6U/7U 底座上仅增 **`+4U`（`U60 / U71 / U98 / U228`）**；实机 `Pool 0 = 9,311,680 B`，`Port: phase=5 fault=0`，`Menu: task_err=0`（`v5-47aeb2eb`） | Release / Dev 严格分离，全部功能通过纯 SD `P_D6280B.BIN` 承载，后续微调免进 SAPP、免重刷 NOR |
-| **双语精简 6+1 菜单（简中 0 缺字）+ `UX.CFG` 持久化** | 简体中文 / 英文自动随系统语言切换，逐字校验 Z5II 原厂 `hif 01` F2 字库（937 字）**全页 0 缺字、0 占位符**；关机断电后全部开关自动恢复 | 拔卡实测 `FENESTRA\UX.CFG` 精确 16 B（`UX51` + CRC32 校验），零临时文件残留；Dev 档附带原生 `屏幕测试 (Demo)` 与诊断页 |
-| **`U98` 全局 QWERTY 英文键盘** | 物理 Z5II 实机正常切换与输入，**PASS** | 自动保留文件名、十六进制与 IP 地址等专用原厂键盘 |
-| **`U60` 隐藏 20 个多余创意优化校准 + 原地热拔还原** | 物理 Z5II 实机隐藏 20 项生效；在优化校准列表页内**原地物理热拔 SD 卡**零死机零花屏，重进菜单自动完整还原全部 20 项，**PASS** | 极大缩短优化校准列表滚屏距离 |
-| **`U71` 构图参考线（2.39:1 / XPan / 0.618）** | 物理 Z5II 实机显示正常、零崩溃，**PASS** | *(已知体验局限：当前需配合原厂 1:1 网格并在 Fenestra 切换预设；计划在后续 Wave 2 升级为纯内存解锁原厂 `d16/g17` 全部 9 档网格)* |
-| **`U228` 拍照 2A 预览色表（`PHOTO.2A` 原生自然变色）** | **Round 5 纯 SD 实机终验 PASS（0 闪烁、0 残影）**：M 档固定曝光/WB + 原厂「自然 (Neutral)」实机稳定变色，Dev 5 数 **`1153 / 780 / 2`**（已替换稳停极小值不再暴涨），关闭/切标准瞬间干净还原 | 彻底修复早期局部更新帧（`+0x54/+0x55/+0x57`）误触发退防导致的画面高频闪烁 |
-| **12U 活体单底座（`m5a-furrykon`，`m5-421900f1`）** | 物理 Z5II Stage 2 **6/6 全满贯 PASS**：4 枚狼头图标清晰无花屏、活体热切、热拔卡瞬间回退原厂、Safe Format v2 格式化后重启 100% 自动复激 | *(已知局限：菜单文字标签仍显示“飞机”、热拔卡后 LiveView 狼头需进一次菜单触发重绘、旧 `M5A1` 未投影 `BH-02d` 直读计数)* |
-| **Safe Format v2、29 语言与便携 WLM 运行时** | 延续 `v0.2.0 / v0.3.0` 全部实机验证成果（Safe Format v2、双卡槽 `A:/B:`、29 语言、上游 `--portable 0x370000` `wl_hello`/`wl_demo`、物理 LCD 与 EVF OpenVG 渲染） | 纯 SD `BOOT.BIN` 与 `P_D6280B.BIN` 须成对升级 |
-
-### 物理与纯净上游 QEMU 真实界面（Nikon Z5II `C 1.20`）
+### 固件模拟器界面（`z5ii-qemu` 真实帧缓冲输出）
 
 <table>
   <tr>
-    <td width="33.3%"><img src="docs/assets/qemu_01_setup_fenestra.png" alt="Z5II 设定菜单首项 Fenestra" width="100%" /></td>
-    <td width="33.3%"><img src="docs/assets/qemu_04_settings_active.png" alt="机内 Settings 实时状态与安全开关" width="100%" /></td>
-    <td width="33.3%"><img src="docs/assets/qemu_05_demo_matrix_rain.png" alt="上游未改字节 wl_demo 实时 OpenVG 绿字字符雨" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu_v053_home_zh.png" alt="Fenestra 统一中文原生首页" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu_v053_emulora_zh.png" alt="Emulora 原生拨片与参数菜单" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu_v053_wireless_zh.png" alt="无线快传原生菜单" width="100%" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>① 设定菜单首项接入</b><br>保留全部 51 项原厂设定，解锁 29 语言</sub></td>
-    <td align="center"><sub><b>② 机内精简设置页</b><br>支持简体中文 / 英文与 <code>UX.CFG</code> 持久化</sub></td>
-    <td align="center"><sub><b>③ 上游原包 OpenVG 字符雨</b><br>纯净上游 QEMU 与物理 Z5II 后屏均已实证</sub></td>
+    <td align="center"><sub><b>统一原生首页</b><br>右侧状态摘要 + 原厂拨片开关</sub></td>
+    <td align="center"><sub><b>Emulora 胶片显影</b><br>实时预览拨片、配方与参数调节</sub></td>
+    <td align="center"><sub><b>无线快传（WebDrop）</b><br>扫码直传、保护即飞与 RAW 优先</sub></td>
   </tr>
 </table>
 
-### 明确边界与安全红线（测试前必读）
-
-1. **仅限 Nikon Z5II `C 1.20`**：构建与打包器强制校验 BootLoader Units `0..13`、原厂 EG SHA-256（`d6280b26...6c44c`）及全部挂钩点前像；不匹配固件一律拒绝生成。
-2. **明确属于 Pre-release 测试态**：虽然上述主路径已在作者个人单台 Z5II `C 1.20` 实机通过，但**尚未完成多机身、多镜头、长周期高强度实拍稳定性认证**；Wave 1 的 `U71` 构图线体验（需配合原厂 1:1 网格）与 `12U` `m5a-furrykon` 已知展示细节将在后续版本继续打磨。
-3. **成对升级原则**：更新 SD 卡运行时时，请确保 `FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN` 来自同一次构建输出；纯 SD 增量修复只需替换 `P_D6280B.BIN`（前提是 NOR `.zplugin` 与 `BOOT.BIN` 哈希一致）。
-4. **刷机、回退与紧急救砖铁律**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 刷入生成的 `.zplugin` 时，请使用 **Slot 2（卡槽 2）+ MBR 分区 + FAT32 + 根目录唯一 `SAPPLED.BIN`**，换底前先 `revert` 回纯净原厂并确认 `revertable=yes`；**严禁执行 `history purge`**。**紧急救砖提示**：如因异常写入导致拨电源 `ON` 无响应，请将电源开关保持 **`OFF`** → 插好 **Slot 2** 救援卡 → **先按住「监视器模式键 M（取景器左小键）+ AF-ON + 快门全按」再装入电池**保持数秒，即可直接唤醒 SAPP 恢复原厂备份。
-
 ---
 
-<a id="architecture"></a>
+<a id="roadmap"></a>
 
-## 二、架构与核心模块
+## 产品路线图与架构
 
 <p align="center">
-  <img src="docs/assets/konestra_architecture.png" alt="Konestra-Z5II 4-Layer Card-Boot Runtime Architecture (FPW UIKit)" width="100%" />
+  <img src="docs/assets/konestra_roadmap_overview.png" alt="Konestra-Z5II 产品演进路线与 Card-Boot 架构" width="100%" />
 </p>
 
-| 目录 / 模块 | 说明 |
-| :--- | :--- |
-| **`port-z5ii/v050/`（v0.5.0 固定跳板 + Wave 1）** | 纯只读 `U31` 加载器、`veneers.S` 固定跳板、`wave.inc` / `wave_pages.inc` 双语 6+1 菜单、`ux_config.inc`（`UX.CFG` 16 B CRC32 持久化）、`preview.inc`（`U228` 2A 预览色表 Round 5 条件校验）、`picture.inc`（`U60` 隐藏创意 20 + 热拔还原）、`pool0_arbiter.h` 与健康守卫 |
-| **`port-z5ii/`（底座运行时 & `m3-sd` & `m5a` & `zsp`）** | 脱敏诊断（`m1_fx10.c`）、Safe Format v2 与双卡槽 `A:/B:`、29 语言解锁、社区便携 `0x370000` 服务（`m3_services.c`）、线程安全 OpenVG 场景绘制（`m3_display.c`）、`m5a/` 12U 活体共存与 `zsp/` 多主体目录支持 |
-| **`host/`** | 锁版本上游拉取（`fetch.py`）、`v050.py` / `v051.py` 固定跳板与 Wave 1 构建器、`sc_font.py`（F2 937 字库零缺字静态门禁）、`build.py` / `build_m1_zplugin.py` SAPLUGIN v6 离线打包器、`konestra_card_tool.py` 与支持 `v5-` 标签的 `fx10_diag.py` |
-| **`targets/z5ii-c120.json`** | Z5II `C 1.20` 目标清单（详见 [docs/template.md](docs/template.md) 与 [docs/coverage.md](docs/coverage.md)） |
-| **`emulation/`** | 基于纯净上游 `emf37/z5ii-qemu` 的无界面冷启动、原生菜单、Wave 1 菜单与 Neutral 2A 局部更新帧回归脚本（`v050_guest.py`、`v051_menu.py`、`m2_base.py`、`m3_hardening.py`） |
-| **`tests/`** | 双模式（`-B` / `-OB`）全量主机单测、Unicorn ARM64 指令与 ABI 校验（`v050_arm64.py`、`v051_arm64.py`、`v051_abi.py`）及 GCC 13 ASan/UBSan/LSan 测试 |
+完整阶段规划、模块技术说明与社区反馈入口请查看：
+- **完整产品路线图**：[`ROADMAP.md`](ROADMAP.md)
+- **GitHub 讨论与需求共建**：[Discussions #2 · Konestra-Z5II 产品路线图](https://github.com/ye602a/Konestra-Z5II/discussions/2)
 
 ---
 
 <a id="quickstart"></a>
 
-## 三、快速开始：离线构建、卡工具与只读诊断
+## 离线构建与仓库结构
 
-### 1. 环境准备（WSL2 Ubuntu 24.04 x86_64）
+### 环境要求（WSL2 Ubuntu 24.04 x86_64）
 
-需要 Python 3.12、Git、GCC 13、LLVM 21.1.8（`/usr/lib/llvm-21/bin`：`clang`、`ld.lld`、`llvm-objcopy`、`llvm-nm`、`llvm-readelf`、`llvm-size`）与 [requirements.txt](requirements.txt) 中的依赖（`capstone`、`unicorn` 等）。详细环境与纯净上游 `emf37/z5ii-qemu` 复现步骤见 [docs/reproduce.md](docs/reproduce.md)。
+需要 Python 3.12、Git、GCC 13、LLVM 21.1.8（`/usr/lib/llvm-21/bin`）及 [requirements.txt](requirements.txt) 中的依赖。详细环境配置与纯净上游 `emf37/z5ii-qemu` 离线仿真复现见 [docs/reproduce.md](docs/reproduce.md)。
 
 ```sh
 export PYTHONDONTWRITEBYTECODE=1
@@ -111,12 +89,12 @@ export PATH=/usr/lib/llvm-21/bin:$PATH
 python3 -B host/fetch.py --fetch --all
 ```
 
-### 2. 构建 `v0.5.0-beta.1` 配置（需自备只读 Z5II `C 1.20` NOR 备份 `$P0`）
+### 构建当前主线基线（`v0.5.0-beta.1`）
 
-设 `$P0` 指向你从自己 Z5II `C 1.20` 只读备份的 `134,217,728 B` 完整 NOR 镜像：
+将 `$P0` 指向你从个人 Nikon Z5II（`C 1.20`）只读备份的完整 NOR 镜像：
 
 ```sh
-# 方案 A（推荐测试）：Wave 1 摄影师套件（10U Release，精简无调试入口）
+# 推荐体验：Wave 1 Release（精简无调试入口）
 python3 -B host/build.py --p0 "$P0" --m1 --m1-profile v051-wave1-release --out build/v051-wave1-release
 python3 -B host/build_m1_zplugin.py \
   --p0 "$P0" \
@@ -124,74 +102,61 @@ python3 -B host/build_m1_zplugin.py \
   --build build/v051-wave1-release \
   --out build/v051-wave1-release/v051-wave1-release.zplugin
 
-# 方案 B（开发者联机诊断）：Wave 1 Dev（11U，含 U128 FX11 USB 遥测与 Demo 测试项）
+# 开发者诊断：Wave 1 Dev（含 USB 遥测与开发菜单）
 python3 -B host/build.py --p0 "$P0" --m1 --m1-profile v051-wave1-dev --out build/v051-wave1-dev
 python3 -B host/build_m1_zplugin.py \
   --p0 "$P0" \
   --profile v051-wave1-dev \
   --build build/v051-wave1-dev \
   --out build/v051-wave1-dev/v051-wave1-dev.zplugin
-
-# 方案 C（极简底座）：v0.5.0 纯只读固定跳板底座（6U Release / 7U Dev）
-python3 -B host/build.py --p0 "$P0" --m1 --m1-profile v050-prod-release --out build/v050-prod-release
-python3 -B host/build_m1_zplugin.py \
-  --p0 "$P0" \
-  --profile v050-prod-release \
-  --build build/v050-prod-release \
-  --out build/v050-prod-release/v050-prod-release.zplugin
 ```
 
-*(历史 `m2-dynamic` / `m2-full` / `m3-sd` / `m4-furrykon` / `m5a-furrykon` 构建入口均完整保留，且 6 套历史 `.zplugin` 保持逐字节 `cmp=0` 可复现。)*
+<details>
+<summary>展开查看：仓库目录结构与离线自检命令</summary>
 
-### 3. 渐进上机验证铁律 & 诊断工具
-
-首次上机测试请始终严格遵守三步安全流程：
-1. **无卡开机冒烟**：刷入 `.zplugin`（先 `revert` 旧版回原厂）后拔卡开机 5 秒，确认取景与关机完全原厂正常；
-2. **带卡冷启检查**：拷入 `FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN`，开机验证 `MENU → 设定 → Fenestra`；
-3. **急停验证**：放入 0 字节 `SAFE.FLG`（或机内开启 Safe Mode）确认重启立刻完全退回原厂。
+| 目录 | 职责 |
+| :--- | :--- |
+| `port-z5ii/` | Z5II 卡载运行期、固定跳板、原生菜单引擎、Safe Format、胶片/主体/无线模块 |
+| `host/` | 锁版本上游拉取、多构型构建器、中文字库完整性检查、SAPLUGIN v6 打包器与只读诊断工具 |
+| `targets/` | Nikon Z5II `C 1.20` 目标清单（见 [docs/template.md](docs/template.md) 与 [docs/coverage.md](docs/coverage.md)） |
+| `emulation/` | 基于上游 `emf37/z5ii-qemu` 的冷启动、菜单与回归仿真脚本 |
+| `tests/` | 主机双模式（`-B` / `-OB`）单测、Unicorn ARM64 校验与 GCC ASan/UBSan 测试 |
 
 ```sh
-# 洁净室与许可合规审计（无需任何私有输入）
+# 洁净室与许可合规审计
 python3 -B tools/audit_cleanroom.py
 
-# 全套主机单测（-B / -OB 双模式；传入 Z5II_P0 时额外核验全部 C 1.20 固件前像）
+# 主机单测（-B / -OB 双模式）
 python3 -B -m unittest discover -s tests -p 'test_*.py'
 python3 -OB -m unittest discover -s tests -p 'test_*.py'
 
-# FX10/FX11 诊断协议离线自检（支持 v5- 构建标签；Windows 联机时传入 --bridge-exe）
+# 诊断工具离线自检
 python3 -B host/fx10_diag.py --demo
 ```
 
----
-
-## 四、开发路线图与共建倡议
-
-> 为保证透明，下文严格区分 **已物理真机验证（当前 Pre-release）** 与 **下一阶段推进中（离线原型/规划）**。欢迎在置顶共建贴 **[#1 欢迎一起建设 Nikon Z5II 的 Fenestra 开放插件生态](https://github.com/ye602a/Konestra-Z5II/issues/1)** 交流反馈！
-
-- **已实机验证（`v0.1.0` → `v0.5.0-beta.1`）**
-  - 纯只读 `U31` 极简固定跳板底座（6U Release / 7U Dev、`U29 = 0 B`、Safe Format v2、`UX.CFG` 持久化、`SAFE.FLG` 急停）；
-  - Wave 1 摄影师体验套件（10U/11U：简中 0 缺字双语 6+1 菜单、`U98` QWERTY 键盘、`U60` 隐藏创意 20 + 热拔还原、`U71` 构图线、`U228` 拍照 2A 预览色表 Round 5 零闪烁）；
-  - 12U 活体单底座（`m5a-furrykon` 6/6 全满贯）及全部历史底座逐字节兼容。
-- **下一阶段研发推进中（尚未进入本测试版）**
-  - **免改 Linux 分区无线快传（WebDrop 扫码直下 + LocalSend v2.2 直推）**：100% 复用原厂 Wi-Fi 驱动，基于 `LaMainApp` + `/dev/oscom_memhelper` 256 KiB 共享内存直通（已完成零改 LI 真实 QEMU 双轮端到端验证，即将进入真机首飞测试）；
-  - **Wave 2 胶片与美学波**：Emulora 拍后物理胶片显影 + `0U` 600 ms 机械过片音、原生 `d16/g17` 9 档原厂网格纯内存解锁（`+1U`）、`U137` 简中与混排 ASCII 补字包、大尺寸暗房/星野双主题长曝光 2B 游标 UI；
-  - **Wave 3 & Profile C**：`Z7` 拍照实时伪色/波形/斑马纹、`Z1/Z2` 单点主体侦测与 `S1-W` 精修、`Z9` SDR 10-bit HEIF 照片直出、以及选配满血视频档（6K 超采 H.265 `3840×2560` 3:2 Open Gate + 4K/6K 3:2 N-RAW Open Gate + 反挤压/N-Log NR/向下自定义码率）。
+</details>
 
 ---
 
-## 五、致谢与社区生态
+<a id="safety"></a>
 
-本项目站在 EXPEED 7 开源社区多位开拓者的肩膀上，特此致谢：
+## 上机安全与救砖指引
 
-- **[WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra/tree/release/v1.0)** — 奠定 Card-Boot、ARM64 `EL0t` 沙箱、Portable WLM v2 与 `PolyForm-Noncommercial-1.0.0 + EXCEPTIONS.md` 许可生态；
-- **[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)** — 无密钥 SAPLUGIN v6 刷写与一键 `revert` 基础设施；
-- **[emf37/z5ii-qemu](https://github.com/emf37/z5ii-qemu)** — 让 Z5II `C 1.20` 完整冷启动、RTOS + Linux 与零补丁原生菜单离线回归成为可能；
-- **[Make-Z63-Great-Again/M6GA-Fenestra](https://github.com/Make-Z63-Great-Again/M6GA-Fenestra)**、**[QHXWL/zf-mods](https://github.com/QHXWL/zf-mods)**、**[YCX81/z8-extended](https://github.com/YCX81/z8-extended)** 与 **[kaconAh/zr-airdrop](https://github.com/kaconAh/zr-airdrop)** — EXPEED 7 跨机型生态探索与架构互鉴；
-- **[ye602a/FurryKON](https://github.com/ye602a/FurryKON)** — 作者独立维护的兽装主体识别 AF 固件与模型项目（与本底座解耦，各自按所属许可独立演进）；
-- **FPW UIKIT (折纸千野)** — 本仓视觉文档与架构图沿用 FPW UIKit Obsidian 暗房美学规范。
+1. **仅限 Nikon Z5II `C 1.20`**：构建器强制校验固件指纹与挂钩前像，不匹配版本会自动拒绝生成。
+2. **标准三步上机流程**：通过 [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) 换底前，务必先 `revert` 回纯净原厂并确认 `revertable=yes`（**严禁执行 `history purge`**）→ 刷完先**拔卡冷启 5 秒**确认原厂正常 → 再拷入同次构建的 `FENESTRA/BOOT.BIN` 与 `FENESTRA/PORTS/P_D6280B.BIN` 上机验收。
+3. **随时回退原厂**：拔掉存储卡、机内开启「安全模式」，或在 SD 卡 `FENESTRA/` 下放置 0 字节 `SAFE.FLG` 重启即可回归纯净原厂固件。
+4. **SAPP 紧急救砖**：若遇异常写入导致拨电源 `ON` 无响应，保持电源开关为 **`OFF`**，将仅含 `SAPPLED.BIN` 的 MBR/FAT32 救援卡插入 **Slot 2（卡槽 2）**，**先按住「监视器模式键 M（取景器左侧小键）+ AF-ON + 快门全按」再装入电池**保持数秒，即可直接唤醒 SAPP 恢复原厂备份。
 
 ---
 
-## 六、许可（License）
+## 致谢与许可
 
-本仓库独立原创部分与上游 [Fenestra release/v1.0](https://github.com/WonderLantern/Fenestra/tree/5e19c9614639404f9de38d752e8d8ab61d6b0a0a) 对齐，统一采用 **[PolyForm Noncommercial License 1.0.0](LICENSE)** 及 **[EXCEPTIONS.md](EXCEPTIONS.md)**（明确豁免商业摄影/影视拍摄与独立 `.wlm` 模块版权归属）。完整上游版权声明与外部依赖许可详见 **[NOTICE.md](NOTICE.md)**。
+本项目由作者个人独立维护，并致谢 EXPEED 7 开源社区与相关项目：
+
+- **[WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra/tree/release/v1.0)** — Card-Boot、ARM64 `EL0t` 沙箱与便携插件生态基石
+- **[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)** — 无密钥 SAPLUGIN v6 刷写与一键回滚工具
+- **[emf37/z5ii-qemu](https://github.com/emf37/z5ii-qemu)** — Nikon Z5II 完整冷启动离线仿真环境
+- **[Emulora](https://github.com/ye602a/emulora)**（基于 [SpektraFilm](https://github.com/andreavolpato/spektrafilm)）与 **[FurryKON](https://github.com/ye602a/FurryKON)** — 物理胶片模拟引擎与开放式兽装主体识别项目
+- **EXPEED 7 社区先行者**：[M6GA-Fenestra](https://github.com/Make-Z63-Great-Again/M6GA-Fenestra)、[zf-mods](https://github.com/QHXWL/zf-mods)、[z8-extended](https://github.com/YCX81/z8-extended)、[zr-airdrop](https://github.com/kaconAh/zr-airdrop)
+
+本仓库独立原创部分沿用上游 [Fenestra release/v1.0](https://github.com/WonderLantern/Fenestra/tree/5e19c9614639404f9de38d752e8d8ab61d6b0a0a) 的 **[PolyForm Noncommercial License 1.0.0](LICENSE)** 与 **[EXCEPTIONS.md](EXCEPTIONS.md)**（豁免商业摄影/影视拍摄与独立 `.wlm` 模块）。完整版权与依赖清单见 **[NOTICE.md](NOTICE.md)**。
