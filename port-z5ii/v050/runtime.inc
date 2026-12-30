@@ -120,11 +120,8 @@ static bool test_lookup(void) {
 #ifdef Z5_V060
 #include "emulora_2a.h"
 #include "../v060/v060_runtime.h"
-static bool v060_e1_is_armed(void);
-static bool v060_e1_route(uintptr_t,uintptr_t,unsigned);
+static void v060_color(uintptr_t,uintptr_t,unsigned);
 static unsigned v060_bind(void);
-static bool v060_pc_owned(unsigned);
-static unsigned pc_original(unsigned);
 static void v060_sync_gates(void);
 static void v060_cfg_restore_all(unsigned *mode_io);
 static int  v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *v_io);
@@ -132,7 +129,6 @@ static bool v060_cfg_save_ux2(unsigned mode, bool *committed);
 static bool v060_cfg_save_extra(bool *committed);
 static bool v060_boot_init(void);
 static void v060_boot_mount_font(void);
-static void v060_du1_tick_1hz(void);
 static void v060_supervisor_tick(void);
 static void v060_pause_standby(void);
 static bool v060_rearm_after_wake(void);
@@ -208,7 +204,9 @@ static bool configure(void) {
 /* Only flush_task starts AF transactions, after menu publication. */
 static uint64_t cold_until, shell_settle_until;
 static bool cold_expired(void) { return cold_until && now_ms()>=cold_until; }
-static bool v060_e1_pending(void);
+#include "../v060/af_stage.h"
+static void v60_gui_lock(void);
+static void v60_gui_unlock(void);
 #endif
 struct file { int fd; };
 static bool exact(void *ptr,uint8_t *dst,unsigned n) {
@@ -550,9 +548,7 @@ static void flush_task(void *unused) {
         uint64_t now=now_ms();
         if (now-last>=1000u) {
             (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
-#ifdef Z5_V060
-            v060_du1_tick_1hz();
-#elif defined(Z5_V052)
+#if defined(Z5_V052) && !defined(Z5_V060)
             batt_hud_tick_1hz();
 #endif
             last=now;

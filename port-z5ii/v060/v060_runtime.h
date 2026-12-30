@@ -10,13 +10,13 @@
 #include "unlocks_cfg.h"
 
 #define V060_EXTRA_MAGIC   0x3036564Bu /* "KV60" */
-#define V060_EXTRA_VERSION 1u
+#define V060_EXTRA_VERSION 2u
 
 /* Persisted A:\FENESTRA\V060.CFG (20 B, IEEE CRC-32, >10% battery guarded). */
 typedef struct {
     uint32_t magic;
     uint32_t version;
-    uint8_t  pc_entry;   /* 0=Dedicated(E1), 1=C1-C9, 2=Neutral */
+    uint8_t  pc_entry;   /* 0=All, 1=Neutral, 2=C1-C9 */
     uint8_t  halation;   /* 0=Off, 1=Subtle, 2=Medium, 3=Strong */
     uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
     uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
@@ -35,7 +35,6 @@ const V060ExtraCfg *v060_extra_cfg(void);
 bool v060_font_online(void);
 uint32_t v060_font_mounts(void);
 #define V060_E1_LABEL V060_LABEL_TOTAL_END
-bool v060_e1_text_utf16(int32_t language,int32_t id,const uint16_t **p,uint32_t *n);
 bool v060_gui_on_unpublish(void);
 uint32_t v060_enter_color(uintptr_t ctx);
 uint8_t v060_hl_sixths_to_idx(int8_t sixths);

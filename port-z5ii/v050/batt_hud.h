@@ -228,6 +228,13 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
     unsigned len = 0;
     while (len < 4u && text[len]) len++;
 
+#ifdef Z5_V060
+    #define BH_Y1 1u
+    #define BH_U 2u
+#else
+    #define BH_Y1 2u
+    #define BH_U 1u
+#endif
     /* YUV palette (BT.601 limited range, YUYV 4:2:2 pairs share U/V):
      * - Darkroom matte pill background: Y=18, U=128, V=128 (alpha=0xE8)
      * - Subtle neutral border:          Y=96, U=128, V=128 (alpha=0xEA)
@@ -286,8 +293,8 @@ static inline bool batt_hud_paint_surface(BattHudState *st, const BattHudSurface
             arow[dx]      = av[0];
             arow[dx + 1u] = av[1];
             yrow[dx * 2u]      = yv[0];
-            yrow[dx * 2u + 1u] = has_fg ? fg_u : 128u;
-            yrow[dx * 2u + 2u] = yv[1];
+            yrow[dx * 2u + BH_U] = has_fg ? fg_u : 128u;
+            yrow[dx * 2u + BH_Y1] = yv[1];
             yrow[dx * 2u + 3u] = has_fg ? fg_v : 128u;
         }
         if (dcache_cvac) {
@@ -345,11 +352,11 @@ static inline void batt_hud_wipe_mru_checked(BattHudState *st, bool du1_active,
                 }
                 if (s1) {
                     arow[dx + 1u] = 0u;
-                    yrow[dx * 2u + 2u] = 0u;
+                    yrow[dx * 2u + BH_Y1] = 0u;
                     touched = true;
                 }
                 if (s0 && s1) {
-                    yrow[dx * 2u + 1u] = 128u;
+                    yrow[dx * 2u + BH_U] = 128u;
                     yrow[dx * 2u + 3u] = 128u;
                 }
             }

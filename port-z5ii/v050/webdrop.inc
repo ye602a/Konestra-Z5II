@@ -1936,7 +1936,18 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
 
     /* 2. R267 [C-1/C-2/H-2]: 100% read-only passive BORROW check (preserve existing QEMU owner if any) */
     if (c->radio_owner != WD_RADIO_OWNER_ON) {
+#ifdef Z5_V060
+        /* A previous daemon may still be leaving. Each attempt takes a
+         * new passive snapshot. Never resurrect an earlier IP or owner. */
+        bool ready=wd_ctrlwm_check_borrow(c,allow_lo);
+        for (unsigned retry=0;retry<3 && !ready;retry++) {
+            if (wd_should_abort() || fx_port_task_delay_ticks(50)!=FX_OK) return false;
+            ready=wd_ctrlwm_check_borrow(c,allow_lo);
+        }
+        if (!ready) {
+#else
         if (!wd_ctrlwm_check_borrow(c, allow_lo)) {
+#endif
             atomic_store(&wd.state, WD_STATE_NO_WIFI);
             wd_publish_fx11();
             return true;
@@ -1948,12 +1959,22 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
 
     /* 3. Query wlan0 (Real-HW: STRICTLY BORROW_ONLY; never calls STA_JOIN/AP_START/NET_DOWN!) */
     uint32_t q_flags = (c->radio_owner == WD_RADIO_BORROW && !allow_lo) ? KSHM_META_FLAG_BORROW_ONLY : 0u;
+#ifdef Z5_V060
+    for (unsigned attempt=0;;attempt++) {
+#endif
     if (!wd_issue_cmd(c, KSHM_CMD_WIFI_QUERY, 0, 0, 0, 0, 0, 0, q_flags) ||
         !wd_wait_ack(c, 5000u, true, &st)) {
         atomic_store(&wd.last_err, wd_should_abort() ? WD_ERR_EJECTED : WD_ERR_SESS_START);
         return false;
     }
     wd_read_out(c, &out);
+#ifdef Z5_V060
+    if (!q_flags || attempt==2 || st.ack_seq!=c->seq ||
+        wd_borrow_query_usable(c->seq,st.ack_seq,out.wifi_state,out.wlan_ip_be32)) break;
+    if (wd_should_abort() || fx_port_task_delay_ticks(100)!=FX_OK ||
+        !wd_ctrlwm_check_borrow(c,false)) break;
+    }
+#endif
     atomic_store(&wd.wifi_state, out.wifi_state);
     atomic_store(&wd.wlan_ip, out.wlan_ip_be32);
 

@@ -17,6 +17,23 @@ static uint64_t af_lease;
 static E7Stamp af_stamp;
 static bool af_refresh_pending;
 static bool af_reserved;
+#ifdef Z5_V060
+_Static_assert(P0_MODEL<=AF_DRAM_BYTES,"model exceeds DRAM lease");
+static _Atomic unsigned af_stage_owner;
+static void af_refresh_icons(void) {
+    af_icon_update();
+    if (!ticket()) return;
+    /* Invalidate only affordable matching keys. Never destroy a live pool. */
+    v60_gui_lock();
+    if (ticket()) {
+        (void)z5_icon_before_query(&af_icons,Z5_POOL_A,0,0);
+        (void)z5_icon_before_query(&af_icons,Z5_POOL_B,0,0);
+    }
+    v60_gui_unlock();
+}
+#else
+#define af_refresh_icons af_icon_update
+#endif
 static uint64_t af_clock(void) {
     uint64_t hz;
     __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
@@ -79,15 +96,19 @@ static void af_release(void *ctx,E7Prepared *t) {
     (void)ctx;
     if (t->work.data.stage) {
         af_owner->fk.staging_raw=NULL;
+#ifdef Z5_V060
+        if ((uintptr_t)t->work.data.stage==AF_DRAM_BASE) {
+            memset(t->work.data.stage,0,AF_DRAM_BYTES);
+            batt_hud_dcache_cvac(t->work.data.stage,AF_DRAM_BYTES);
+            atomic_store(&af_stage_owner,0);
+        } else
+#endif
         if (!pool0_end(&pool0,&af_ops,t->work.data.stage)) zsp_log.revoked=1;
         t->work.data.stage=NULL;
     }
     af_parked=0;
 }
 #ifdef Z5_V060
-static bool af_preview_busy(void) {
-    return atomic_load(&af_preview_refs) || ux.dirty[0] || ux.dirty[1] || v060_e1_pending();
-}
 /* Retain the catalogue's first-slot-wins duplicate policy, using the same
  * validated buffer for each predecessor. No second 1.5 MiB allocation. */
 static unsigned cold_candidate(struct zsp_work *w,unsigned slot) {
@@ -119,21 +140,21 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
         return af_subject(&t->subject,&af_loaded,plan->stamp.activation,
                           af_loaded_rank,t->options) ? E7_OK:E7_REJECT;
     }
+#ifndef Z5_V060
     af_parked=1;
-#ifdef Z5_V060
-    for (unsigned i=0;i<64 && af_preview_busy();i++)
-        if (!ticket() || fx_port_task_delay_ticks(1)!=FX_OK) break;
-    if (af_preview_busy()) {
-#else
     for (unsigned i=0;i<64 && (af_preview_refs || ux.dirty[0] || ux.dirty[1]);i++)
         if (!ticket() || fx_port_task_delay_ticks(1)!=FX_OK) break;
     if (atomic_load(&af_preview_refs) || ux.dirty[0] || ux.dirty[1]) {
-#endif
         af_parked=0;
         return E7_BUSY;
     }
-#ifdef Z5_V060
-    if (!cold_until && !pool0_live_model_ok(z5_pool_remaining(),now_ms()<shell_settle_until)) {
+#else
+    /* The R3 composer owns only its two independent color banks. A
+     * running LUT never blocks an AF swap or borrows the model lease. */
+    unsigned before=z5_pool_remaining();
+    enum AfStageResult location=af_stage_claim(&af_stage_owner,v060_translate);
+    if (location==AF_STAGE_BUSY) { af_parked=0; return E7_BUSY; }
+    if (location==AF_STAGE_POOL && !cold_until && !pool0_live_model_ok(z5_pool_remaining(),now_ms()<shell_settle_until)) {
         t->token=Z_DEFERRED;
         af_parked=0;
         return E7_BUSY;
@@ -141,7 +162,9 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
 #endif
 #ifdef Z5_V060
     bool low=false;
-    void *stage=pool0_try_begin(&pool0,&af_ops,accepted,&low);
+    void *stage=location==AF_STAGE_DRAM ? (void *)AF_DRAM_BASE:
+                pool0_try_begin(&pool0,&af_ops,accepted,&low);
+    if (location==AF_STAGE_DRAM) z5_add(&zsp_log.low_count,1);
 #else
     void *stage=pool0_begin(&pool0,&af_ops,accepted);
 #endif
@@ -156,6 +179,11 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
     t->work.data.full=true;
     unsigned tail=z5_pool_remaining();
     zsp_log.low=tail;
+#ifdef Z5_V060
+    /* V060 does not use the legacy review counter. Record the signed
+     * change at acquisition (the platform may allocate concurrently). */
+    zsp_log.reviewed=before-tail;
+#endif
     if (tail<=P0_FLOOR || ((uintptr_t)stage&7) || !m3_lock(true)) {
 #ifdef Z5_V060
         if (tail<=P0_FLOOR) t->token=cold_until ? Z_BOOT_LOW_MEM:Z_DEFERRED;
@@ -299,6 +327,9 @@ static int32_t af_bind(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline
     (void)ctx;
     if (af_clock()>=deadline) return E7_TIMEOUT;
     bool advanced=target==E7_SELECTED && t->subject.advanced;
+#ifdef Z5_V060
+    if (advanced) bh02d.on_deactivate(&af_context,E7_STOP_SWITCH);
+#endif
     if (advanced) {
         E7Zsp2 *z=&t->subject.source;
         E7Session s={.epoch=(unsigned)af_lease,.subject_id=z->id_key,.model=z->model,
@@ -344,7 +375,10 @@ static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health
     unsigned on=target==E7_SELECTED;
     if (af_verify(ctx,t,target,deadline)) return E7_UNCERTAIN;
     M5_STORE(m->diag.phase,M5_PUBLISH);
-    if (on && t->rebind) memset(m->bh,0,sizeof m->bh);
+#ifndef Z5_V060
+    if (on && t->rebind)
+#endif
+        memset(m->bh,0,sizeof m->bh);
     if (!m5_commit(m,health,on)) return E7_UNCERTAIN;
     if (on) {
         af_loaded=t->work.candidate;
@@ -365,7 +399,7 @@ static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health
 static int32_t af_refresh(void *ctx,E7Stamp stamp,uint64_t deadline) {
     (void)ctx;
     if (af_clock()>=deadline || !e7_same_stamp(stamp,af_stamp)) return E7_STALE;
-    af_icon_update();
+    af_refresh_icons();
     af_refresh_pending=false;
     return E7_OK;
 }
@@ -421,7 +455,7 @@ static void af_request(unsigned request) {
     unsigned slot=zsp_log.active,options=af_options,rc=Z_OK;
     if (request<=9) slot=request-1;
     else options^=request-16;
-    if (request==16+V52_WOLF) { af_options=options; af_icon_update(); }
+    if (request==16+V52_WOLF) { af_options=options; af_refresh_icons(); }
     else rc=af_change(slot,options);
     if (!rc) {
         if (m3_lock(true)) {

@@ -68,7 +68,6 @@ static bool em_demand_load(unsigned idx) {
         char legacy[]="A:\\FENESTRA\\PHOTO.2A";
         legacy[0]=z5_drive;
         if (em_read(legacy)) return false;
-        ux.custom=em_stage.table;
         return true;
     }
     char dir[]="A:\\FENESTRA\\EMULORA";
@@ -86,9 +85,7 @@ static bool em_demand_load(unsigned idx) {
         memcpy(path+sizeof dir,em_aliases[idx],m+1);
         res=em_read(path);
     }
-    if (res) return false;
-    ux.custom=em_stage.table;
-    return true;
+    return res==0;
 }
 #endif
 static bool em_before(const char *a,const char *b) {
@@ -140,6 +137,8 @@ __attribute__((noinline)) bool ux_load_lut(void) {
             if (alt) memcpy(em_aliases[j],short_name,alt+4);
             else em_aliases[j][0]=0;
             if (j==0) ux.custom=em_stage.table;
+            if (n==3 && em_upper(file[0])=='C' && file[1]=='0' &&
+                file[2]>='1' && file[2]<='9') em_channel[file[2]-'1']=em_stage.table;
             em_from_dir=true;
 #else
             *ux_recipe(j)=em_stage.table;

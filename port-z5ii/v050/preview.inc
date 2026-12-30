@@ -56,6 +56,7 @@ static uintptr_t ux_lut_ram(unsigned engine) {
 static uintptr_t ux_lane(uintptr_t ram,unsigned lane) {
     return ram+(lane>6 ? 0x4000+132*(lane-7):0x3040+128*(lane-1));
 }
+#ifndef Z5_V060
 /* Compare payload only. The other H bank and the RGB pad belong to
  * the native writer. No reads through the direct device selector. */
 #ifdef Z5_V052
@@ -83,6 +84,7 @@ static bool ux_lut_changed(unsigned engine) {
     return false;
 }
 #endif
+#endif
 static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     if (!lane || lane>9) return 0;
     uintptr_t ram=ux_lut_ram(engine);
@@ -92,9 +94,12 @@ static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     for (unsigned j=0;j<(rgb ? 65u:32u);j++) {
         if (UX_H(a+2*j)>(rgb ? 4095u:1023u)) return 0;
     }
+#ifndef Z5_V060
     if (rgb && UX_H(a+130)) return 0;
+#endif
     return a;
 }
+#ifndef Z5_V060
 #ifdef Z5_V052
 static unsigned ux_neutral(uintptr_t v,unsigned bind,unsigned *slot) {
 #else
@@ -129,11 +134,20 @@ static unsigned ux_neutral(uintptr_t v) {
     if (!zsp_equal((const uint8_t *)(f+0x3f0),(const uint8_t *)0x43f728fc,80)) why|=UXP_TUNED;
     return why;
 }
+#endif
+#if defined(Z5_DEV) && defined(Z5_V060)
+static _Atomic unsigned grade_count[2];
+#endif
 #ifdef Z5_DEV
 __attribute__((noinline)) void ux_preview_stats(unsigned v[5]) {
     v[0]=ux.calls;
+#ifdef Z5_V060
+    v[1]=grade_count[0];
+    v[2]=grade_count[1];
+#else
     v[1]=ux.neutral_ok;
     v[2]=ux.overrides[0]+ux.overrides[1];
+#endif
     /* Keep the last rejection across good frames on either engine.
      * OFF is a display state, not a rejection in the next session. */
 #ifdef Z5_V052
@@ -147,6 +161,10 @@ __attribute__((noinline)) void ux_preview_stats(unsigned v[5]) {
 static void ux_preview(const uintptr_t *x,unsigned mode) {
     unsigned engine=(unsigned)x[20];
     uintptr_t v=x[21],y=x[22];
+#ifdef Z5_V060
+    (void)mode;
+    v060_color(v,y,engine);
+#else
 #ifdef Z5_DEV
     z5_add(&ux.calls,1);
 #endif
@@ -156,9 +174,6 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
 #endif
         return;
     }
-#ifdef Z5_V060
-    if (v060_e1_route(v,y,engine)) return;
-#endif
     bool dirty=atomic_load(&ux.dirty[engine])!=0;
     unsigned why=(mode&UX_LUT) ? 0:UXP_OFF;
 #ifdef Z5_DEV
@@ -173,9 +188,6 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
     unsigned options=ux_options(),slot=0;
     EmuOptions settings_snapshot=em_unpack(options);
     if (settings_snapshot.step==5) why|=UXP_OFF;
-#ifdef Z5_V060
-    if (v060_e1_is_armed()) why|=UXP_OFF;
-#endif
     if (!why) why=ux_neutral(v,settings_snapshot.bind,&slot);
     unsigned index=settings_snapshot.index;
     if (slot && em.channel[slot-1]) index=em.channel[slot-1]-1u;
@@ -300,4 +312,5 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
     atomic_store(&ux.dirty[engine],!why);
     if (!why) z5_add(&ux.overrides[engine],1);
     else z5_add(&ux.restores[engine],1);
+#endif
 }

@@ -379,7 +379,11 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
                             uint8_t *strip_buf /* >= QRM_STRIP_W * QRM_STRIP_H * 4 */) {
     if (!bk || !qr || !info || !strip_buf) return;
     bool zh = info->zh != 0u;
+#ifdef Z5_V060
+    bool is_borrow = !info->has_s1;
+#else
     bool is_borrow = (info->net_mode == 1u || info->net_mode == 2u || !info->has_s1);
+#endif
     bool is_step1 = (!is_borrow && info->stage == 1u);
 
     /* 1. Full 632x422 matte FPW Atelier Obsidian backdrop (#0D0D0E) */
@@ -395,7 +399,11 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
     if (is_borrow) {
         qrm_fill_circle(strip_buf, 292u, 28u, 10, 14, 4, 245u, 214u, 166u, false);
         qrm_draw_utf8(strip_buf, 292u, 28u, 22, 6, 15,
+#ifdef Z5_V060
+                      zh ? "连入相机热点  扫码下载" : "JOIN CAMERA WI-FI FIRST",
+#else
                       zh ? "原厂热点  扫码存相册" : "STOCK AP  SCAN TO SAVE",
+#endif
                       218u, 214u, 206u, 240u, 0);
     } else {
         /* Step 1 node */
@@ -429,7 +437,7 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
     if (is_borrow) {
         qrm_fill_circle(strip_buf, RW, 28u, 6, 14, 4, 245u, 214u, 166u, false);
         qrm_draw_utf8(strip_buf, RW, 28u, 18, 6, 15,
-                      zh ? "无线快传  原厂热点" : "WEBDROP  BORROW",
+                      zh ? "无线快传  原厂热点" : "CAMERA WI-FI",
                       245u, 214u, 166u, 245u, 0);
     } else if (is_step1) {
         qrm_fill_circle(strip_buf, RW, 28u, 6, 14, 4, 224u, 68u, 38u, false);

@@ -48,8 +48,8 @@ def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
                  "Wireless Transfer", "立即停止", "Stop Transfer", "内存不足 未应用",
                  "Low RAM / Stock AF", "已保存 重启生效"):
         require(word.encode() in port, f"{profile} missing {word}")
-    for word in ("Emulora 物理胶片", "Emulora Film"):
-        require(word.encode("utf-16le") in port, f"{profile} missing {word}")
+    for word in ("Emulora 物理胶片", "All PCs"):
+        require(word.encode("utf-16le") in port or word.encode() in port, f"{profile} missing {word}")
     # Inspect the linked code. The existing RAM validators already use AT.
     # Only the new paired R/W sequences count. Require the same VA register,
     # no load/store inside either sample, and exact PAR/DAIF restoration.
@@ -74,8 +74,13 @@ def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
             va = 0 if x & 0xff800000 == 0xd2800000 else va & ~(65535 << shift)
             va |= ((x >> 5) & 65535) << shift
         endpoints.append(va)
-    require(endpoints == ([0xa162d4000, 0xa165ff000] if profile == "v060-dev" else []),
-            f"{profile} unexpected AT endpoints {endpoints}")
+    # Both profiles translate dynamically selected AF and display pages.
+    # Inlining of the two fixed Dev probes depends on the linker.
+    require(endpoints and struct.pack("<3Q",0xa162d4000,0xa16400000,0xa16463000) in port,
+            f"{profile} missing staging translations or page list")
+    require([va for va in endpoints if va]==([0xa162d4000,0xa165ff000] if profile=="v060-dev" else []),
+            "fixed Dev AT diagnostic endpoints")
+    require((b"HUD unit / err" in port)==(profile=="v060-dev"),"Dev diagnostics isolation")
     print(f"  [OK] {profile} RC2 NOR identical, RC3 product names, no audio, AT={list(map(hex,endpoints))}")
 
 

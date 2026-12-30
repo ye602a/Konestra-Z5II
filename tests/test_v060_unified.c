@@ -8,7 +8,8 @@
 #include <stdbool.h>
 
 #include "../port-z5ii/v050/pool0_arbiter.h"
-#include "../port-z5ii/v060/at_probe.h"
+#include "../port-z5ii/v060/af_stage.h"
+#include "../port-z5ii/v050/wd_scan.h"
 #include "../port-z5ii/zsp/zsp_catalog.h"
 #include "../port-z5ii/v060/v060_layout.h"
 #include "../port-z5ii/v060/v060_menu_ui.h"
@@ -562,6 +563,59 @@ static void test_font_drain(uint8_t *data) {
           font_v060_withdraw(1) && !font_v060_release_unused(),"consumer unbind, no unconfirmed free");
 }
 
+static unsigned translations;
+static uintptr_t bad_page;
+static V060Par mock_par(uintptr_t va) {
+    ++translations;
+    uint64_t par=UINT64_C(0xff00000000000000)|va;
+    return (V060Par){par,va==bad_page?1:par};
+}
+static void test_r3(void) {
+    _Atomic unsigned owner=0;
+    const uintptr_t pages[]={0xa162d4000ull,0xa16400000ull,0xa16463000ull};
+    for (unsigned i=0;i<3;i++) {
+        bad_page=pages[i];
+        CHECK(af_stage_claim(&owner,mock_par)==AF_STAGE_POOL && !owner,"failed AT -> Pool 0");
+    }
+    bad_page=0;
+    translations=0;
+    CHECK(af_stage_claim(&owner,mock_par)==AF_STAGE_DRAM && translations==3,"DRAM lease");
+    CHECK(af_stage_claim(&owner,mock_par)==AF_STAGE_BUSY && translations==3,"exclusive lease");
+    CHECK(!v60_wb_page(mock_par(pages[0]),pages[1]) &&
+          !v60_wb_page((V060Par){pages[0],pages[0]},pages[0]),"alias/attr rejection");
+    uint32_t du[0x2700/4]={0};
+    du[0x2100/4]=3;
+    du[0x2200/4]=6;
+    du[0x2640/4]=1;
+    du[0x2400/4]=1024|(682<<16);
+    du[0x2580/4]=2048; du[0x25c0/4]=1024;
+    du[0x2440/4]=0x1e4fe400; du[0x2444/4]=0xe;
+    du[0x2500/4]=0x1e6fe400; du[0x2504/4]=0xa;
+    VfDu1Mmio r={0};
+    VfDu1Surface s;
+    vf_disp_slot0(du,&r);
+    CHECK(!vf_du1_parse_mmio(&r,&s),"2100 is not CONTROL");
+    du[0x1200/4]=3;
+    vf_disp_slot0(du,&r);
+    CHECK(vf_du1_parse_mmio(&r,&s) && (uintptr_t)s.yuv==0xe1e4fe400ull &&
+          (uintptr_t)s.alpha==0xe1e6fe400ull,"CONTROL/format 6/WB aliases");
+    du[0x15cc/4]=1;
+    vf_disp_slot0(du,&r);
+    CHECK(!vf_du1_parse_mmio(&r,&s),"only the inactive output is running");
+    du[0x1200/4]=2;
+    du[0x1280/4]=0x13;
+    vf_disp_slot0(du,&r);
+    CHECK(vf_du1_parse_mmio(&r,&s),"output 1 uses CONTROL1");
+    r.alp_lo=r.yuv_lo[0];
+    CHECK(!vf_du1_parse_mmio(&r,&s),"no overlapping planes");
+    for (unsigned seq=1;seq<4;seq++) {
+        CHECK(wd_radio_arbitrate(1,2,false,false)==1 &&
+              !wd_borrow_query_usable(seq,seq-1,1,0xc0a80101) &&
+              !wd_borrow_query_usable(seq,seq,0,0) &&
+              wd_borrow_query_usable(seq,seq,1,0xc0a80101),"new BORROW session, new ACK");
+    }
+}
+
 static void test_viewfinder_longexp_grid9_font(void) {
     /* DU1 Coordinator: Battery + Focal HUD + 4-Mode Guides coexist with 0 collisions */
     const uint32_t W = 1024, H = 682;
@@ -590,6 +644,15 @@ static void test_viewfinder_longexp_grid9_font(void) {
           "DU1 coordinator renders all 3 overlays");
     CHECK(coord.batt.drawn && coord.focal.drawn && coord.guides.drawn,
           "batt + focal + 4:3 guides all drawn");
+    CHECK(vf_du1_intact(&coord,&surf,true,true,in.guide_preset,noop_cache),"keeper intact");
+    unsigned mark=(BATT_HUD_Y+8)*W+BATT_HUD_X+8;
+    uint8_t saved=alp[mark];
+    alp[mark]=0;
+    CHECK(!vf_du1_intact(&coord,&surf,true,true,in.guide_preset,noop_cache),"keeper repaint");
+    alp[mark]=saved;
+    unsigned g=coord.guides.mru[0].crop.y0*W+coord.guides.mru[0].crop.x0;
+    CHECK(yuv[2*g]==yuv[2*g+1] && yuv[2*g+2]==128 && yuv[2*g+3]==128,"Y0 Y1 U V");
+
     vf_du1_coord_wipe_all(&coord, true, &surf, noop_cache, noop_cache);
     size_t nonzero_alpha = 0;
     for (size_t i = 0; i < (size_t)W * H; i++) if (alp[i]) nonzero_alpha++;
@@ -667,6 +730,7 @@ static void test_viewfinder_longexp_grid9_font(void) {
 }
 
 int main(void) {
+    test_r3();
     test_boot_pressure();
     test_font_budget();
     test_at_row();

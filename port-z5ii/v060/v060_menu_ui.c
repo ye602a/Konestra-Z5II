@@ -43,8 +43,8 @@ static const char *const k_val_tone_en[] = { "Normal", "Fade", "Soft", "High" };
 static const char *const k_val_warmth_zh[] = { "标准 0", "暖调 +1", "暖调 +2", "冷调 -1", "冷调 -2" };
 static const char *const k_val_warmth_en[] = { "0", "Warm +1", "Warm +2", "Cool -1", "Cool -2" };
 
-static const char *const k_val_pc_entry_zh[] = { "独立入口", "C1-C9", "自然" };
-static const char *const k_val_pc_entry_en[] = { "Dedicated", "C1-C9", "Neutral" };
+static const char *const k_val_pc_entry_zh[] = { "全局生效", "仅自然", "C1-C9" };
+static const char *const k_val_pc_entry_en[] = { "All PCs", "Neutral only", "C1-C9" };
 
 
 
@@ -168,12 +168,12 @@ static const V060RowSpec k_dev_rows[] = {
     { "AF low / options", "AF low / options", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
     { "BHP1 E / P / H", "BHP1 E / P / H", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
     { "2A calls", "2A calls", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
-    { "Neutral OK", "Neutral OK", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
-    { "Overrides", "Overrides", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "2A LV", "2A LV", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "2A Still", "2A Still", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
     { "Last mask", "Last mask", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
     { "Native ctrl", "Native ctrl", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
     { "LV OK / page", "LV OK / page", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
-    { "L1 OK / error", "L1 OK / error", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
+    { "HUD unit / err", "HUD unit / err", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "Format / LV app", "Format / LV app", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "Collisions / paints", "Collisions / paints", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "AT", "AT", V060_KIND_INFO, V060_H_DEV_AT, 0, NULL, NULL },

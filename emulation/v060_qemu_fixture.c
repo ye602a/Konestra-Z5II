@@ -231,6 +231,59 @@ void fixture(void) {
             }
             break;
 
+#elif V60_MODE == 10
+            /* QEMU lacks a MIPU. Exercise the real post-pack callbacks with
+             * disposable DDR jobs, restoring the saved Y pointer tables. */
+            sleep_ms(10000);
+            const volatile unsigned *log=(const volatile unsigned *)(guard+AF_LOG);
+            uintptr_t owner=*(const volatile uintptr_t *)(control+0x780);
+            const volatile unsigned *diag=(const volatile unsigned *)(owner+0x3880);
+            volatile unsigned *report=(volatile unsigned *)(alias+0x980);
+            volatile uintptr_t *v=(volatile uintptr_t *)0xa16480000ull;
+            uintptr_t *backup=(uintptr_t *)0xa16482000ull;
+            for (unsigned i=0;i<0x800;i++) v[i]=0;
+            for (unsigned e=0;e<2;e++) {
+                uintptr_t y=0xa03cc1908ull+0xb68*e;
+                volatile uintptr_t *job=(volatile uintptr_t *)y;
+                for (unsigned i=0;i<0x558/8;i++) { backup[i]=job[i]; job[i]=0; }
+                v[0x418/8]=e ? 0:(uintptr_t)(v+256);
+                v[0x410/8]=e ? (uintptr_t)(v+256):0;
+                for (unsigned i=0;i<6;i++) job[(0x390+16*i)/8]=(uintptr_t)(v+256+i*8);
+                for (unsigned i=0;i<3;i++) job[(0x3f8+8*i)/8]=(uintptr_t)(v+512+i*20);
+                if (e) {
+                    typedef void (*Pack)(uintptr_t,uintptr_t,unsigned);
+                    (*(Pack volatile *)(control+0x7e8))((uintptr_t)v,y,e);
+                } else {
+                    uintptr_t regs[32];
+                    regs[20]=e; regs[21]=(uintptr_t)v; regs[22]=y;
+                    ((void (*)(uintptr_t *,unsigned))(guard+UX_ROUTE_DELTA))(regs,7);
+                }
+                report[25+e]=job[0x390/8]!=(uintptr_t)(v+256) &&
+                             job[0x3f8/8]!=(uintptr_t)(v+512) && !job[0x318/8];
+                for (unsigned i=0;i<0x558/8;i++) job[i]=backup[i];
+            }
+            ((void (*)(volatile unsigned *))(guard+STATS_DELTA))(report+20);
+            for (unsigned j=0;j<3;j++) {
+                unsigned target=j==0 ? 0:j==1 ? 2:1;
+                volatile unsigned *row=report+6*j;
+                uintptr_t pool=*(const volatile uintptr_t *)0xa033664e0ull;
+                row[5]=*(const volatile unsigned *)(pool+16);
+                if (((_Bool (*)(unsigned))(guard+SELECT_DELTA))(target))
+                    for (unsigned i=0;i<1000 && log[2];i++) sleep_ms(15);
+                row[0]=log[1]; row[1]=log[3]; row[2]=log[17]; row[3]=log[7];
+                row[4]=diag[41];
+                for (unsigned i=0;i<4096;i++)
+                    if (*(const volatile unsigned char *)(owner+0x2880+i)) report[18+j/2]=1;
+                sleep_ms(500);
+            }
+            report[27]=diag[33];
+            report[28]=0;
+            for (unsigned i=0;i<1600*1024/8;i++)
+                if (((const volatile uintptr_t *)0xa162d4000ull)[i]) report[28]=1;
+            unsigned rc=send_eject_27(control);
+            atomic_store(mail+1,rc);
+            atomic_store(mail,rc==0x7d5a?27u:99u);
+            break;
 #elif V60_MODE == 9
             /* Let the host sample the live menu, catalogue, font and IPU
              * before asking the production dispatcher to revoke the card. */

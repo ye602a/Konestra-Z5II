@@ -90,7 +90,7 @@ typedef struct {
     uint8_t emu_strength_idx;   /* 0..5: 100..0% */
     uint8_t emu_tone_idx;       /* 0..3 */
     uint8_t emu_warmth_idx;     /* 0..4 */
-    uint8_t emu_pc_entry_idx;   /* 0..2: Dedicated / C1-C9 / Neutral */
+    uint8_t emu_pc_entry_idx;   /* 0..2: All PCs / Neutral / C1-C9 */
 
     bool shoot_batt_hud;
     bool shoot_focal_hud;

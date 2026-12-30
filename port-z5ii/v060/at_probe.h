@@ -6,7 +6,7 @@
  * The two permissions are translations only. Keep PAR private to this CPU. */
 typedef struct { uint64_t read, write; } V060Par;
 
-#if defined(Z5_DEV) && defined(__aarch64__)
+#if defined(__aarch64__)
 static inline V060Par v060_translate(uintptr_t va) {
     uint64_t flags,saved;
     V060Par p;

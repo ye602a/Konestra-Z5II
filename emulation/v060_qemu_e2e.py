@@ -12,17 +12,17 @@ Runs ten P0+LI QEMU boots (including the 3-boot AF sequence):
      - Fires Hot Card Eject (SysC 27) WHILE Page 7 is open -> proves v050_dormant() SLOT(7) guard
      - Closes Page 7 -> exits to LiveView root 1590 -> proves complete rollback & 0 slots left
   2/7. v060-release `af-zsb1-deferred`:
-     - Cold boot S01 (V4.1_B ZSP2) -> defer early switch -> cold S02 (S05_C ZSB1) -> steady-state Z_DEFERRED (26)
+     - Cold boot S01 (V4.1_B ZSP2) -> apply early switch -> cold S02 (S05_C ZSB1) -> steady-state online S01
        saving AF.CFG -> Hot Card Eject exact Stock ROM CRC 0xA00B1350 restore
   3. v060-release `af-deferred-reboot`:
-     - Cold reboot on the SAME exFAT SD image saved by Z_DEFERRED -> verifies S01 (V4.1_B) auto-active
+     - Cold reboot on the SAME exFAT SD image saved by online swap -> verifies S01 (V4.1_B) auto-active
   4. v060-dev `dev-cold`:
      - Cold boot v060-dev -> verifies 8 Home rows (with Dev & Diagnostics), Pool 0 >= 7.50 MiB,
        U47 mounted, 0 faults, captures dev Home screenshot.
-  5. Dedicated Morning row, Q tables and return from Emulora.
+  5. Original Morning positions and no Q-table hijack.
   6. Nine native photo grid rows, preview, selection and SD persistence.
-  8. Real temporary allocation before first AF admission. Verify stock, status 27 and unchanged SD.
-  --only r1 --subject-dir <sd_pack_dev> runs just Dev normal/eject and low RAM.
+  8. Real temporary allocation before first AF admission. Verify DRAM and unchanged SD.
+  --only r3 --subject-dir <sd_pack_dev> runs the Dev swap/eject and diagnostics cases.
   Also repeat Dev and native Picture Control without the optional HIF.
 """
 from __future__ import annotations
@@ -196,6 +196,9 @@ class V060Trial(zsp.Trial):
             f"-DAF_LOG={af_log}",
             f"-DSTOCK={word:#x}",
         ]
+        if self.v60_mode==10:
+            defines.extend([f"-DUX_ROUTE_DELTA={symbols['ux_route']-base_sym}",
+                            f"-DSTATS_DELTA={symbols['ux_preview_stats']-base_sym}"])
         if self.initial_rx:
             defines.append(f"-DINITIAL_RX={self.initial_rx}")
         with tempfile.TemporaryDirectory() as tmp:
@@ -216,7 +219,7 @@ class V060Trial(zsp.Trial):
         site = image.index(sig, start + 4096, start + 12288) + 8
         struct.pack_into("<I", image, site, 0x94000000 | (((start - site) // 4) & 0x3FFFFFF))
         image[start : start + len(blob)] = blob
-        if self.v60_mode in (1, 7, 9):
+        if self.v60_mode in (1, 7, 9, 10):
             struct.pack_into("<I", image, start + 0x1004, 0x14000000 | ((-4096 // 4) & 0x3FFFFFF))
         images["eg"] = bytes(image)
         print(f"  [FIXTURE] mode={self.v60_mode} len={len(blob)} sha={sha(blob)[:12]}", flush=True)
@@ -318,16 +321,16 @@ class V060Trial(zsp.Trial):
         p0_free = pool(q)
         ensure(p0_free >= FLOOR, f"Pool 0 below 7.50 MiB floor: {p0_free}")
 
-        # Verify all six inherited control-page slots.
+        # The old Morning registration at 0x7e0 must stay disarmed.
         ctrl_v60 = {hex(off): hex(menu.ptr(q.words(boot.CTRL + off, 2))) for off in V60_CTRL_SLOTS}
         print(f"  [BOOT] {self.args.profile} mode={self.v60_mode} pool0_free={p0_free} ({p0_free/1048576:.2f} MiB)", flush=True)
         print(f"  [CTRL] v060 slots={ctrl_v60}", flush=True)
         for off in V60_CTRL_SLOTS:
-            expected = not (self.no_hif and off == 0x7b0)
+            expected = off!=0x7e0 and not (self.no_hif and off == 0x7b0)
             ensure(bool(menu.ptr(q.words(boot.CTRL + off, 2))) == expected,
                    f"v060 ctrl slot {off:#x} wrong state (expected active={expected})")
         print("  [WLM]",{k:st["port"][k] for k in ("phase","seen","prepared","inspected","entries")},flush=True)
-        if self.v60_mode in (1,2,3,4,7,8,9):
+        if self.v60_mode in (1,2,3,4,7,8,9,10):
             diag=self.port+self.meta["subjects"]["diag"]
             print("  [IPU-RX]",q.words(boot.CTRL+0x900,4),flush=True)
             log=q.words(diag,8)
@@ -343,7 +346,7 @@ class V060Trial(zsp.Trial):
             self.summary["wlm_mask"]=st["port"]["prepared"]
         pools=q.words(self.port+self.meta["pools_offset"],8)
         print("  [PORT-POOL] boot/min/free",pools[0],pools[2],pools[7],flush=True)
-        if self.v60_mode == 9 or self.shot_prefix=="r1-low":
+        if self.v60_mode in (9,10) or self.shot_prefix=="r1-low":
             ensure(pools[2]>FLOOR,f"sampled PORT low-water at or below floor {pools}")
         elif self.v60_mode in (1,2,3,4,7,8):
             ensure(pools[2]>=FLOOR+262144,f"sampled PORT low-water below margin {pools}")
@@ -351,7 +354,7 @@ class V060Trial(zsp.Trial):
         self.summary["pool0_boot_free"] = p0_free
         self.summary["ctrl_v60_armed"] = ctrl_v60
 
-        if self.v60_mode == 9 or self.shot_prefix=="r1-low":
+        if self.v60_mode in (9,10) or self.shot_prefix=="r1-low":
             self._run_r1(q, diag, log)
         elif self.v60_mode == 1:
             self._run_ui_help_eject(q, stats)
@@ -395,14 +398,31 @@ class V060Trial(zsp.Trial):
                             commits=m5[16], font_online=1, menu_tail=q.words(self.base+20,1)[0])
         print("  [R1] font_online=1",hex(fonts[0]),"HIF identical",flush=True)
         if self.v60_mode==8:
-            ensure(m5[16]==0,"unexpected low-RAM commit")
+            ensure(m5[16]==1,"expected a DRAM commit despite Pool 0 pressure")
             self._run_low_boot(q,None,diag)
             return
         ensure(log[:7]==[1,1,0,0,0,1,0] and log[7]>FLOOR and m5[16]==1 and m5[41]==0x2ad63642,
                f"S01 activation {log}, M5 {m5}")
+        if self.v60_mode==10:
+            claims,drop=q.words(diag+17*4,2)
+            print("[R3] S01 leases",claims,"Pool0 delta",drop,flush=True)
+            ensure((claims,drop)==(1,0),"S01 did not use the exclusive staging lease")
+            self.summary.update(staging_claims=claims,allocation_drop=drop)
         end=time.monotonic()+110
         while time.monotonic()<end and q.words(boot.CTRL+0x7c0,1)==[0]:
             time.sleep(.2)
+        if self.v60_mode==10:
+            r=q.words(boot.CTRL+0x980,29)
+            rows=[r[i:i+6] for i in (0,6,12)]
+            print("[R3] slot/result/leases/low/crc/before",rows,
+                  "BH",r[18:20],"2A calls/LV/still/reject/ctrl",r[20:25],
+                  "submitted",r[25:27],"fault/dirty",r[27:],flush=True)
+            self.summary.update(switches=rows,bh=r[18:20],synthetic_2a=r[20:27],fault=r[27])
+            ensure([x[:3] for x in rows]==[[0,0,1],[2,0,2],[1,0,3]],"DRAM AF sequence")
+            ensure(rows[1][4]==zlib.crc32(self.files["FENESTRA/SUBJECT/S02.ZSP"][256:])
+                   and rows[2][4]==0x2ad63642,"model identity")
+            ensure(not any(r[18:20]+r[27:]) and r[25:27]==[1,1] and min(r[21:23])>0,
+                   "BH, lease scrub, fault or 2A")
         ensure(q.words(boot.CTRL+0x7c0,2)==[27,0x7d5a],"SysC 27 failed")
         self._check_stock_restore(q)
         ensure(q.words(self.base+56,1)==[1],"menu still published after eject")
@@ -418,7 +438,7 @@ class V060Trial(zsp.Trial):
         log=q.words(diag,8)
         print("  [LOW-BOOT]",before,during,released,log,flush=True)
         ensure(before>9453184 and FLOOR<during<=9453184 and released==1,"pressure fixture")
-        ensure(log[:7]==[1,0,0,27,0,0,0],f"expected stock, no save or publish: {log}")
+        ensure(log[:7]==[1,1,0,0,0,1,0] and q.words(diag+68,2)==[1,0],f"DRAM under pressure: {log}")
         self.summary["pressure"]=[before,during,released]
         if self.shot_prefix=="r1-low":
             return
@@ -626,10 +646,11 @@ class V060Trial(zsp.Trial):
             time.sleep(.1)
         s1=q.words(boot.CTRL+0x980,8)
         early=q.words(boot.CTRL+0x9a0,5)
-        print("  [AF-S1 ZSP2]",s1,"[EARLY DEFERRED]",early,flush=True)
+        print("  [AF-S1 ZSP2]",s1,"[EARLY SWAP]",early,flush=True)
         ensure(s1[:2]==[1,0] and s1[4:6]==[0x2ad63642,1] and s1[6]>=FLOOR+262144,
                f"Stage 1 V4.1_B failed: {s1}")
-        ensure(early==[1,26,1,s1[6],s1[4]],f"unsafe shell overlap or no AF.CFG write: {early}")
+        ensure(early[:3]==[2,0,1] and early[3]>FLOOR and
+               early[4]==zlib.crc32(self.files[zsp.SUBJECT.format(2)][256:]),f"early S02: {early}")
         self.summary.update(s1=s1,early=early)
 
     def _run_af_zsb1_deferred(self, q, stats):
@@ -641,14 +662,14 @@ class V060Trial(zsp.Trial):
         s2 = q.words(boot.CTRL + 0x9A0, 8)
         s3 = q.words(boot.CTRL + 0x9C0, 8)
         print(f"  [AF-S2 ZSB1] active={s2[0]} err={s2[1]} pay={s2[2]} tot={s2[3]} crc={s2[4]:#x} bh={s2[5]} tail_bad={s2[6]} hdr_ok={s2[7]}", flush=True)
-        print(f"  [AF-S3 DEFR] active={s3[0]} err={s3[1]} crc={s3[4]:#x} p0={s3[5]} saves={s3[6]}", flush=True)
+        print(f"  [AF-S3 SWAP] active={s3[0]} err={s3[1]} crc={s3[4]:#x} p0={s3[5]} saves={s3[6]}", flush=True)
         sb_pay = self.files[zsp.SUBJECT.format(2)][256:]
         want_sb_crc = zlib.crc32(sb_pay) & 0xFFFFFFFF
         ensure(mail[0] == 27 and mail[1] == 0x7D5A, f"AF eject failed: {mail}")
         ensure(s2[0] == 2 and s2[1] == 0 and s2[2] == len(sb_pay) and s2[4] == want_sb_crc and
                s2[5] == 1 and s2[6] == 0 and s2[7] == 1, f"Stage 2 ZSB1 S05_C failed: {s2}")
-        # Stage 3: expect Z_DEFERRED (26) cleanly keeping S02 live while saving AF.CFG!
-        ensure(s3[0] == 2 and s3[1] == 26 and s3[4] == want_sb_crc and s3[5]>=FLOOR+262144, f"Stage 3 Z_DEFERRED(26) failed: {s3}")
+        # Stage 3: expect online S01 cleanly keeping S02 live while saving AF.CFG!
+        ensure(s3[:2]==[1,0] and s3[4]==0x2ad63642 and s3[5]>FLOOR, f"Stage 3 S01 failed: {s3}")
 
         self.summary.update(s2=s2, s3=s3)
         self._check_stock_restore(q)
@@ -673,9 +694,9 @@ class V060Trial(zsp.Trial):
         while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [3]:
             time.sleep(0.15)
         s1 = q.words(boot.CTRL + 0x980, 4)
-        print(f"  [AF-REBOOT] Z_DEFERRED cold-reboot active={s1[0]} err={s1[1]} crc={s1[2]:#x} p0={s1[3]}", flush=True)
+        print(f"  [AF-REBOOT] online swap cold-reboot active={s1[0]} err={s1[1]} crc={s1[2]:#x} p0={s1[3]}", flush=True)
         ensure(s1[0] == 1 and s1[1] == 0 and s1[2] == 0x2AD63642 and s1[3] >= FLOOR + 262144,
-               f"Z_DEFERRED cold-reboot did not activate V4.1_B: {s1}")
+               f"online swap cold-reboot did not activate V4.1_B: {s1}")
         self.summary["reboot_s1"] = s1
 
     def _run_native(self,q,stats):
@@ -747,18 +768,9 @@ class V060Trial(zsp.Trial):
         ensure(state["id"]==0x53,"Picture Control page not reached")
         if not self.no_hif:
             shot("08_photo_pc")
-        ensure(controls[0x53][3]==0x2b4f and controls[0x132][4]==0x2efd,"Morning not moved")
-        for _ in range(9):
-            i=state["selected"]+state["first"]
-            if i==3: break
-            state=press("up" if i>3 else "down")
-        shot("26_f2_pc_film" if self.no_hif else "09_photo_pc_morning")
-        state=press("right")
-        ensure(state["id"]==stock.HELLO,"Morning did not enter Emulora")
-        if not self.no_hif:
-            shot("10_pc_emulora")
-        state=press("left")
-        ensure(state["id"]==0x53,"Emulora did not return to native parent")
+        ensure(controls[0x53][13]==0x2b4f and controls[0x132][14]==0x2efd,
+               "Morning moved from native position")
+        ensure(q.words(boot.CTRL+0x7e0,2)==[0,0],"Morning callback armed")
         ensure(len(controls[0x1cc])==len(controls[0x21f])==9,"Grid9 not installed")
         self.summary["native_controls"]=controls
 
@@ -771,6 +783,23 @@ class V060Trial(zsp.Trial):
         time.sleep(2)
         print("  [DU1] page",native_menu.page_state(q,True).get("id"),
               "app",hex(menu.ptr(q.words(0xa0338a9b8,2))),"D",hex(menu.ptr(q.words(0xa02f95438,2))),flush=True)
+        if self.shot_prefix=="r3-dev":
+            # Offsets from offsetof(V060Runtime,du1.{batt,focal,guides}.paints).
+            base=self.port+self.meta["slim"]["v60"]
+            ensure(q.words(base+4532,1)==[1] and q.words(base+4492,1)==[1],
+                   "unexpected runtime layout or missing HUD config")
+            samples={}
+            for stamp in range(6):
+                samples[stamp]=dict(paints=[q.words(base+i,1)[0] for i in (780,900,1140)],
+                                    clock=q.words(0xa02dac928,1)[0],mode=q.words(0xa03d1b184,1)[0],
+                                    current_app=hex(menu.ptr(q.words(0xa0338a9b8,2))),
+                                    flags=q.words(self.port+self.meta["slim"]["ux"],1)[0],
+                                    overrides=q.words(self.port+self.meta["slim"]["ux"]+36,2),
+                                    movie=q.words(0xa0351e8e4,1)[0]&255,
+                                    du_base=hex(menu.ptr(q.words(0xa02808478,2))))
+                time.sleep(.7)
+            self.summary["du1"]=samples
+            print("[R3] live DU1 counters", samples, flush=True)
         tap, view, move = self._nav_helpers(q, stats)
         for step in self.plan[:11]:
             view(step.name, step.key, step.page, step.row)
@@ -810,6 +839,9 @@ class V060Trial(zsp.Trial):
         ensure(q.words(boot.CTRL+0x670,1)==[0x52433241] and telemetry[:3]==[1,0,s1[3]],
                f"AF telemetry mismatch {telemetry}")
         self.summary["af_rc2"]=telemetry
+        if self.shot_prefix=="r3-dev":
+            ensure(any(sum(s["paints"]) for s in self.summary["du1"].values()),
+                   "no live DU1 paints; see 15_dev_hud.png before accepting the run")
 
 
 def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict]:
@@ -848,7 +880,7 @@ def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict
 def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, reuse_disk=None):
     print(f"\n================ QEMU E2E: {profile} / {name} (mode={mode}) ================", flush=True)
     manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None)
-    if name in ("r1-normal","r1-low"):
+    if name in ("r1-normal","r1-low","r3-swap","r3-dev"):
         # Boot the exact handoff card, without the UI fixture's LANG.CFG.
         sd={p.relative_to(args.subject_dir).as_posix():p.read_bytes()
             for dirname in ("FENESTRA","FURRYKON")
@@ -863,8 +895,10 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
     if mode==1:
         # RC2 media with the old audio selector at 8 and a nondefault entry.
         files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sIB3xB3x",b"KV60",1,2,8))
+    if mode==10:
+        files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,4))
     if mode in (4,5,6):
-        files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,96 if mode==4 else 4))
+        files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,100 if name=="r3-dev" else 96 if mode==4 else 4))
         files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",1,mode==4,mode!=4,0))
     run_args = argparse.Namespace(
         p0=args.p0, li=args.li, qemu=args.qemu, lab=args.lab,
@@ -906,7 +940,7 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1 and fen_files["UX.CFG"][15]==0, "UX.CFG v2 usb_c_unlock mismatch")
         ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
         ex=fen_files["V060.CFG"]
-        ensure(ex[8]==2 and ex[12]==0 and ex[13:16]==bytes((1,0,1)) and
+        ensure(ex[8]==1 and ex[12]==0 and ex[13:16]==bytes((1,0,1)) and
                struct.unpack_from("<I",ex,16)[0]==zlib.crc32(ex[:16]),"retired audio byte or CFG drift")
         trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
         trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])
@@ -922,7 +956,7 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
     if mode in (2,7):
         cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
         want=2 if mode==2 else 1
-        print("  [EXFAT] AF.CFG after Z_DEFERRED:",cfg.hex(),flush=True)
+        print("  [EXFAT] AF.CFG after online swap:",cfg.hex(),flush=True)
         original=files["FURRYKON/AF.CFG"]
         ensure(len(cfg)==16 and cfg[:8]==original[:8] and cfg[8]==want and
                cfg[9:12]==original[9:12] and zlib.crc32(cfg[:12])==int.from_bytes(cfg[12:],"little"),
@@ -937,12 +971,20 @@ def main() -> int:
     for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
         cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
     cli.add_argument("--cfexpress",action="store_true")
-    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2", "r1"), default="all")
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2", "r1", "r3", "r3-dev", "r3-swap"), default="all")
     args = cli.parse_args()
     for req in ("p0", "li", "qemu", "lab", "subject_dir"):
         ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
 
     results = {}
+    if args.only.startswith("r3"):
+        global SHOT_DIR
+        SHOT_DIR = ROOT / "build" / "qemu_shots_r3"
+        SHOT_DIR.mkdir(parents=True,exist_ok=True)
+        if args.only!="r3-dev":
+            results["swap"],_=run_one(args,"v060-dev",10,"r3-swap",True)
+        if args.only!="r3-swap":
+            results["dev"],_=run_one(args,"v060-dev",4,"r3-dev",True)
     if args.only=="r1":
         results["normal"],_=run_one(args,"v060-dev",9,"r1-normal",True)
         results["low"],_=run_one(args,"v060-dev",8,"r1-low",True)

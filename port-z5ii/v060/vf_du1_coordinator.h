@@ -38,6 +38,34 @@ typedef struct {
     VfGuidePreset guide_preset; /* Off / 2.39:1 / 65:24 / 4:3 / 1:1 */
 } VfDu1CoordInput;
 
+/* One cache line per enabled overlay. No stale MRU dereferences when
+ * the LCD/EVF switches or the compositor rotates the active buffer. */
+static inline bool vf_mark(const VfDu1Surface *s,unsigned x,unsigned y,
+                           unsigned lo,VfCacheOp inv) {
+    if (x>=s->width || y>=s->height) return false;
+    uint8_t *p=s->alpha+y*s->alpha_stride+x;
+    if (inv) inv(p,1);
+    unsigned a=*(volatile uint8_t *)p;
+    return a-lo<4;
+}
+static inline bool vf_du1_intact(const VfDu1CoordState *c,const VfDu1Surface *s,
+                                 bool battery,bool focal,unsigned guide,VfCacheOp inv) {
+    if (battery) {
+        const BattHudSurface *b=&c->batt.mru[0];
+        uintptr_t dx=(uintptr_t)b->alpha-(uintptr_t)s->alpha;
+        if (!c->batt.mru_count || dx>160 || b->yuv!=s->yuv+dx*2 ||
+            !vf_mark(s,BATT_HUD_X+(unsigned)dx+8,BATT_HUD_Y+8,VF_ALPHA_BATT_MIN,inv)) return false;
+    }
+    if (focal && (!c->focal.mru_count || c->focal.mru[0].alpha!=s->alpha ||
+        !vf_mark(s,VF_FOCAL_HUD_X+8,VF_FOCAL_HUD_Y+8,VF_ALPHA_FOCAL_MIN,inv))) return false;
+    if (guide) {
+        const VfGuideMruSlot *m=&c->guides.mru[0];
+        if (!c->guides.mru_count || m->surf.alpha!=s->alpha || guide!=m->preset ||
+            !vf_mark(s,m->crop.x0,m->crop.y0,VF_ALPHA_GUIDE_MIN,inv)) return false;
+    }
+    return true;
+}
+
 static inline void vf_du1_coord_wipe_all(VfDu1CoordState *c, bool du1_active,
                                          const VfDu1Surface *live_ref,
                                          VfCacheOp civac, VfCacheOp cvac) {

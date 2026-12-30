@@ -84,7 +84,7 @@ static void v060_snapshot_state(V060State *st) {
 }
 static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOptions v,const char *name) {
     static const char *const pc_entry[][3]={
-        {"Dedicated","C1-C9","Neutral"},{"独立入口","C1-C9","自然"}};
+        {"All PCs","Neutral only","C1-C9"},{"全局生效","仅自然","C1-C9"}};
     static const char *const guides[][5]={
         {"Off","2.39:1","65:24","4:3","1:1"},{"关","2.39:1","65:24","4:3","1:1"}};
     static const char *const longexp[][5]={
@@ -380,6 +380,11 @@ static void wireless_labels(bool zh) {
     label(LABEL_ROW+0,zh ? "无线快传":"WebDrop");
 #endif
     /* Row 1: QR Modal Trigger W_VALUE */
+#ifdef Z5_V060
+    if (serving && !wv.qr_two_stage)
+        label(LABEL_ROW+1,zh ? "先连相机Wi-Fi再扫码":"Join camera Wi-Fi first");
+    else
+#endif
     label(LABEL_ROW+1,zh ? "扫码传输":"Transfer Code");
     if (serving) {
         label(LABEL_VALUE+1,wv.qr_overlay_on ? (zh ? "显示中":"Showing")
@@ -494,6 +499,12 @@ static void af_labels(bool zh) {
 #endif
             else name=wave_sc_name(e->zh) ? e->zh:"主体";
         }
+#ifdef Z5_V060
+        if (atomic_load(&zsp_log.request)==i+1)
+            name=zh ? "切换中":"Switching";
+        else if (!i && zsp_log.result==Z_DEFERRED && !active)
+            name=zh ? "默认飞机 已保存 重启生效":"Airplane / Saved / Restart";
+#endif
         append(text,append(text,pos," "),name);
         label(LABEL_ROW+i,text);
     }
@@ -501,7 +512,11 @@ static void af_labels(bool zh) {
     char text[TITLE_MAX];
     const char *status;
     if (atomic_load(&zsp_log.revoked)) status=zh ? "已停用":"Disabled";
+#ifdef Z5_V060
+    else if (atomic_load(&zsp_log.request)) status=zh ? "切换中":"Switching";
+#else
     else if (atomic_load(&zsp_log.request)) status=zh ? "切换中 按此更新":"Switching / OK to update";
+#endif
 #ifdef Z5_V060
     else if (code==Z_BOOT_LOW_MEM) status=zh ? "内存不足 未应用":"Low RAM / Stock AF";
 #endif
@@ -521,6 +536,10 @@ static void af_labels(bool zh) {
         number(text,append(text,0,zh ? "当前主体 ":"Current subject "),active);
         status=text;
     }
+#endif
+#ifdef Z5_V060
+    if (!code && !active && !zsp_log.request && !zsp_log.revoked)
+        status=zh ? "当前主体 飞机":"Current AF Airplane";
 #endif
     label(LABEL_ROW+9,status);
 #ifdef Z5_V052
@@ -549,8 +568,8 @@ extern void v060_diagnostics(unsigned *);
 static void dev_labels(bool zh) {
     (void)zh;
     static const char *const title[]={"Pool 0 ","AF slot / result ","AF low / options ",
-        "BHP1 E / P / H ","2A calls ","Neutral OK ","Overrides ","Last mask ","Native ctrl ",
-        "LV OK / page ","L1 OK / error ","Format / LV app ","Collisions / paints "};
+        "BHP1 E / P / H ","2A calls ","2A LV ","2A Still ", "Last mask ","Native ctrl ",
+        "LV OK / page ", "HUD unit / err ","Format / LV app ","Collisions / paints "};
     static const unsigned offset[]={0,1,3,5,8,9,10,11,12,13,15,17,19,21};
     unsigned value[21]={z5_pool_remaining()},diag[12];
     v060_diagnostics(diag);
@@ -732,6 +751,9 @@ static void wave_activate(unsigned row) {
     if (wave_page==W_AF && row<=8) {
         if (atomic_load(&zsp_log.ready) && !zsp_items.status[row])
             z5_ui->last_route=zsp_select(row) ? FX_OK:FX_BUSY;
+#ifdef Z5_V060
+        if (atomic_load(&zsp_log.request)) wave_notify();
+#endif
         return;
     }
 #ifdef Z5_DEV

@@ -99,7 +99,10 @@ static void ux_restore_cfg(void) {
             while (i<em.count && em.key[i]!=ec.name_crc) i++;
             v.index=i<em.count ? i:0;
             if (i==em.count && (mode&UX_LUT)) { mode&=~(unsigned)UX_LUT; ux.error=2; }
-            else if (v.index && !em_demand_load(v.index)) v.index=0;
+            else if (v.index) {
+                if (em_demand_load(v.index)) ux.custom=em_stage.table;
+                else v.index=0;
+            }
             em.options=em_pack(v);
         } else ux.error=3;
     }
@@ -110,6 +113,7 @@ static void ux_restore_cfg(void) {
         em.options=em_pack(boot_options);
         ux.mode=mode;
         v060_sync_gates();
+        atomic_store(&em_writer,0);
     }
 }
 static void ux_tick(void) {
@@ -136,12 +140,27 @@ static void ux_tick(void) {
         m3_unlock(true);
     }
     if (committed && ticket()) {
+        /* Do not expose a half-read (or failed-save) recipe. The ISP
+         * never spins. Existing readers finish before the 794-byte copy. */
+        if (action==UX_ACT_RECIPE) {
+            atomic_store(&em_writer,1);
+            for (unsigned tries=0;atomic_load(&af_preview_refs);tries++) {
+                if (tries>=50 || !ticket() || fx_port_task_delay_ticks(1)!=FX_OK) {
+                    atomic_store(&em_writer,0);
+                    ux.request=0;
+                    ux.error=3;
+                    return;
+                }
+            }
+            ux.custom=em_stage.table;
+        }
         atomic_store(&em.options,em_pack(v));
         EmuOptions boot_options=em_unpack(ux_options());
         boot_options.bind=v060_bind();
         em.options=em_pack(boot_options);
         ux.mode=mode;
         v060_sync_gates();
+        atomic_store(&em_writer,0);
         z5_add(&ux.saves,1);
     }
     ux.error=error;

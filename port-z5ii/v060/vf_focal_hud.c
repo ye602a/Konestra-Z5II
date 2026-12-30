@@ -325,8 +325,8 @@ bool vf_focal_hud_paint_surface(VfFocalHudState *st, const VfDu1Surface *s,
             arow[dx]      = av[0];
             arow[dx + 1u] = av[1];
             yrow[dx * 2u]      = yv[0];
-            yrow[dx * 2u + 1u] = pair_u;
-            yrow[dx * 2u + 2u] = yv[1];
+            yrow[dx * 2u + 2u] = pair_u;
+            yrow[dx * 2u + 1u] = yv[1];
             yrow[dx * 2u + 3u] = pair_v;
         }
 
@@ -380,11 +380,11 @@ void vf_focal_hud_wipe_mru_checked(VfFocalHudState *st, bool du1_active,
                 }
                 if (s1) {
                     arow[dx + 1u] = 0u;
-                    yrow[dx * 2u + 2u] = 0u;
+                    yrow[dx * 2u + 1u] = 0u;
                     touched = true;
                 }
                 if (s0 && s1) {
-                    yrow[dx * 2u + 1u] = 128u;
+                    yrow[dx * 2u + 2u] = 128u;
                     yrow[dx * 2u + 3u] = 128u;
                 }
             }

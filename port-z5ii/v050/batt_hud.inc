@@ -51,11 +51,10 @@ static bool batt_hud_in_liveview(void) {
     uintptr_t diff=cur-0xa028f9fc0ull;
     lv_diag.page=(diff%96 || diff/96>0xffff) ? 0xffffu:(unsigned)(diff/96);
     lv_diag.app=*(const volatile uintptr_t *)0xa0338a9b8ull==0xa028342c8ull;
-    /* Top page alone can be a transient DISP subpage. Verify the APPLV
-     * application and its page family. Never draw on a menu or help page. */
-    if (!lv_diag.app || lv_diag.page<1590 || lv_diag.page>1600 ||
-        *(const volatile uint32_t *)cur!=((lv_diag.page<<16)|5u)) return false;
-    return true;
+    /* APPLV owns its DISP subpages. A modal/menu takes the application
+     * away. Also exclude movie playback and the still playback mode. */
+    return lv_diag.app && !*(const volatile uint8_t *)0xa0351e8e4ull &&
+           *(const volatile uint32_t *)0xa03d1b184ull!=11u;
 #else
     if (*(const volatile uintptr_t *)0xa0338a9b8ull != 0xa028342c8ull) return false;
     uintptr_t cur = FN(0x403e6fcc, uintptr_t (*)(void))();

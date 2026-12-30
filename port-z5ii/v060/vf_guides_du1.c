@@ -46,7 +46,7 @@ bool vf_guides_compute_crop(const VfRect *active, VfGuidePreset preset, VfRect *
     return true;
 }
 
-/* Safely paint a single 2px YUYV pair at even px if neither pixel has foreign alpha.
+/* Safely paint a single 2px Y0Y1UV pair at even px if neither pixel has foreign alpha.
  * Always neutral chroma (U=128, V=128) so guides never bleed color onto LiveView. */
 static void paint_pair_checked(VfGuidesState *st, const VfDu1Surface *s,
                                uint32_t px, uint32_t py,
@@ -69,8 +69,8 @@ static void paint_pair_checked(VfGuidesState *st, const VfDu1Surface *s,
     arow[0] = a0;
     arow[1] = a1;
     yrow[0] = y0;
-    yrow[1] = 128u;
-    yrow[2] = y1;
+    yrow[2] = 128u;
+    yrow[1] = y1;
     yrow[3] = 128u;
     if (dcache_cvac) {
         dcache_cvac(arow, 2u);
@@ -109,8 +109,8 @@ static void paint_hspan(VfGuidesState *st, const VfDu1Surface *s,
         arow[dx]      = alpha;
         arow[dx + 1u] = alpha;
         yrow[dx * 2u]      = luma;
-        yrow[dx * 2u + 1u] = 128u;
-        yrow[dx * 2u + 2u] = luma;
+        yrow[dx * 2u + 2u] = 128u;
+        yrow[dx * 2u + 1u] = luma;
         yrow[dx * 2u + 3u] = 128u;
         st->drawn_pairs++;
         touched = true;
@@ -142,8 +142,8 @@ static void wipe_hspan(const VfDu1Surface *s, uint32_t x0, uint32_t x1, uint32_t
         bool s0 = vf_alpha_is_guide(arow[dx]);
         bool s1 = vf_alpha_is_guide(arow[dx + 1u]);
         if (s0) { arow[dx] = 0u; yrow[dx * 2u] = 0u; touched = true; }
-        if (s1) { arow[dx + 1u] = 0u; yrow[dx * 2u + 2u] = 0u; touched = true; }
-        if (s0 && s1) { yrow[dx * 2u + 1u] = 128u; yrow[dx * 2u + 3u] = 128u; }
+        if (s1) { arow[dx + 1u] = 0u; yrow[dx * 2u + 1u] = 0u; touched = true; }
+        if (s0 && s1) { yrow[dx * 2u + 2u] = 128u; yrow[dx * 2u + 3u] = 128u; }
     }
     if (touched && dcache_cvac) {
         dcache_cvac(arow, len);
@@ -188,8 +188,8 @@ static void wipe_vcol_pair(const VfDu1Surface *s, uint32_t px, uint32_t y0, uint
         bool s1 = vf_alpha_is_guide(arow[1]);
         if (s0 || s1) {
             if (s0) { arow[0] = 0u; yrow[0] = 0u; }
-            if (s1) { arow[1] = 0u; yrow[2] = 0u; }
-            if (s0 && s1) { yrow[1] = 128u; yrow[3] = 128u; }
+            if (s1) { arow[1] = 0u; yrow[1] = 0u; }
+            if (s0 && s1) { yrow[2] = 128u; yrow[3] = 128u; }
             if (dcache_cvac) {
                 dcache_cvac(arow, 2u);
                 dcache_cvac(yrow, 4u);
@@ -323,7 +323,7 @@ bool vf_guides_paint_surface(VfGuidesState *st, const VfDu1Surface *s,
             }
         }
     } else if (crop.x0 > active->x0 && crop.x1 >= 2u) {
-        /* Narrow aspect (4:3, 1:1): dual-contrast 2px YUYV-pair vertical bars + horizontal corner ticks */
+        /* Narrow aspect (4:3, 1:1): dual-contrast 2px Y0Y1UV-pair vertical bars + horizontal corner ticks */
         VfCacheOp before=dcache_civac,after=dcache_cvac;
 #if defined(__aarch64__)
         if (before) {

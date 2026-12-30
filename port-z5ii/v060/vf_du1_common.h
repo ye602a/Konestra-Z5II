@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* Konestra-Z5II v0.6.0 — Shared DU1 Format 6 Overlay Infrastructure (+0U, 0 B Pool 0)
  *
- * Reuses the Red-Team-GO 67_ batt_hud DU1 (0x15484000) contract verbatim:
+ * C120 DU1 (0x15484000) internal panel contract:
  *   - Hardware target: DU1 (0x15484000) ONLY (drives BOTH LCD 1024x682 & EVF 1280x960).
  *     DU0 (0x15480000, HDMI) is NEVER probed or written.
  *   - Clock gate: (*(const volatile uint32_t *)0xA02DAC928 & 2u) != 0 &&
  *                 *(const volatile uintptr_t *)0xA02808478 == 0x15484000.
  *   - Live output selector: 0x403A099C() in {1 (LCD), 4 (EVF)}.
- *   - Multi-bank YUV: bank = (MMIO[+0x2214] >> 16) & 3, base at +0x2440 + bank*8.
+ *   - Read slot 0 directly at +0x2440/+0x2444.
  *   - Cache safety: DC CIVAC before reading/modifying partial cache lines; DC CVAC
  *     after writes. NEVER emits DC IVAC.
  *   - Disjoint sentinel alpha bands across all 3 DU1 overlays (compile-time verified):
@@ -22,14 +22,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Verified Z5II C 1.20 C 1.20 ROM DU1 (0x15484000) Slot 0 Format 6 constants */
+/* Verified Z5II C 1.20 ROM DU1 (0x15484000) Slot 0 Format 6 constants */
 enum {
     VF_DU1_MMIO_BASE      = 0x15484000u,
     VF_DU1_CLK_BIT        = 2u,          /* Bit 1 of 0xA02DAC928 */
     VF_DU1_DEV_LCD        = 1u,          /* 0x403A099C() == 1 -> LCD 1024x682 */
     VF_DU1_DEV_EVF        = 4u,          /* 0x403A099C() == 4 -> EVF 1280x960 */
-    VF_DU1_FMT_YUYV_A8    = 6u,          /* Format 6: YUYV 4:2:2 + separate A8 */
-    VF_DU1_OFF_OSD_ON     = 0x2100u,     /* bits [1:0] == 3u */
+    VF_DU1_FMT_Y0Y1UV_A8    = 6u,          /* Format 6: Y0Y1UV 4:2:2 + separate A8 */
+    VF_DU1_OFF_OSD_ON     = 0x1200u,     /* output 0, bits [1:0] == 3u */
+    VF_DU1_OFF_OSD_ON_1   = 0x1280u,     /* output 1 */
+    VF_DU1_OFF_OUTPUT     = 0x15CCu,     /* 402b6a30, active output index */
     VF_DU1_OFF_FMT        = 0x2200u,     /* bits [2:0] == 6u */
     VF_DU1_OFF_BANK_SEL   = 0x2214u,     /* bits [17:16] = bank 0..3 */
     VF_DU1_OFF_SIZE       = 0x2400u,     /* [13:0] w, [29:16] h */
@@ -75,7 +77,7 @@ _Static_assert(VF_ALPHA_FOCAL_MAX < 0xF0u, "Sentinels must stay strictly below 0
 #define VF_Z5II_FN_ACTIVE_DEV      UINT64_C(0x403A099C)  /* uint32_t (*)(void) -> 1=LCD, 4=EVF */
 
 typedef struct {
-    uint32_t osd_on;       /* +0x2100 */
+    uint32_t osd_on;       /* selected +0x1200 or +0x1280 */
     uint32_t fmt;          /* +0x2200 */
     uint32_t bank_sel;     /* +0x2214 */
     uint32_t size;         /* +0x2400 */
@@ -172,23 +174,30 @@ static inline bool vf_du1_surface_same_geom(const VfDu1Surface *a, const VfDu1Su
            a->yuv_stride == b->yuv_stride && a->alpha_stride == b->alpha_stride;
 }
 
-/* Convert verified Z5II bus PA (0x6_xxxx_xxxx or 0xE_xxxx_xxxx) or DDR VA to cacheable
- * DDR VA in [0xA00000000, 0xA40000000). Rejects any out-of-DDR or overflowing span. */
-static inline uintptr_t vf_du1_bus_to_va(uint64_t pa, size_t bytes) {
-    uint64_t va = 0u;
-    if (pa >= UINT64_C(0x600000000) && pa < UINT64_C(0x640000000)) {
-        va = pa + UINT64_C(0x400000000);
-    } else if (pa >= UINT64_C(0xE00000000) && pa < UINT64_C(0xE40000000)) {
-        va = pa - UINT64_C(0x400000000);
-    } else if (pa >= UINT64_C(0xA00000000) && pa < UINT64_C(0xA40000000)) {
-        va = pa;
-    } else {
-        return 0u;
-    }
-    if (bytes == 0u || bytes > UINT64_C(0x40000000) || va > UINT64_C(0xA40000000) - bytes) {
-        return 0u;
-    }
-    return (uintptr_t)va;
+/* C120 A19400000..A3fffffff is NC. Use its WB alias only after
+ * checking translations. Never turn low bus offsets into RAM. */
+static inline uintptr_t vf_du1_bus_to_va(uint64_t pa,size_t bytes) {
+    if ((pa>>34)==3) pa-=UINT64_C(0x400000000);
+    if (pa<UINT64_C(0xa19400000) || !bytes || bytes>0x26c00000u ||
+        pa>UINT64_C(0xa40000000)-bytes || (pa&3)) return 0;
+    return pa+UINT64_C(0x400000000);
+}
+
+static inline void vf_disp_slot0(const volatile uint32_t *du,VfDu1Mmio *r) {
+    /* 402b2e9c selects the command register by output. Do not accept a
+     * running inactive output or a switch in progress. */
+    unsigned output=du[VF_DU1_OFF_OUTPUT/4]&1;
+    r->osd_on=du[(output ? VF_DU1_OFF_OSD_ON_1:VF_DU1_OFF_OSD_ON)/4];
+    r->fmt=du[VF_DU1_OFF_FMT/4];
+    r->en=du[VF_DU1_OFF_EN/4];
+    r->size=du[VF_DU1_OFF_SIZE/4];
+    r->yuv_lo[0]=du[VF_DU1_OFF_YUV_BASE/4];
+    r->yuv_hi[0]=du[VF_DU1_OFF_YUV_BASE/4+1];
+    r->alp_lo=du[VF_DU1_OFF_ALP_L/4];
+    r->alp_hi=du[VF_DU1_OFF_ALP_H/4];
+    r->ystr=du[VF_DU1_OFF_YSTR/4];
+    r->astr=du[VF_DU1_OFF_ASTR/4];
+    if ((du[VF_DU1_OFF_OUTPUT/4]&1)!=output) r->osd_on=0;
 }
 
 /* Parse verified Z5II C 1.20 DU1 Slot 0 Format 6 MMIO snapshot with exact P0 masks. */
@@ -196,7 +205,7 @@ static inline bool vf_du1_parse_mmio(const VfDu1Mmio *r, VfDu1Surface *out) {
     if (!r || !out) return false;
     if ((r->osd_on & 3u) != 3u) return false;
     if ((r->en & 1u) == 0u) return false;
-    if ((r->fmt & 7u) != VF_DU1_FMT_YUYV_A8) return false;
+    if ((r->fmt & 7u) != VF_DU1_FMT_Y0Y1UV_A8) return false;
 
     uint32_t w = r->size & 0x3FFFu;
     uint32_t h = (r->size >> 16) & 0x3FFFu;
@@ -207,12 +216,13 @@ static inline bool vf_du1_parse_mmio(const VfDu1Mmio *r, VfDu1Surface *out) {
         return false;
     }
 
-    uint32_t bank = (r->bank_sel >> 16) & 3u;
+    const uint32_t bank=0;
     uint64_t yuv_pa = (uint64_t)r->yuv_lo[bank] | ((uint64_t)(r->yuv_hi[bank] & 0xFu) << 32);
     uint64_t alp_pa = (uint64_t)r->alp_lo | ((uint64_t)(r->alp_hi & 0xFu) << 32);
     uintptr_t yuv_va = vf_du1_bus_to_va(yuv_pa, (size_t)ystr * h);
     uintptr_t alp_va = vf_du1_bus_to_va(alp_pa, (size_t)astr * h);
-    if (!yuv_va || !alp_va) return false;
+    if (!yuv_va || !alp_va || (w&1) ||
+        (yuv_va<alp_va+(size_t)astr*h && alp_va<yuv_va+(size_t)ystr*h)) return false;
 
     out->yuv = (uint8_t *)yuv_va;
     out->alpha = (uint8_t *)alp_va;

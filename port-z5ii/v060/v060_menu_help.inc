@@ -99,8 +99,8 @@ V060_HELP(COLOR_WARMTH,
     "Shift midtone/highlight color warmth\nfrom Cool -2 to Warm +2 without altering\nthe White Balance setting.")
 
 V060_HELP(COLOR_PC_ENTRY,
-    u"选择物理胶片在优化校准中的\n接入方式：独立入口不占用原\n厂自然；C1-C9 可按槽匹配\nC01-C09 配方；自然为兼容模\n式。",
-    "Choose Picture Control integration:\nDedicated entry leaves Neutral untouched;\nC1-C9 binds custom slots C01-C09;\nNeutral is legacy fallback.")
+    u"全局生效：所有优化校准。\n仅自然：只在自然模式下生效。\nC1-C9 可按槽匹配\nC01-C09 配方。",
+    "All PCs applies to every Picture\nControl. Neutral only grades Neutral.\nC1-C9 binds custom slots to recipes\nC01-C09.")
 
 V060_HELP(COLOR_HIDE_C20,
     u"隐藏尼康菜单与 i 菜单中 20\n个预设创意优化校准，缩短滚\n动列表，方便快速切换常用与\n自定义配方。不修改已拍照片。",
@@ -216,8 +216,8 @@ V060_HELP(DEV_ZSP,
     "Shows AF slot, result, options,\nlow water and BHP1 counts.")
 
 V060_HELP(DEV_STAT,
-    u"只读 2A 实时预览引擎底层诊\n断指标：调用次数、自然命中、\n替换次数、掩码与控制字。",
-    "Read-only 2A live preview diagnostics:\ncall count, Neutral hits, overrides,\nstatus mask, and observed control word.")
+    u"只读 2A 诊断：取景与拍照\n的替换次数、最后错误掩码与\n原始控制字。",
+    "Read-only 2A live preview diagnostics:\nLive View and still overrides, last\nerror mask and native control word.")
 
 V060_HELP(DEV_AT,
     u"只读检查起点与最后一页。\nR 和 W 表示读写权限，\n后两项是属性与物理页号。\n不读写目标内存。",

@@ -318,7 +318,6 @@ static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
         return;
     }
 #ifdef Z5_V060
-    if (!stopped() && v050_running() && v060_e1_text_utf16(language,id,p,n)) return;
     if (v060_help_resolve(v060_font_online()?language:0,id,!stopped() && v050_running(),p,n)) return;
 #endif
     if ((unsigned)id-N>=Z5_SLOTS || stopped() || !v050_running()) {

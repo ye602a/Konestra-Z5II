@@ -6,6 +6,8 @@ Use only local build products. Leave separately supplied models, sounds and
 user configuration alone. Record staged assets separately from the builder
 manifest so an old checkout cannot mistake these files for NOR inputs.
 """
+import argparse
+import struct
 import hashlib
 import json
 from pathlib import Path
@@ -46,6 +48,45 @@ def assets():
     return files
 
 
+def reuse_rc3_boot(profile, baseline):
+    """Use the original, already distributed loader with a smaller Port.
+
+    build.py sizes a new loader to each exact mapping. The previous loader
+    accepts any mapping <= its cap. Reject *all* other binary differences.
+    """
+    pins = {"v060-dev": "4931953ed492d3dda12be1081a26c924cce6586660d3190dedd7c20130dbee2d",
+            "v060-release": "29b66ac43a7f1c93c989cf69eed22b5abe4ea34462fca1e907d4e387575f2b11"}
+    name = "FENESTRA/BOOT.BIN"
+    old = (baseline / ("sd_pack_" + profile[5:]) / name).read_bytes()
+    root = BUILD / profile
+    path = root / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    boot = (root / name).read_bytes()
+    port = (root / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
+    rx, _, rw = struct.unpack_from("<III", port, 80)
+    mapped = (rx + rw + 4095) & ~4095
+    if info(old)["sha256"] != pins[profile] or info(boot) != manifest["files"][name]:
+        raise ValueError("unrecognized RC3 loader")
+    if mapped != manifest["ddr"]["port"]["mapped"] or mapped > 90 * 4096:
+        raise ValueError("Port exceeds RC3 reserve")
+    if boot == old:
+        return
+    # Pinned Core loads cap+4095 into w1 (MOVZ + MOVK) and compares
+    # total_mem with cap (CMP w24,#pages,lsl #12). No code is patched.
+    words = struct.unpack_from("<II", boot, 89184)
+    if (words != (0x52800001 | (((mapped + 4095) & 65535) << 5),
+                  0x72a00001 | (((mapped + 4095) >> 16) << 5)) or
+            struct.unpack_from("<I", boot, 89724)[0] != 0x7140031f | ((mapped >> 12) << 10)):
+        raise ValueError("unexpected Core cap instructions")
+    if len(boot)!=len(old) or any(a!=b and not (20<=i<24 or 89184<=i<89192 or 89724<=i<89728)
+                                  for i,(a,b) in enumerate(zip(boot,old))):
+        raise ValueError("unrelated loader drift")
+    manifest["files"][name] = info(old)
+    manifest["port_reserve"] = 90*4096
+    (root / name).write_bytes(old)
+    path.write_bytes((json.dumps(manifest,indent=2,sort_keys=True)+"\n").encode())
+
+
 def stage(profile, files):
     out = BUILD / profile
     root = out / "FENESTRA"
@@ -75,6 +116,11 @@ def stage(profile, files):
 
 
 if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--reuse-rc3-boot", type=Path, metavar="HANDOFF_ROOT")
+    args = cli.parse_args()
     products = assets()
     for target in ("v060-release", "v060-dev"):
+        if args.reuse_rc3_boot:
+            reuse_rc3_boot(target,args.reuse_rc3_boot)
         stage(target, products)

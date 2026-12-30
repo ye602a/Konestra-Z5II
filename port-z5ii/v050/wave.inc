@@ -39,8 +39,12 @@ const char *ux_recipe_name(bool active) {
 }
 #ifdef Z5_V060
 unsigned ux_recipe_count(void) { return atomic_load(&ux.valid) ? em.count:0u; }
+/* C01..C09 must be resident: the ISP thread cannot read the SD card. */
+static UxTable em_channel[EM_CURVES];
+static _Atomic unsigned em_writer;
 static UxTable *ux_recipe(unsigned index) {
-    (void)index;
+    for (unsigned i=0;i<EM_CURVES;i++)
+        if (em.channel[i]==index+1) return &em_channel[i];
     return &ux.custom;
 }
 #else
