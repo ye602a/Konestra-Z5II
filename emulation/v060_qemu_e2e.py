@@ -2,23 +2,26 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Real P0+LI z5ii-qemu Cold-Boot E2E & 960x640 LCD Screenshot Suite for Konestra-Z5II v0.6.0.
 
-Runs 4 real P0+LI QEMU trials:
+Runs 8 real P0+LI QEMU trials:
   1. v060-release `ui-help-eject`:
-     - Chinese UI + 120-glyph U137 Slot 1 font pack + 32-slot EMULORA/*.2A + ZSP2 & ZSB1 cards
+     - Chinese UI + 120-glyph U47 Slot 1 font pack + 32-slot EMULORA/*.2A + ZSP2 & ZSB1 cards
      - Navigates Home -> AF -> Emulora -> Viewfinder -> Controls via real MCU keys
      - Toggles real native W_PILL switches (writes UX.CFG v2 32B & V060.CFG 20B)
      - Fires genuine Nikon 0x02DC '?' event -> opens real Nikon Page 7 [?] Help Popup
-     - Captures crisp 960x640 LCD PNGs into build/qemu_shots/
+     - Captures crisp 960x640 LCD PNGs into build/qemu_shots_rc2/
      - Fires Hot Card Eject (SysC 27) WHILE Page 7 is open -> proves v050_dormant() SLOT(7) guard
      - Closes Page 7 -> exits to LiveView root 1590 -> proves complete rollback & 0 slots left
-  2. v060-release `af-zsb1-deferred`:
-     - Cold boot S01 (V4.1_B ZSP2) -> live switch S02 (S05_C ZSB1) -> steady-state Z_DEFERRED (18)
+  2/7. v060-release `af-zsb1-deferred`:
+     - Cold boot S01 (V4.1_B ZSP2) -> defer early switch -> cold S02 (S05_C ZSB1) -> steady-state Z_DEFERRED (26)
        saving AF.CFG -> Hot Card Eject exact Stock ROM CRC 0xA00B1350 restore
   3. v060-release `af-deferred-reboot`:
      - Cold reboot on the SAME exFAT SD image saved by Z_DEFERRED -> verifies S01 (V4.1_B) auto-active
   4. v060-dev `dev-cold`:
      - Cold boot v060-dev -> verifies 8 Home rows (with Dev & Diagnostics), Pool 0 >= 7.50 MiB,
-       U137 mounted, 0 faults, captures dev Home screenshot.
+       U47 mounted, 0 faults, captures dev Home screenshot.
+  5. Dedicated Morning row, Q tables and return from Emulora.
+  6. Nine native photo grid rows, preview, selection and SD persistence.
+  8. Dev without the optional HIF, showing F2-safe replacements.
 """
 from __future__ import annotations
 
@@ -53,9 +56,9 @@ from build import ensure, sha
 from PIL import Image
 
 FLOOR = 7864320
-SHOT_DIR = ROOT / "build" / "qemu_shots"
+SHOT_DIR = ROOT / "build" / "qemu_shots_rc2"
 
-V60_CTRL_SLOTS = (0x7A0, 0x7A8, 0x7B0, 0x7B8, 0x7E0, 0x7E8, 0x7F0, 0x7F8)
+V60_CTRL_SLOTS = (0x7A0, 0x7A8, 0x7B0, 0x7B8, 0x7E0, 0x7E8)
 
 
 def pool(q) -> int:
@@ -96,19 +99,6 @@ def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Pat
     return frame
 
 
-def make_2a_recipe(seed: int) -> bytes:
-    """Build a valid 806-byte 2A51 film recipe for EMULORA/*.2A (rgb <= 4095, monotone)."""
-    # matrix[9]: identity 4096 on diagonal (<= 8191); h[6][32]: 512 neutral (<= 1023)
-    vals = [0] + [4096, 0, 0, 0, 4096, 0, 0, 0, 4096] + [512] * 192
-    for ch in range(3):
-        for i in range(65):
-            v = min(4095, i * 64 + (seed * 8 if ch == 0 and i > 0 else 0))
-            vals.append(v)
-    body = struct.pack("<397H", *vals)
-    crc = zlib.crc32(body) & 0xFFFFFFFF
-    return struct.pack("<4sII", b"2A51", len(body), crc) + body
-
-
 def read_exfat_fenestra_files(disk_path: Path) -> dict[str, bytes]:
     found: dict[str, bytes] = {}
     with disk_path.open("rb") as f:
@@ -134,6 +124,7 @@ class V060Trial(zsp.Trial):
         super().__init__(args, manifest, files)
         self.v60_mode = mode
         self.shot_prefix = shot_prefix
+        self.no_hif = "FENESTRA/FONT_V060.HIF" not in files
         self.initial_rx = 0
         self.summary: dict = {}
 
@@ -153,7 +144,8 @@ class V060Trial(zsp.Trial):
             subprocess.run([
                 "clang-21", "--target=aarch64-none-elf", "-Oz", "-Wall", "-Werror",
                 "-ffreestanding", "-mgeneral-regs-only", "-nostdlib", "-fuse-ld=lld",
-                "-I", str(ROOT / "port-z5ii"), "-DM5_BUILD=0x05200001u",
+                "-I", str(ROOT / "port-z5ii"), "-DM5_BUILD=0x05200001u", "-DV060_ATTACH_RX",
+                "-Wl,--defsym=card_open_continue=0x402e6a08",
                 f"-Wl,-Ttext={entry:#x},--defsym=rx_continue=0x40c9a5e8,-e,initial_rx",
                 str(src), "-o", str(elf),
             ], check=True)
@@ -164,6 +156,7 @@ class V060Trial(zsp.Trial):
         ensure(len(blob) <= 4096 and not any(image[pos : pos + 4096]), "anonymous reply space")
         image[pos : pos + len(blob)] = blob
         for site, original, dst in (
+            (0x402e6a04, 0xf81d0ff6, "card_open_rx"),
             (0x40C9A5E4, 0x129BFFE8, "boot_return"),
             (0x40C0C2A4, 0xD65F03C0, "cold_rx"),
             (0x40C9AE24, 0xD65F03C0, "unavailable"),
@@ -215,16 +208,24 @@ class V060Trial(zsp.Trial):
         site = image.index(sig, start + 4096, start + 12288) + 8
         struct.pack_into("<I", image, site, 0x94000000 | (((start - site) // 4) & 0x3FFFFFF))
         image[start : start + len(blob)] = blob
-        if self.v60_mode in (1, 2):
+        if self.v60_mode in (1, 7):
             struct.pack_into("<I", image, start + 0x1004, 0x14000000 | ((-4096 // 4) & 0x3FFFFFF))
         images["eg"] = bytes(image)
         print(f"  [FIXTURE] mode={self.v60_mode} len={len(blob)} sha={sha(blob)[:12]}", flush=True)
 
     def _wait_ready(self, q, stats):
-        deadline = time.monotonic() + 115.0
+        deadline = time.monotonic() + 190.0
         self.meta = self.manifest["port"]
+        reported=False
         while time.monotonic() < deadline and not stats.first_error:
             st = boot.collect(q)
+            if not reported and "port" in st and st["control"]["gate"]==42:
+                base=int(st["port"]["port"],16)
+                af=q.words(base+self.meta["subjects"]["diag"],8)
+                ready=q.words(0xa02fbaf64,1)[0]&255
+                print("  [ATTACH] AF",af,"RX",q.words(boot.CTRL+0x900,4),
+                      "READY",ready,"pool",pool(q),flush=True)
+                reported=True
             if stats.shell and "port" in st and st["control"]["gate"] == 42:
                 self.port = int(st["port"]["port"], 16)
                 self.base = self.port + self.meta["slim"]["slim"]
@@ -238,8 +239,8 @@ class V060Trial(zsp.Trial):
         ensure(self.key(q, stats, ""), "MCU startup")
         dev = self.args.profile == "v060-dev"
         home, child = stock.MAIN, stock.HELLO
-        # Child row counts for v0.6.0: AF=14, Emulora=12, Viewfinder=7, Wireless=9, Controls=6, Safe=0, About=6, Dev=9
-        pages = (14, 12, 7, 9, 6, 0, 6, 9)
+        # Child row counts for v0.6.0: AF=14, Emulora=9, Viewfinder=7, Wireless=9, Controls=5, Safe=0, About=6, Dev=14
+        pages = (14, 9, 7, 9, 5, 0, 6, 14)
         state = {}
 
         def tap(key: str):
@@ -252,7 +253,7 @@ class V060Trial(zsp.Trial):
             if key:
                 tap(key)
             step = stock.Step(name, key, page, row, 0)
-            until = time.monotonic() + 22.0
+            until = time.monotonic() + 55.0
             retry = time.monotonic() + 4.5
             while True:
                 state = native_menu.page_state(q, True)
@@ -281,7 +282,8 @@ class V060Trial(zsp.Trial):
                 if time.monotonic() >= until or stats.first_error or stats.stops:
                     raise ValueError(f"Nav timeout on {name}: want=({page},{row}) got={state}")
                 if time.monotonic() >= retry:
-                    if (name == "photo" and actual == stock.PREVIEW or
+                    if (name == "tabs" and actual == stock.PHOTO or
+                        name == "photo" and actual == stock.PREVIEW or
                         key == "right" and page == child and actual == home and pos == category or
                         key == "right" and page == home and actual == stock.SETUP and pos == 0 or
                         page in (home, child) and actual == page and
@@ -308,23 +310,43 @@ class V060Trial(zsp.Trial):
         p0_free = pool(q)
         ensure(p0_free >= FLOOR, f"Pool 0 below 7.50 MiB floor: {p0_free}")
 
-        # Verify ALL 8 v0.6.0 control-page slots armed
+        # Verify all six RC2 control-page slots armed
         ctrl_v60 = {hex(off): hex(menu.ptr(q.words(boot.CTRL + off, 2))) for off in V60_CTRL_SLOTS}
         print(f"  [BOOT] {self.args.profile} mode={self.v60_mode} pool0_free={p0_free} ({p0_free/1048576:.2f} MiB)", flush=True)
         print(f"  [CTRL] v060 slots={ctrl_v60}", flush=True)
         for off in V60_CTRL_SLOTS:
-            ensure(menu.ptr(q.words(boot.CTRL + off, 2)) != 0, f"v060 ctrl slot {off:#x} not armed!")
+            expected = not (self.no_hif and off == 0x7b0)
+            ensure(bool(menu.ptr(q.words(boot.CTRL + off, 2))) == expected,
+                   f"v060 ctrl slot {off:#x} wrong state (expected active={expected})")
+        print("  [WLM]",{k:st["port"][k] for k in ("phase","seen","prepared","inspected","entries")},flush=True)
+        if self.v60_mode in (1,2,3,4,7):
+            diag=self.port+self.meta["subjects"]["diag"]
+            print("  [IPU-RX]",q.words(boot.CTRL+0x900,4),flush=True)
+            print("  [COLD-AF] active/result/low",q.words(diag,8),flush=True)
+        if self.v60_mode in (1,4):
+            print("  [WLM-RESULT]",[(s["stage"],s["status"],s["app_phase"],s["result"]) for s in st.get("sessions",[])],flush=True)
+            ensure(all(st["port"][k]==0 for k in ("seen","prepared","inspected")), "sample WLM autostart")
+            self.summary["wlm_mask"]=st["port"]["prepared"]
+        pools=q.words(self.port+self.meta["pools_offset"],8)
+        print("  [PORT-POOL] boot/min/free",pools[0],pools[2],pools[7],flush=True)
+        if self.v60_mode in (2,3,4,7):
+            ensure(pools[2]>=FLOOR+262144,f"sampled PORT low-water below margin {pools}")
+        self.summary["port_pool_samples"]=pools
         self.summary["pool0_boot_free"] = p0_free
         self.summary["ctrl_v60_armed"] = ctrl_v60
 
         if self.v60_mode == 1:
             self._run_ui_help_eject(q, stats)
         elif self.v60_mode == 2:
+            self._run_af_early(q)
+        elif self.v60_mode == 7:
             self._run_af_zsb1_deferred(q, stats)
         elif self.v60_mode == 3:
             self._run_af_deferred_reboot(q, stats)
         elif self.v60_mode == 4:
             self._run_dev_cold(q, stats)
+        elif self.v60_mode in (5,6):
+            self._run_native(q,stats)
         return []
 
     def _run_ui_help_eject(self, q, stats):
@@ -366,7 +388,16 @@ class V060Trial(zsp.Trial):
         tap("ok")  # Off -> 2.39:1
         time.sleep(0.6)
         save_960x640(self.scanout, self.live, SHOT_DIR / "04_v060_viewfinder_zh.png", self.folder, "viewfinder")
+        move(stock.HELLO,4,2)
+        tap("ok")
+        time.sleep(0.6)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"16_longexp.png",self.folder,"longexp")
         view("leave-vf", "left", stock.MAIN, 2)
+        move(stock.MAIN,3)
+        view("enter-webdrop","right",stock.HELLO,0,3)
+        time.sleep(0.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"17_webdrop.png",self.folder,"webdrop")
+        view("leave-webdrop","left",stock.MAIN,3)
 
         # Enter W_SYSTEM (Controls & Unlocks, category 4)
         move(stock.MAIN, 4)
@@ -381,7 +412,7 @@ class V060Trial(zsp.Trial):
         ensure(q.words(gate_va + 0x10, 1) == [1], "USB-C W_PILL did not arm unlocks gate!")
         print("  [PILL] USB-C Playback Unlock W_PILL toggled ON & persisted!", flush=True)
 
-        # Move to row 2 (关闭自动 DX 裁切) -> capture 05_controls, then fixture posts genuine 0x02DC!
+        # Move to row 2 (亮部重点测光补偿) -> capture 05_controls, then fixture posts genuine 0x02DC!
         move(stock.HELLO, 2, 4)
         save_960x640(self.scanout, self.live, SHOT_DIR / "05_v060_controls_zh.png", self.folder, "controls")
 
@@ -436,26 +467,35 @@ class V060Trial(zsp.Trial):
         ensure(p0_after >= FLOOR, f"Pool 0 below floor after eject: {p0_after}")
         self.summary["pool0_after_eject"] = p0_after
 
+    def _run_af_early(self,q):
+        end=time.monotonic()+30.0
+        while time.monotonic()<end and q.words(boot.CTRL+0x7c0,1)!=[2]:
+            time.sleep(.1)
+        s1=q.words(boot.CTRL+0x980,8)
+        early=q.words(boot.CTRL+0x9a0,5)
+        print("  [AF-S1 ZSP2]",s1,"[EARLY DEFERRED]",early,flush=True)
+        ensure(s1[:2]==[1,0] and s1[4:6]==[0x2ad63642,1] and s1[6]>=FLOOR+262144,
+               f"Stage 1 V4.1_B failed: {s1}")
+        ensure(early==[1,26,1,s1[6],s1[4]],f"unsafe shell overlap or no AF.CFG write: {early}")
+        self.summary.update(s1=s1,early=early)
+
     def _run_af_zsb1_deferred(self, q, stats):
-        # Wait for fixture to complete Stage 1 (ZSP2) -> Stage 2 (ZSB1) -> Stage 3 (Z_DEFERRED) -> Stage 4 (Eject 27)
-        end = time.monotonic() + 75.0
+        # The preceding boot saved S02 under shell-start pressure.
+        end = time.monotonic() + 155.0
         while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [27]:
             time.sleep(0.2)
         mail = q.words(boot.CTRL + 0x7C0, 4)
-        s1 = q.words(boot.CTRL + 0x980, 8)
         s2 = q.words(boot.CTRL + 0x9A0, 8)
         s3 = q.words(boot.CTRL + 0x9C0, 8)
-        print(f"  [AF-S1 ZSP2] active={s1[0]} err={s1[1]} crc={s1[4]:#x} bh={s1[5]} p0={s1[6]} font={s1[7]}", flush=True)
         print(f"  [AF-S2 ZSB1] active={s2[0]} err={s2[1]} pay={s2[2]} tot={s2[3]} crc={s2[4]:#x} bh={s2[5]} tail_bad={s2[6]} hdr_ok={s2[7]}", flush=True)
         print(f"  [AF-S3 DEFR] active={s3[0]} err={s3[1]} crc={s3[4]:#x} p0={s3[5]} saves={s3[6]}", flush=True)
         sb_pay = self.files[zsp.SUBJECT.format(2)][256:]
         want_sb_crc = zlib.crc32(sb_pay) & 0xFFFFFFFF
         ensure(mail[0] == 27 and mail[1] == 0x7D5A, f"AF eject failed: {mail}")
-        ensure(s1[0] == 1 and s1[1] == 0 and s1[4] == 0x2AD63642 and s1[6] >= FLOOR, f"Stage 1 V4.1_B failed: {s1}")
         ensure(s2[0] == 2 and s2[1] == 0 and s2[2] == len(sb_pay) and s2[4] == want_sb_crc and
                s2[5] == 1 and s2[6] == 0 and s2[7] == 1, f"Stage 2 ZSB1 S05_C failed: {s2}")
         # Stage 3: expect Z_DEFERRED (26) cleanly keeping S02 live while saving AF.CFG!
-        ensure(s3[0] == 2 and s3[1] == 26 and s3[4] == want_sb_crc, f"Stage 3 Z_DEFERRED(26) failed: {s3}")
+        ensure(s3[0] == 2 and s3[1] == 26 and s3[4] == want_sb_crc and s3[5]>=FLOOR+262144, f"Stage 3 Z_DEFERRED(26) failed: {s3}")
 
         # Wait for full eject drain & verify exact Stock ROM CRC 0xA00B1350 restored
         end_d = time.monotonic() + 30.0
@@ -469,7 +509,7 @@ class V060Trial(zsp.Trial):
         print(f"  [AF-EJECT] NC pay={nc_pay:#x} tot={nc_tot:#x} restored_crc={stock_crc:#x}", flush=True)
         ensure(nc_pay == 0x1781C6 and nc_tot == 0x178280 and stock_crc == 0xA00B1350,
                f"Stock ROM rollback mismatch: {nc_pay:#x} {nc_tot:#x} {stock_crc:#x}")
-        self.summary.update(s1=s1, s2=s2, s3=s3, stock_crc=hex(stock_crc))
+        self.summary.update(s2=s2, s3=s3, stock_crc=hex(stock_crc))
 
     def _run_af_deferred_reboot(self, q, stats):
         end = time.monotonic() + 45.0
@@ -477,39 +517,151 @@ class V060Trial(zsp.Trial):
             time.sleep(0.15)
         s1 = q.words(boot.CTRL + 0x980, 4)
         print(f"  [AF-REBOOT] Z_DEFERRED cold-reboot active={s1[0]} err={s1[1]} crc={s1[2]:#x} p0={s1[3]}", flush=True)
-        ensure(s1[0] == 1 and s1[1] == 0 and s1[2] == 0x2AD63642 and s1[3] >= FLOOR,
+        ensure(s1[0] == 1 and s1[1] == 0 and s1[2] == 0x2AD63642 and s1[3] >= FLOOR + 262144,
                f"Z_DEFERRED cold-reboot did not activate V4.1_B: {s1}")
         self.summary["reboot_s1"] = s1
+
+    def _run_native(self,q,stats):
+        tap,view,_=self._nav_helpers(q,stats)
+        root=0xa028f9fc0
+        def desc(page):
+            return menu.ptr(q.words(root+page*96+80,2))
+        def detail(page):
+            d=desc(page)
+            rows=menu.ptr(q.words(d+16,2))
+            n=q.words(d+32,1)[0]&65535
+            ctrl=[q.words(rows+44*j+24,1)[0] for j in range(min(n,15))]
+            print(f"  [NATIVE] page={page:#x} desc={d:#x} n={n} ctrl={[hex(x) for x in ctrl]}",flush=True)
+            return ctrl
+        def shot(name):
+            time.sleep(.7)
+            save_960x640(self.scanout,self.live,SHOT_DIR / f"{name}.png",self.folder,name)
+        for step in self.plan[:2]:
+            state=view(step.name,step.key,step.page,step.row)
+        controls={p:detail(p) for p in (0x53,0x132,0x1cc,0x21f)}
+        for a in (0xa02832270,0xa028325b0):
+            print("  [Q]",q.words(a,4*15)[1::4],flush=True)
+        def press(key):
+            tap(key)
+            time.sleep(.36)
+            s=native_menu.page_state(q,True)
+            print("  [NATIVE NAV]",key,s.get("id"),s.get("first"),s.get("selected"),flush=True)
+            return s
+        if self.v60_mode==6:
+            for step in self.plan[2:5]:
+                state=view(step.name,step.key,step.page,step.row)
+            state=press("right")
+            def navigate(p,code,limit):
+                nonlocal state
+                for _ in range(limit):
+                    ensure(state["id"]==p, f"unexpected page {state.get('id')}, expected {p}")
+                    row=state["first"]+state["selected"]
+                    # The default snapshot returns only the first 16 controls.
+                    # Group d starts after the first 25 in the stock list.
+                    rows=[i for _,i,draw in menu.children(q,int(state["content"],16)+0xc8,128)
+                          if draw==stock.ROW_DRAW]
+                    ensure(row<len(rows),f"native row {row}/{len(rows)}")
+                    print("  [NATIVE ROW]",row,hex(rows[row]),flush=True)
+                    if rows[row]==code:
+                        state=press("ok")
+                        return
+                    state=press("down")
+                raise RuntimeError(f"unreachable native row {code:#x}")
+            navigate(0x185,0x30f7,12)
+            navigate(0x18a,0x3281,25)
+            ensure(state["id"]==0x1cc,"Grid Type page not reached")
+            shot("11_photo_grid")
+            for _ in range(9):
+                if state["first"]+state["selected"]==8: break
+                state=press("down")
+            ensure(state["first"]+state["selected"]==8,"No ninth row")
+            shot("12_photo_grid_90")
+            state=press("ok")
+            ensure(state["id"]==0x18a,"No return to custom settings")
+            shot("13_photo_grid_summary")
+            self.summary["selected"]=8
+            return
+        for _ in range(28):
+            i=state["selected"]+state["first"]
+            if state["rows"][i]==0x2994: break
+            state=press("down")
+        ensure(state["rows"][i]==0x2994,"Picture Control row not found")
+        state=press("ok")
+        ensure(state["id"]==0x53,"Picture Control page not reached")
+        shot("08_photo_pc")
+        ensure(controls[0x53][3]==0x2b4f and controls[0x132][4]==0x2efd,"Morning not moved")
+        for _ in range(9):
+            i=state["selected"]+state["first"]
+            if i==3: break
+            state=press("up" if i>3 else "down")
+        shot("09_photo_pc_morning")
+        state=press("right")
+        ensure(state["id"]==stock.HELLO,"Morning did not enter Emulora")
+        shot("10_pc_emulora")
+        state=press("left")
+        ensure(state["id"]==0x53,"Emulora did not return to native parent")
+        ensure(len(controls[0x1cc])==len(controls[0x21f])==9,"Grid9 not installed")
+        self.summary["native_controls"]=controls
 
     def _run_dev_cold(self, q, stats):
         end = time.monotonic() + 12.0
         while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [1]:
             time.sleep(0.1)
+        # Both HUDs and guides enabled by SD config. Let the supervisor sample
+        # the real guest display state before opening diagnostics.
+        time.sleep(2)
+        print("  [DU1] page",native_menu.page_state(q,True).get("id"),
+              "app",hex(menu.ptr(q.words(0xa0338a9b8,2))),"D",hex(menu.ptr(q.words(0xa02f95438,2))),flush=True)
         tap, view, move = self._nav_helpers(q, stats)
         for step in self.plan[:11]:
             view(step.name, step.key, step.page, step.row)
+        s1=q.words(boot.CTRL+0x980,4)
+        print(f"  [DEV-AF] active={s1[0]} err={s1[1]} crc={s1[2]:#x} low={s1[3]}",flush=True)
+        ensure(s1[:3]==[1,0,0x2ad63642] and s1[3]>=FLOOR+262144, f"dev low-water/activation failed {s1}")
+        self.summary["dev_s1"]=s1
+        if self.no_hif:
+            for category,name in ((1,"18_f2_emulora"),(2,"19_f2_viewfinder")):
+                move(stock.MAIN,category)
+                view(name,"right",stock.HELLO,0,category)
+                time.sleep(.6)
+                save_960x640(self.scanout,self.live,SHOT_DIR/(name+".png"),self.folder,name)
+                view("back","left",stock.MAIN,category)
+            move(stock.MAIN,7)
+            time.sleep(.6)
+            save_960x640(self.scanout,self.live,SHOT_DIR/"20_f2_dev_home.png",self.folder,"f2_home")
+            self.summary["stock_font_only"]=True
+            return
         # Verify 8 rows on v060-dev (row 7 = Dev & Diagnostics)
         move(stock.MAIN, 7)
         time.sleep(0.4)
         save_960x640(self.scanout, self.live, SHOT_DIR / "07_v060_dev_home_zh.png", self.folder, "dev_home")
         self.summary["dev_home_8rows"] = True
+        view("diagnostics","right",stock.HELLO,0,7)
+        time.sleep(0.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"14_dev_diag.png",self.folder,"diag")
+        move(stock.HELLO,12,7)
+        time.sleep(0.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"15_dev_hud.png",self.folder,"hud")
+        telemetry=q.words(boot.CTRL+0x650,4)
+        ensure(q.words(boot.CTRL+0x670,1)==[0x52433241] and telemetry[:3]==[1,0,s1[3]],
+               f"AF telemetry mismatch {telemetry}")
+        self.summary["af_rc2"]=telemetry
 
 
-def build_base_files(profile: str, subject_dir: Path | None, include_wlm: bool = True) -> tuple[dict, dict]:
+def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict]:
     root = ROOT / "build" / profile
     manifest = json.loads((root / "manifest.json").read_bytes())
     keys = (card.FRAG, card.RECIPE, card.BOOT, card.PORT)
-    if include_wlm:
-        keys = (*keys, card.HELLO, "FENESTRA/demo.wlm")
+    ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in RC2")
     files = {k: (root / k).read_bytes() for k in keys}
     files["FENESTRA/FONT_V060.HIF"] = (root / "FENESTRA/FONT_V060.HIF").read_bytes()
     # Chinese LANG.CFG
     lang = struct.pack("<4sII", b"LANG", 1, 4)
     val = struct.pack("<I", 26)
     files["FENESTRA/LANG.CFG"] = lang + struct.pack("<I", zlib.crc32(lang + val) & 0xFFFFFFFF) + val
-    # Two valid 806 B Emulora .2A recipes
-    files["FENESTRA/EMULORA/01_Velvia100.2A"] = make_2a_recipe(1)
-    files["FENESTRA/EMULORA/02_Portra400.2A"] = make_2a_recipe(2)
+    # Exercise the actual SD recipes, including the post-gamma resampling.
+    for name in ("01_Velvia100.2A", "02_Portra400.2A", "03_Vision3_500T.2A"):
+        files["FENESTRA/EMULORA/"+name]=(ROOT/"build/emulora_pack/EMULORA"/name).read_bytes()
     if subject_dir is not None:
         for rel in (
             "FURRYKON/AF.CFG",
@@ -524,15 +676,19 @@ def build_base_files(profile: str, subject_dir: Path | None, include_wlm: bool =
 
 def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, reuse_disk=None):
     print(f"\n================ QEMU E2E: {profile} / {name} (mode={mode}) ================", flush=True)
-    # Match v050_guest.py / R271: omit demo/hello WLM on pure AF cold-boot cards so Pool 0
-    # has full ~9.5 MiB headroom during initial_slot() & early ZSB1 live switch.
-    manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None,
-                                       include_wlm=(mode in (1, 4)))
+    manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None)
+    if name=="dev-stock-font":
+        del files["FENESTRA/FONT_V060.HIF"]
+    if mode in (4,5,6):
+        def with_crc(payload):
+            return payload+struct.pack("<I",zlib.crc32(payload)&0xffffffff)
+        files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,96 if mode==4 else 4))
+        files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",1,mode==4,mode!=4,0))
     run_args = argparse.Namespace(
         p0=args.p0, li=args.li, qemu=args.qemu, lab=args.lab,
         profile=profile, m1_profile=profile, case=name,
-        mode="full", seconds=95 if mode == 1 else 80, settle=4,
-        observe=False, menu=False, ui_fixture=False, gui_shim=False,
+        mode="full", seconds=240, settle=4,
+        cfexpress=args.cfexpress, observe=False, menu=False, ui_fixture=False, gui_shim=False,
         blank_nand=False, debug=False, single=True, abstract_sockets=True,
         no_accel=True, extra=0, hold_ms=240, scratch=tempfile.gettempdir(),
         out=Path(tempfile.mkdtemp(prefix=f"v060-{name}-")),
@@ -565,16 +721,24 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         fen_files = read_exfat_fenestra_files(disk_path)
         print("  [EXFAT] FENESTRA files:", {k: len(v) for k, v in fen_files.items()}, flush=True)
         ensure("UX.CFG" in fen_files and len(fen_files["UX.CFG"]) == 32, f"missing 32B UX.CFG v2: {list(fen_files)}")
-        ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1, "UX.CFG v2 usb_c_unlock mismatch")
+        ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1 and fen_files["UX.CFG"][15]==0, "UX.CFG v2 usb_c_unlock mismatch")
         ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
         trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
         trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])
-    if mode == 2:
-        # Verify Z_DEFERRED saved AF.CFG (16 B: "AFC1", u16 ver=1, u16 len=16, u8 slot=1, u8 bh, u8 wolf, u8 pad, u32 crc)
-        af_cfg = zsp.read_cfg(disk_path, "AF", 16)
-        print("  [EXFAT] AF.CFG after Z_DEFERRED:", {k: v.hex() for k, v in af_cfg.items()}, flush=True)
-        ensure("AF.CFG" in af_cfg and af_cfg["AF.CFG"][:4] == b"AFC1" and af_cfg["AF.CFG"][8] == 1,
-               f"Z_DEFERRED did not save slot 1 to AF.CFG: {af_cfg}")
+    if mode==6:
+        cfg=read_exfat_fenestra_files(disk_path).get("GRID9.CFG",b"")
+        print("  [GRID9] SD selection",cfg.hex(),flush=True)
+        ensure(len(cfg)==16 and struct.unpack_from("<II",cfg)==(1,8) and
+               zlib.crc32(cfg[:12])==struct.unpack_from("<I",cfg,12)[0],"GRID9 persistence")
+    if mode in (2,7):
+        cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
+        want=2 if mode==2 else 1
+        print("  [EXFAT] AF.CFG after Z_DEFERRED:",cfg.hex(),flush=True)
+        original=files["FURRYKON/AF.CFG"]
+        ensure(len(cfg)==16 and cfg[:8]==original[:8] and cfg[8]==want and
+               cfg[9:12]==original[9:12] and zlib.crc32(cfg[:12])==int.from_bytes(cfg[12:],"little"),
+               f"deferred slot {want} or options not durable: {cfg.hex()}")
+        trial.summary["af_cfg"]=cfg.hex()
     print(f"PASS {profile} / {name}", flush=True)
     return trial.summary, created_disk.get("card")
 
@@ -583,7 +747,8 @@ def main() -> int:
     cli = argparse.ArgumentParser()
     for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
         cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
-    cli.add_argument("--only", choices=("all", "ui", "af", "dev"), default="all")
+    cli.add_argument("--cfexpress",action="store_true")
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont"), default="all")
     args = cli.parse_args()
     for req in ("p0", "li", "qemu", "lab", "subject_dir"):
         ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
@@ -592,12 +757,19 @@ def main() -> int:
     if args.only in ("all", "ui"):
         results["v060_release_ui_help_eject"], _ = run_one(args, "v060-release", 1, "ui-help-eject", True)
     if args.only in ("all", "af"):
-        results["v060_release_af_zsb1_deferred"], af_disk = run_one(args, "v060-release", 2, "af-zsb1-deferred", True)
+        results["v060_release_af_early"], af_disk = run_one(args, "v060-release", 2, "af-early", True)
+        results["v060_release_af_zsb1_deferred"], _ = run_one(args, "v060-release", 7, "af-zsb1-deferred", True, reuse_disk=af_disk)
         results["v060_release_af_deferred_reboot"], _ = run_one(args, "v060-release", 3, "af-deferred-reboot", True, reuse_disk=af_disk)
     if args.only in ("all", "dev"):
         results["v060_dev_cold"], _ = run_one(args, "v060-dev", 4, "dev-cold", True)
 
-    out_json = SHOT_DIR / "v060_qemu_e2e_summary.json"
+    if args.only in ("all","native"):
+        results["v060_native"],_=run_one(args,"v060-release",5,"native",False)
+    if args.only in ("all","grid"):
+        results["v060_grid"],_=run_one(args,"v060-release",6,"grid",False)
+    if args.only in ("all","nofont"):
+        results["v060_dev_f2"],_=run_one(args,"v060-dev",4,"dev-stock-font",True)
+    out_json = SHOT_DIR / f"v060_qemu_e2e_{args.only}_summary.json"
     SHOT_DIR.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"\n=== ALL REQUESTED REAL P0+LI QEMU E2E SUITES PASSED ({out_json}) ===", flush=True)

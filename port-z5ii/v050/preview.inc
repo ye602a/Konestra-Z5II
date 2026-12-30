@@ -156,6 +156,9 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
 #endif
         return;
     }
+#ifdef Z5_V060
+    if (v060_e1_route(v,y,engine)) return;
+#endif
     bool dirty=atomic_load(&ux.dirty[engine])!=0;
     unsigned why=(mode&UX_LUT) ? 0:UXP_OFF;
 #ifdef Z5_DEV
@@ -170,6 +173,9 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
     unsigned options=ux_options(),slot=0;
     EmuOptions settings_snapshot=em_unpack(options);
     if (settings_snapshot.step==5) why|=UXP_OFF;
+#ifdef Z5_V060
+    if (v060_e1_is_armed()) why|=UXP_OFF;
+#endif
     if (!why) why=ux_neutral(v,settings_snapshot.bind,&slot);
     unsigned index=settings_snapshot.index;
     if (slot && em.channel[slot-1]) index=em.channel[slot-1]-1u;
@@ -222,6 +228,12 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
         UxTable *next=(gen&1) ? &state->alternate:&ux.inherited[engine];
         em_synth(next,native,recipe,100-20*settings_snapshot.step,
                  settings_snapshot.tone,em_warmth(settings_snapshot.warmth));
+#ifdef Z5_V060
+        /* Complete the inactive bank and make its lines visible before
+         * publishing the new generation. The second engine switches on
+         * its own next pack, retaining the previous film until then. */
+        batt_hud_dcache_cvac(next,sizeof *next);
+#endif
         state->options=options;
         state->recipe=index;
         state->slot=slot;

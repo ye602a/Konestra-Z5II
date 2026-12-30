@@ -444,6 +444,10 @@ static inline uint32_t kshm_rotr32(uint32_t x, unsigned n) {
 }
 
 static inline void kshm_sha256_compress(kshm_sha256_ctx *ctx, const uint8_t block[64]) {
+#if defined(Z5_V060) && defined(__aarch64__)
+    extern const uint32_t k_sha_k[64];
+    const uint32_t *K=k_sha_k;
+#else
     static const uint32_t K[64] = {
         0x428a2f98u,0x71374491u,0xb5c0fbcfu,0xe9b5dba5u,0x3956c25bu,0x59f111f1u,0x923f82a4u,0xab1c5ed5u,
         0xd807aa98u,0x12835b01u,0x243185beu,0x550c7dc3u,0x72be5d74u,0x80deb1feu,0x9bdc06a7u,0xc19bf174u,
@@ -454,6 +458,7 @@ static inline void kshm_sha256_compress(kshm_sha256_ctx *ctx, const uint8_t bloc
         0x19a4c116u,0x1e376c08u,0x2748774cu,0x34b0bcb5u,0x391c0cb3u,0x4ed8aa4au,0x5b9cca4fu,0x682e6ff3u,
         0x748f82eeu,0x78a5636fu,0x84c87814u,0x8cc70208u,0x90befffau,0xa4506cebu,0xbef9a3f7u,0xc67178f2u
     };
+#endif
     uint32_t w[64];
     for (int i = 0; i < 16; i++) {
         w[i] = ((uint32_t)block[i * 4] << 24) |

@@ -37,13 +37,30 @@ static bool batt_hud_du1_clock_on(void) {
            *(const volatile uintptr_t *)0xa02808478ull == BATT_HUD_DU1_MMIO;
 }
 
+#ifdef Z5_V060
+static struct {
+    _Atomic unsigned live,probe,error,page,format,collisions,paints,app;
+} lv_diag;
+#endif
 static bool batt_hud_in_liveview(void) {
     if (!v050_running() || atomic_load(&slim.live) != 1u ||
         atomic_load(W(0x6a8)) != 0u || atomic_load(W(0x6d8)) != 0u ||
         atomic_load(&format_requested) != 0u) return false;
+#ifdef Z5_V060
+    uintptr_t cur=FN(0x403e6fcc,uintptr_t (*)(void))();
+    uintptr_t diff=cur-0xa028f9fc0ull;
+    lv_diag.page=(diff%96 || diff/96>0xffff) ? 0xffffu:(unsigned)(diff/96);
+    lv_diag.app=*(const volatile uintptr_t *)0xa0338a9b8ull==0xa028342c8ull;
+    /* Top page alone can be a transient DISP subpage. Verify the APPLV
+     * application and its page family. Never draw on a menu or help page. */
+    if (!lv_diag.app || lv_diag.page<1590 || lv_diag.page>1600 ||
+        *(const volatile uint32_t *)cur!=((lv_diag.page<<16)|5u)) return false;
+    return true;
+#else
     if (*(const volatile uintptr_t *)0xa0338a9b8ull != 0xa028342c8ull) return false;
     uintptr_t cur = FN(0x403e6fcc, uintptr_t (*)(void))();
     return cur == 0xa028f9fc0ull + 96u * 1590u;
+#endif
 }
 
 #ifndef Z5_V060

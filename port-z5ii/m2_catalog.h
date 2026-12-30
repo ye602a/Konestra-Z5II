@@ -71,6 +71,10 @@ static int candidate(Z5Package *p, const uint8_t *data, int plugins) {
     unsigned n=0;
     while (p->name[n]) ++n;
     if (n < 5 || !equal(p->name+n-4, ".wlm")) return 0;
+#ifdef Z5_V060
+    /* Also exclude old SD cards carrying the two bundled samples. */
+    if (equal(p->name,"hello.wlm") || equal(p->name,"demo.wlm")) return 0;
+#endif
 #ifdef Z5_M3_SD
     if (n-4 >= FX_MODULE_ID_BYTES) return 0;
 #endif
@@ -185,6 +189,11 @@ static FxResult load_all(void) {
     /* Safe Format, language and static icons only. VNVM waits for the first menu attempt. */
     r=z5_full_start(borrowed->alias_address);
     if (r!=FX_OK) return r;
+#ifdef Z5_V060
+    /* The supervisor waits for M3_READY, set after menu publication. */
+    extern void v060_cold_slot(void);
+    if (!z5_aborted()) v060_cold_slot();
+#endif
 #endif
 #ifdef Z5_M3_SD
     if (z5_aborted()) return FX_INTERRUPTED;

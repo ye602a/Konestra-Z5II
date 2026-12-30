@@ -91,10 +91,7 @@ typedef struct {
     uint8_t emu_tone_idx;       /* 0..3 */
     uint8_t emu_warmth_idx;     /* 0..4 */
     uint8_t emu_pc_entry_idx;   /* 0..2: Dedicated / C1-C9 / Neutral */
-    uint8_t emu_halation_idx;   /* 0..3: Off / Subtle / Medium / Strong */
-    uint8_t emu_grain_idx;      /* 0..3: Off / Fine / Medium / Coarse */
-    uint8_t emu_date_idx;       /* 0..2: Off / 'YY MM DD / YYYY.MM.DD */
-    uint8_t emu_wav_idx;        /* 0..2: Off / Mechanical / Film Wind */
+    uint8_t emu_wav_idx;        /* 0..8: Off / WAV slot */
 
     bool shoot_batt_hud;
     bool shoot_focal_hud;
@@ -111,7 +108,6 @@ typedef struct {
 
     bool sys_qwerty;
     bool sys_usbc_unlock;
-    bool sys_no_dx_crop;
     uint8_t sys_hl_meter_idx;   /* 0..8: 0, +0.5..+2.0, -2.0..-0.5 EV */
     bool sys_fn3;
 } V060State;

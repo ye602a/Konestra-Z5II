@@ -126,7 +126,7 @@ typedef struct {
     uint32_t reserved_30;    /* +0x30 */
     uint8_t flag_34;         /* +0x34: 0x00 */
     uint8_t flag_35;         /* +0x35: 0x00 */
-    uint8_t flag_36;         /* +0x36: 0x00 */
+    uint8_t flag_36;         /* +0x36: 0 draw, 1 transparent clear */
     uint8_t src_over_flag;   /* +0x37: 1 -> VG_BLEND_SRC_OVER (0x1F02) */
     uint8_t pad_38[0x1C];    /* +0x38..+0x53 */
     uint32_t buf_w;          /* +0x54: buffer pixel width (align16) */

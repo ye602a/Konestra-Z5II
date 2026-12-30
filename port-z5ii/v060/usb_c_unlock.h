@@ -22,8 +22,8 @@
  *     0x0A04A1C868 (u8) : MTP active transfer/delete lock 1 (set at 0x4080B794 U128)
  *     0x0A04A27D08 (u8) : MTP active transfer lock 2 (checked -> 0x201E at 0x4082286C U130)
  *     0x0A04A1C05C (u32): PTP Host Mode flag (checked at 0x408028B0)
- *   Hook sites (7 total: 6 core in {U64, U98(reused)} + 1 movie-rec in U212):
- *     0x404059E8 (U64)  : F1_usb_pb_ok      (BL 0x4073A6E4)
+ *   Hook sites (7 total: 6 core in {U128, U98(reused)} + 1 movie-rec in U212):
+ *     0x40801C0C (U128) : F1_usb_pb_ok      (LR == 0x404059EC only)
  *     0x4062C8D4 (U98*) : F1_usb_subview_0  (BL 0x404052D0)
  *     0x4062C988 (U98*) : F1_usb_subview_1  (BL 0x404052D0)
  *     0x4062CA74 (U98*) : F1_usb_subview_2  (BL 0x404052D0)

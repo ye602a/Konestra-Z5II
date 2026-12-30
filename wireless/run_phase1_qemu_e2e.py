@@ -11,7 +11,7 @@ Verifies ALL 5 required Phase 1 scenarios end-to-end:
   1. +0U Playback photo auto-inheritance (0xA0338AC30 / 0x4810 -> pair split -> path/size) + fallback
   2. Mode A Auto-STA + LocalSend v2 gateway-unicast discovery + 8.5 MB upload (0-byte SHA-256 diff)
   3. Mode B Auto-5GHz AP (500ms NO-IR fallback -> 2.4GHz ch6) + Stage-1 QR -> DHCP lease ->
-     Stage-2 auto-flip QR + Safari full-res <img> + token-auth 8.5 MB download (0-byte SHA-256 diff)
+     Stage-2 auto-flip QR + Safari download card + token-auth 8.5 MB download (0-byte SHA-256 diff)
   4. Optional Legacy Captive Portal DNS (A/AAAA) + captive.apple.com + generate_204 +
      POST /api/konestra/cna-release -> <BODY>Success</BODY> + 204 No Content
   5. WD_01b resident-kboot standby/wake (shm_pinned == 0) + clean NET_DOWN teardown +
@@ -30,13 +30,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path('/mnt/d/orca/workspaces/fenestra-z5ii-sendd-sd-exp')
-RD = Path('/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD')
-BACK = RD / '11_跨电脑接续_私有备份与脚本' / 'backups_z5ii_c120'
-P0 = BACK / 'P0_read1.bin'
-LI = BACK / 'li2270_0120i0.bi'
-QEMU = Path('/root/ext_tools/z5ii-qemu-sd-exp/qemu/build/qemu-system-aarch64')
-NAND = Path('/root/ext_tools/z5ii-qemu-sd-exp/private/nand.img')
+ROOT = Path(__file__).resolve().parents[1]
 PBUILD = ROOT / 'build' / 'v051-wave1-dev' / 'phase1_qemu'
 WBUILD = ROOT / 'build' / 'wireless'
 
@@ -188,6 +182,10 @@ def restore_qemu_wifi_shims(h):
 
 
 def run_phase1_e2e():
+    P0 = Path(os.environ["Z5II_P0"])
+    LI = Path(os.environ["LI"])
+    QEMU = Path(os.environ["QEMU"])
+    NAND = Path(os.environ["NAND"])
     WBUILD.mkdir(parents=True, exist_ok=True)
     p0_bytes = P0.read_bytes()
     r230.need(r230.sha256_bytes(p0_bytes) == r230.P0_SHA, 'P0 sha256')
@@ -497,7 +495,7 @@ def run_phase1_e2e():
             # ================================================================
             # SCENARIO 3: Mode A 2.5s Fast-Miss -> Mode B Auto-5GHz AP (NO-IR fallback!)
             #           + Stage-1 QR -> DHCP Lease -> Stage-2 Auto-Flip QR
-            #           + Safari Full-Res <img> + Token-Auth 8.5 MB Download
+            #           + Safari download card + Token-Auth 8.5 MB Download
             #           + Also verify invalid 0xA0338AC30=0xDEADBEEF falls back cleanly to DCIM!
             # ================================================================
             h.qwrite(PB_MENU_CACHE_VA, struct.pack('<I', 0xDEADBEEF))

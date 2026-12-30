@@ -255,6 +255,8 @@ def parse_menu_log(buf: bytes, offset: int = 0x600) -> dict | None:
         "delivered": v[17],
         "consumed": v[18],
         "counter": v[19],
+        **({"af_rc2": dict(active=v[20], result=v[21], low=v[22], options=v[23])}
+           if v[28] == 0x52433241 else {}),
         "module_stage": v[20],
         "serial": v[21],
         "control": v[22],
@@ -545,6 +547,10 @@ def format_summary(result: dict) -> str:
             f"arena={menu['arena_bytes']:,} B counter={menu['counter']} repaint={menu['repaint']} "
             f"last_page={menu['last_page']} task_err={menu['task_error']}"
         )
+        if "af_rc2" in menu:
+            af = menu["af_rc2"]
+            lines.append(f"  AF RC2  active={af['active']} result={af['result']} "
+                         f"low={af['low']:,} B options=0x{af['options']:x}")
     for key in ("m2_full", "power_raw"):
         if key in s:
             lines.append("  " + key + " " + " ".join(f"{k}={v}" for k, v in s[key].items()))

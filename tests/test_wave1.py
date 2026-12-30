@@ -197,7 +197,7 @@ class Wave1(unittest.TestCase):
         body=(src[src.index("static bool ux_ddr"):src.index("static bool ux_read_page")]+
               src[src.index("static bool ux_readable"):src.index("static uintptr_t ux_lut_ram")]+
               src[src.index("static uintptr_t ux_lane"):src.index("static uintptr_t ux_prior_lane")]+
-              src[src.index("static unsigned ux_neutral"):])
+              src[src.index("#ifdef Z5_V052\nstatic unsigned ux_neutral"):])
         with tempfile.TemporaryDirectory() as tmp:
             temp=Path(tmp)
             (temp/"preview_host.inc").write_text(body)

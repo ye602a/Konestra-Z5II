@@ -3,12 +3,20 @@
 #include "temp.inc"
 /* Never unlink a name which we only probed. The same card lock covers
  * creation of the absent name, the entire transaction, and any rollback. */
+#ifdef Z5_V060
+static __attribute__((noinline)) bool save_selection(unsigned slot,unsigned options) {
+#else
 static __attribute__((noinline)) bool save_slot(unsigned slot) {
+#endif
     if (!ticket() || m3_power_file_refused(&m3_power)) return false;
 #ifdef Z5_V052
     char path[]="A:\\FURRYKON\\AF.CFG",tmp[]="A:\\FURRYKON\\AF.TMP",dir[]="A:\\FURRYKON";
     uint8_t data[V52_CONFIG],back[V52_CONFIG];
+#ifdef Z5_V060
+    af_encode(data,slot,options);
+#else
     af_encode(data,slot,af_options);
+#endif
     path[0]=tmp[0]=dir[0]=z5_drive;
 #else
     char path[]="A:\\FURRYKON\\ACTIVE.CFG",tmp[]="A:\\FURRYKON\\ACTIVE.TMP",dir[]="A:\\FURRYKON";
@@ -42,3 +50,7 @@ static __attribute__((noinline)) bool save_slot(unsigned slot) {
     z5_add(&zsp_log.saves,1);
     return true;
 }
+
+#ifdef Z5_V060
+static __attribute__((noinline)) bool save_slot(unsigned slot) { return save_selection(slot,af_options); }
+#endif

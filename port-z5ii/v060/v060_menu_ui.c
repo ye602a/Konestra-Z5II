@@ -8,14 +8,14 @@
  * ============================================================================ */
 typedef struct {
     const uint16_t *zh;
-    const char *en;
+    const uint16_t *en;
     uint16_t zh_bytes;
     uint16_t en_len;
 } V060HelpEntry;
 
 #define V060_HELP(name, zh_lit, en_lit) \
     static const uint16_t k_h_zh_##name[] = zh_lit; \
-    static const char k_h_en_##name[] = en_lit;
+    static const uint16_t k_h_en_##name[] = u##en_lit;
 #include "v060_menu_help.inc"
 #undef V060_HELP
 
@@ -25,7 +25,7 @@ static const V060HelpEntry k_help_table[V060_HELP_COUNT] = {
         k_h_zh_##name, \
         k_h_en_##name, \
         (uint16_t)(sizeof(k_h_zh_##name) - 2u), \
-        (uint16_t)(sizeof(k_h_en_##name) - 1u), \
+        (uint16_t)(sizeof(k_h_en_##name) - 2u), \
     },
 #include "v060_menu_help.inc"
 #undef V060_HELP
@@ -46,17 +46,11 @@ static const char *const k_val_warmth_en[] = { "0", "Warm +1", "Warm +2", "Cool 
 static const char *const k_val_pc_entry_zh[] = { "独立入口", "C1-C9", "自然" };
 static const char *const k_val_pc_entry_en[] = { "Dedicated", "C1-C9", "Neutral" };
 
-static const char *const k_val_halation_zh[] = { "关", "轻微", "标准", "强烈" };
-static const char *const k_val_halation_en[] = { "Off", "Subtle", "Medium", "Strong" };
 
-static const char *const k_val_grain_zh[] = { "关", "细腻", "标准", "粗粒" };
-static const char *const k_val_grain_en[] = { "Off", "Fine", "Medium", "Coarse" };
 
-static const char *const k_val_date_zh[] = { "关", "'YY MM DD", "YYYY.MM.DD" };
-static const char *const k_val_date_en[] = { "Off", "'YY MM DD", "YYYY.MM.DD" };
 
-static const char *const k_val_wav_zh[] = { "关", "机械快门", "过片马达" };
-static const char *const k_val_wav_en[] = { "Off", "Mechanical", "Film Wind" };
+static const char *const k_val_wav_zh[] = { "关", "01","02","03","04","05","06","07","08" };
+static const char *const k_val_wav_en[] = { "Off", "01","02","03","04","05","06","07","08" };
 
 static const char *const k_val_guides_zh[] = { "关", "2.39:1", "65:24", "4:3", "1:1" };
 static const char *const k_val_guides_en[] = { "Off", "2.39:1", "65:24", "4:3", "1:1" };
@@ -93,7 +87,7 @@ static const V060RowSpec k_home_rows[V060_HOME_COUNT] = {
     { "操控与系统",              "Controls and System",    V060_KIND_LINK,       V060_H_HOME_SYSTEM,   0, NULL, NULL },
     { "安全模式",                "Safe Mode",              V060_KIND_PILL,       V060_H_HOME_SAFE,     0, NULL, NULL },
     { "关于",                    "About",                  V060_KIND_LINK_PLAIN, V060_H_HOME_ABOUT,    0, NULL, NULL },
-    { "开发与测试",              "Dev and Diagnostics",    V060_KIND_LINK_PLAIN, V060_H_HOME_DEV,      0, NULL, NULL },
+    { "系统诊断",              "System Diagnostics",    V060_KIND_LINK_PLAIN, V060_H_HOME_DEV,      0, NULL, NULL },
 };
 
 /* Subpage 0: FurryKON AF (14 rows) */
@@ -114,7 +108,7 @@ static const V060RowSpec k_af_rows[] = {
     { "返回上级",           "Back",               V060_KIND_ACTION, V060_H_BACK,         0, NULL, NULL },
 };
 
-/* Subpage 1: Full Emulora / Spektra (12 rows) */
+/* Subpage 1: Full Emulora / Spektra (9 rows) */
 static const V060RowSpec k_color_rows[] = {
     { "实时模拟预览",   "Live Film Preview",     V060_KIND_PILL,   V060_H_COLOR_PREVIEW,  0, NULL, NULL },
     { "色彩配方",       "Film Stock",            V060_KIND_VALUE,  V060_H_COLOR_STOCK,    0, NULL, NULL },
@@ -123,10 +117,7 @@ static const V060RowSpec k_color_rows[] = {
     { "色温调整",       "Warmth",                V060_KIND_VALUE,  V060_H_COLOR_WARMTH,   5, k_val_warmth_zh, k_val_warmth_en },
     { "优化校准入口",   "Picture Control Entry", V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY, 3, k_val_pc_entry_zh, k_val_pc_entry_en },
     { "隐藏创意校准",   "Hide Creative 20",      V060_KIND_PILL,   V060_H_COLOR_HIDE_C20, 0, NULL, NULL },
-    { "成片高光卤晕",   "Still Halation",        V060_KIND_VALUE,  V060_H_COLOR_HALATION, 4, k_val_halation_zh, k_val_halation_en },
-    { "成片胶片颗粒",   "Still Film Grain",      V060_KIND_VALUE,  V060_H_COLOR_GRAIN,    4, k_val_grain_zh, k_val_grain_en },
-    { "复古日期印",     "Date Stamp",            V060_KIND_VALUE,  V060_H_COLOR_DATE,     3, k_val_date_zh, k_val_date_en },
-    { "胶片快门过片音", "Shutter & Wind Sound",  V060_KIND_VALUE,  V060_H_COLOR_WAV,      3, k_val_wav_zh, k_val_wav_en },
+    { "胶片快门过片音", "Shutter & Wind Sound",  V060_KIND_VALUE,  V060_H_COLOR_WAV,      9, k_val_wav_zh, k_val_wav_en },
     { "返回上级",       "Back",                  V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
 
@@ -158,7 +149,6 @@ static const V060RowSpec k_wireless_rows[] = {
 static const V060RowSpec k_system_rows[] = {
     { "PC 英文输入",      "PC English Input",      V060_KIND_PILL,   V060_H_SYS_QWERTY,   0, NULL, NULL },
     { "USB-C 回放解锁",   "USB-C Playback Unlock", V060_KIND_PILL,   V060_H_SYS_USBC,     0, NULL, NULL },
-    { "关闭自动 DX 裁切", "Disable Auto DX Crop",  V060_KIND_PILL,   V060_H_SYS_NO_DX,    0, NULL, NULL },
     { "高亮测光微调",     "Highlight Metering",    V060_KIND_VALUE,  V060_H_SYS_HL_METER, 9, k_val_hl_meter_zh, k_val_hl_meter_en },
     { "Fn1+Fn2 模拟 Fn3", "Fn1+Fn2 -> Fn3",        V060_KIND_PILL,   V060_H_SYS_FN3,      0, NULL, NULL },
     { "返回上级",         "Back",                  V060_KIND_ACTION, V060_H_BACK,         0, NULL, NULL },
@@ -174,16 +164,21 @@ static const V060RowSpec k_about_rows[] = {
     { "返回上级",                     "Back",                         V060_KIND_ACTION, V060_H_BACK,          0, NULL, NULL },
 };
 
-/* Subpage 6: Dev & Diagnostics (9 rows, Dev build only) */
+/* Subpage 6: System Diagnostics (14 rows, Dev build only) */
 static const V060RowSpec k_dev_rows[] = {
-    { "屏幕测试 (Demo)",  "Screen test (Demo)",  V060_KIND_ACTION, V060_H_DEV_DEMO,  0, NULL, NULL },
-    { "Hello 测试 0",     "Hello test 0",        V060_KIND_ACTION, V060_H_DEV_HELLO, 0, NULL, NULL },
-    { "运行中 / 按此更新", "Running / OK update", V060_KIND_ACTION, V060_H_DEV_ZSP,   0, NULL, NULL },
-    { "2A 调用 0",        "2A calls 0",          V060_KIND_INFO,   V060_H_DEV_STAT,  0, NULL, NULL },
-    { "自然命中 0",       "Neutral OK 0",        V060_KIND_INFO,   V060_H_DEV_STAT,  0, NULL, NULL },
-    { "已替换 0",         "Overrides 0",         V060_KIND_INFO,   V060_H_DEV_STAT,  0, NULL, NULL },
-    { "状态位 0x0",       "Last mask 0x0",       V060_KIND_INFO,   V060_H_DEV_STAT,  0, NULL, NULL },
-    { "原始控制 0x0",     "Native ctrl 0x0",     V060_KIND_INFO,   V060_H_DEV_STAT,  0, NULL, NULL },
+    { "Pool 0", "Pool 0", V060_KIND_INFO, V060_H_DEV_POOL, 0, NULL, NULL },
+    { "AF slot / result", "AF slot / result", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
+    { "AF low / options", "AF low / options", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
+    { "BHP1 E / P / H", "BHP1 E / P / H", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
+    { "2A calls", "2A calls", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "Neutral OK", "Neutral OK", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "Overrides", "Overrides", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "Last mask", "Last mask", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "Native ctrl", "Native ctrl", V060_KIND_INFO, V060_H_DEV_STAT, 0, NULL, NULL },
+    { "LV OK / page", "LV OK / page", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
+    { "L1 OK / error", "L1 OK / error", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
+    { "Format / LV app", "Format / LV app", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
+    { "Collisions / paints", "Collisions / paints", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "返回上级",         "Back",                V060_KIND_ACTION, V060_H_BACK,      0, NULL, NULL },
 };
 
@@ -267,9 +262,6 @@ static const V060RowTiny k_tiny_color[] = {
     { V060_KIND_VALUE,  V060_H_COLOR_WARMTH },
     { V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY },
     { V060_KIND_PILL,   V060_H_COLOR_HIDE_C20 },
-    { V060_KIND_VALUE,  V060_H_COLOR_HALATION },
-    { V060_KIND_VALUE,  V060_H_COLOR_GRAIN },
-    { V060_KIND_VALUE,  V060_H_COLOR_DATE },
     { V060_KIND_VALUE,  V060_H_COLOR_WAV },
     { V060_KIND_ACTION, V060_H_BACK },
 };
@@ -296,7 +288,6 @@ static const V060RowTiny k_tiny_wireless[] = {
 static const V060RowTiny k_tiny_system[] = {
     { V060_KIND_PILL,   V060_H_SYS_QWERTY },
     { V060_KIND_PILL,   V060_H_SYS_USBC },
-    { V060_KIND_PILL,   V060_H_SYS_NO_DX },
     { V060_KIND_VALUE,  V060_H_SYS_HL_METER },
     { V060_KIND_PILL,   V060_H_SYS_FN3 },
     { V060_KIND_ACTION, V060_H_BACK },
@@ -310,14 +301,19 @@ static const V060RowTiny k_tiny_about[] = {
     { V060_KIND_ACTION, V060_H_BACK },
 };
 static const V060RowTiny k_tiny_dev[] = {
-    { V060_KIND_ACTION, V060_H_DEV_DEMO },
-    { V060_KIND_ACTION, V060_H_DEV_HELLO },
-    { V060_KIND_ACTION, V060_H_DEV_ZSP },
-    { V060_KIND_INFO,   V060_H_DEV_STAT },
-    { V060_KIND_INFO,   V060_H_DEV_STAT },
-    { V060_KIND_INFO,   V060_H_DEV_STAT },
-    { V060_KIND_INFO,   V060_H_DEV_STAT },
-    { V060_KIND_INFO,   V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_POOL },
+    { V060_KIND_INFO, V060_H_DEV_ZSP },
+    { V060_KIND_INFO, V060_H_DEV_ZSP },
+    { V060_KIND_INFO, V060_H_DEV_ZSP },
+    { V060_KIND_INFO, V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_STAT },
+    { V060_KIND_INFO, V060_H_DEV_HUD },
+    { V060_KIND_INFO, V060_H_DEV_HUD },
+    { V060_KIND_INFO, V060_H_DEV_HUD },
+    { V060_KIND_INFO, V060_H_DEV_HUD },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 #define ARR_LEN(a) ((unsigned)(sizeof(a) / sizeof((a)[0])))
@@ -464,7 +460,7 @@ bool v060_row_is_gray(unsigned page_id, unsigned row_idx, const V060State *st) {
         return false;
     }
     if (page_id == V060_W_ABOUT) return row_idx < 5u;
-    if (page_id == V060_W_DEV) return row_idx >= 3u && row_idx <= 7u;
+    if (page_id == V060_W_DEV) return row_idx < 13u;
     return false;
 }
 
@@ -480,7 +476,6 @@ bool v060_help_resolve(int32_t language,
                        const uint16_t **out_ptr,
                        uint32_t *out_bytes) {
     static const uint16_t blank[1] = { 0u };
-    static uint16_t en_buf[256];
     if (text_id < (int32_t)V060_LABEL_HELP_BASE ||
         text_id >= (int32_t)V060_LABEL_TOTAL_END)
         return false;
@@ -495,11 +490,8 @@ bool v060_help_resolve(int32_t language,
         if (out_bytes) *out_bytes = e->zh_bytes;
         return true;
     }
-    unsigned n = e->en_len < 255u ? e->en_len : 255u;
-    for (unsigned i = 0; i < n; ++i) en_buf[i] = (uint16_t)(uint8_t)e->en[i];
-    en_buf[n] = 0u;
-    if (out_ptr) *out_ptr = en_buf;
-    if (out_bytes) *out_bytes = n * 2u;
+    if (out_ptr) *out_ptr = e->en;
+    if (out_bytes) *out_bytes = e->en_len;
     return true;
 }
 

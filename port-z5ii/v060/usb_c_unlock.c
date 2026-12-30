@@ -31,8 +31,8 @@ bool usb_c_unlock_is_mtp_busy(const UsbCUnlockCtx *ctx) {
     if (!ctx) {
         return true; /* Fail-safe: treat missing context as busy */
     }
-    uint8_t a = ctx->mtp_busy_a ? *ctx->mtp_busy_a : 0u;
-    uint8_t b = ctx->mtp_busy_b ? *ctx->mtp_busy_b : 0u;
+    uint8_t a = ctx->mtp_busy_a ? *ctx->mtp_busy_a : 1u;
+    uint8_t b = ctx->mtp_busy_b ? *ctx->mtp_busy_b : 1u;
     return (a != 0u) || (b != 0u);
 }
 
@@ -62,7 +62,7 @@ bool usb_c_unlock_can_unblock_ui(UsbCUnlockCtx *ctx) {
 }
 
 /*
- * Site 0x404059E8 (U64): replaces BL 0x4073A6E4 (is_ptp_host_mode) inside pb_ok().
+ * U128 filters LR 0x404059EC before calling 0x408028B0.
  * Returning 1 allows playback/menu while USB is attached.
  */
 uint32_t usb_c_hook_pb_ok(UsbCUnlockCtx *ctx) {
@@ -70,7 +70,7 @@ uint32_t usb_c_hook_pb_ok(UsbCUnlockCtx *ctx) {
         return 0u;
     }
     uint32_t stock = ctx->stock_is_ptp_host();
-    if ((stock & 1u) != 0u) {
+    if (stock != 0u || !ctx->ptp_host_flag || *ctx->ptp_host_flag != 0u) {
         return stock;
     }
     if (usb_c_unlock_can_unblock_ui(ctx)) {

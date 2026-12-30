@@ -20,7 +20,7 @@ typedef struct {
     uint8_t  halation;   /* 0=Off, 1=Subtle, 2=Medium, 3=Strong */
     uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
     uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
-    uint8_t  wav_mode;   /* 0=Off, 1=Mechanical, 2=Film Wind */
+    uint8_t  wav_mode;   /* 0=Off, 1..8=SD WAV catalog */
     uint8_t  guides;     /* 0=Off, 1=2.39:1, 2=65:24, 3=4:3, 4=1:1 */
     uint8_t  grid9;      /* 0=Off, 1=On */
     uint8_t  longexp;    /* 0=Off, 1=2B Dark, 2=2B Astro, 3=2C Dark, 4=2C Astro */
@@ -34,9 +34,10 @@ const UxUnlocksCfg *v060_unlocks_cfg(void);
 const V060ExtraCfg *v060_extra_cfg(void);
 bool v060_font_online(void);
 uint32_t v060_font_mounts(void);
-const char *v060_e1_text_for_tid(uint32_t tid, bool zh);
-bool v060_e1_text_utf16(int32_t language, int32_t id, const uint16_t **p, uint32_t *n);
-void v060_gui_on_unpublish(void);
+#define V060_E1_LABEL V060_LABEL_TOTAL_END
+bool v060_e1_text_utf16(int32_t language,int32_t id,const uint16_t **p,uint32_t *n);
+bool v060_gui_on_unpublish(void);
+uint32_t v060_enter_color(uintptr_t ctx);
 uint8_t v060_hl_sixths_to_idx(int8_t sixths);
 int8_t v060_hl_idx_to_sixths(uint8_t idx);
 

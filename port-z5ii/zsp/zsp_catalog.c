@@ -67,6 +67,10 @@ struct sha { uint32_t h[8], bytes; uint8_t block[64]; };
 /* All SHA rotations use fixed, non-zero literal counts. */
 #define ROTR32(x,k) (((x)>>(k))|((x)<<(32-(k))))
 static void compress(struct sha *s) {
+#if defined(Z5_V060) && defined(__aarch64__)
+    extern const uint32_t k_sha_k[64];
+    const uint32_t *k=k_sha_k;
+#else
     static const uint32_t k[64]={
         0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
         0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -77,6 +81,7 @@ static void compress(struct sha *s) {
         0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
         0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
     };
+#endif
     uint32_t w[16],a=s->h[0],b=s->h[1],c=s->h[2],d=s->h[3];
     uint32_t e=s->h[4],f=s->h[5],g=s->h[6],h=s->h[7];
     for (unsigned i=0;i<64;i++) {

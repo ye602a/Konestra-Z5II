@@ -1020,7 +1020,7 @@ int le720_session_step(Le720Session *s, const Le720Exposure *e, Le720CmdList *ou
 
     int action = step_timer(&s->timer, e);
     if (action != LE720_ACT_DRAW) {
-        release_double_buf(s);
+        /* Bridge retains ownership through acknowledged VG clear. */
         return action;
     }
 
@@ -1045,7 +1045,7 @@ int le720_session_step(Le720Session *s, const Le720Exposure *e, Le720CmdList *ou
         s->in_render_allocs += (s->alloc_count - allocs_before);
     }
     if (rc < 0) {
-        le720_session_abort(s);
+        stop_timer(&s->timer);
         return -1;
     }
     s->front_idx = back_idx;

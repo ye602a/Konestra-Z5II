@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Konestra-Z5II v0.6.0 — Unified Read-Only U31 Low Trampolines (0x401F4800..0x401F7FFF)
-// Consolidates ALL 40 new v0.6.0 hook sites across E1, E2, F1, F2, F3A, F3B, F4,
-// Grid9 (U71/U82), U137 Font Slot 1, and U65 LongExp non-consuming observer.
+// Consolidates 28 new v0.6.0 hook sites across E1, F1, F2, F3B, F4,
+// Grid9 (U71/U82), U47 Font Slot 1, and U65 LongExp non-consuming observer.
 //
 // Hard invariants:
 //   - Zero RW data (.data/.bss == 0), zero relocations, zero FP/SIMD, zero dc ivac.
@@ -17,13 +17,10 @@
 
 .equ CTRL_UNLOCKS_GATE,  0x7A0
 .equ CTRL_GRID9_CB,      0x7A8
-.equ CTRL_FONT_U137,     0x7B0
+.equ CTRL_FONT_U47,     0x7B0
 .equ CTRL_LONGEXP_U65,   0x7B8
 .equ CTRL_E1_PC_REC,     0x7E0
 .equ CTRL_E1_STILL_2A,   0x7E8
-.equ CTRL_E2_POST,       0x7F0
-.equ CTRL_E2_GATE,       0x7F8
-
 .equ GATE_MAGIC_LO,      0x3630
 .equ GATE_MAGIC_HI,      0x5630
 .equ GATE_MAGIC,         0x00
@@ -50,8 +47,7 @@
 .equ GRD9_FN_U71_PROP,   0x08
 .equ GRD9_FN_U82_PSUM,   0x10
 .equ GRD9_FN_U82_VSUM,   0x18
-.equ GRD9_FN_U82_PREV,   0x20
-.equ GRD9_FN_U82_TITLE,  0x28
+.equ GRD9_FN_U82_TITLE,  0x20
 
 // ---------------------------------------------------------------------------
 // Shared hardware-safe, flag-preserving control-page slot probe.
@@ -79,12 +75,19 @@ v060_probe_noflags:
     ldar    w10, [x11]
     sub     w10, w10, #3
     cbnz    w10, 1f
+    // Cleanup-only callbacks remain pinned across stop until consumer ack.
+    and     x10, x16, #4095
+    sub     x10, x10, #CTRL_FONT_U47
+    cbz     x10, .Lload_slot
+    sub     x10, x10, #(CTRL_E1_STILL_2A-CTRL_FONT_U47)
+    cbz     x10, .Lload_slot
     sub     x11, x11, #0x18          // gate bit 2 == closed
     ldar    w10, [x11]
     tbnz    w10, #2, 1f
     add     x11, x11, #0x6a4         // 0x6a8 == stop/shutdown
     ldar    w10, [x11]
     cbnz    w10, 1f
+.Lload_slot:
     ldar    x17, [x16]
     b       2f
 1:
@@ -136,7 +139,7 @@ v060_probe_noflags:
 .endm
 
 // ===========================================================================
-// 1. E1 Dedicated Picture Control (4 sites: U263x2 + U228x2)
+// E1: four new sites plus the existing U228 F490 call through ux_preview.
 // ===========================================================================
 
 // U263 0x4107F158 (get_still_pc_rec): displaced `stp x21, x20, [sp, #-32]!`
@@ -153,14 +156,25 @@ tramp_e1_still_pc:
     stp     x29, x30, [sp, #-48]!
     stp     x0, x1, [sp, #16]
     str     x17, [sp, #32]
+    mov     x2, x30
+    mov     w3, #-1
+    mov     w4, wzr
+    mov     w5, #0
+    mov     x6, x19
+    blr     x17
+    str     w0, [sp, #40]
+    ldp     x0, x1, [sp, #16]
     adr     x30, 1f
     stp     x21, x20, [sp, #-32]!
     b       z5ii_4107f15c
 1:
     mov     w3, w0
-    mov     w2, wzr
+    ldr     x2, [sp, #8]
+    ldr     w4, [sp, #40]
     ldr     x17, [sp, #32]
     ldp     x0, x1, [sp, #16]
+    mov     w5, #0
+    mov     x6, x19
     blr     x17
     ldp     x29, x30, [sp], #48
     ret
@@ -182,14 +196,25 @@ tramp_e1_video_pc:
     stp     x29, x30, [sp, #-48]!
     stp     x0, x1, [sp, #16]
     str     x17, [sp, #32]
+    mov     x2, x30
+    mov     w3, #-1
+    mov     w4, wzr
+    mov     w5, #1
+    mov     x6, x19
+    blr     x17
+    str     w0, [sp, #40]
+    ldp     x0, x1, [sp, #16]
     adr     x30, 1f
     stp     x21, x20, [sp, #-32]!
     b       z5ii_4107f368
 1:
     mov     w3, w0
-    mov     w2, #1
+    ldr     x2, [sp, #8]
+    ldr     w4, [sp, #40]
     ldr     x17, [sp, #32]
     ldp     x0, x1, [sp, #16]
+    mov     w5, #1
+    mov     x6, x19
     blr     x17
     ldp     x29, x30, [sp], #48
     ret
@@ -213,7 +238,7 @@ tramp_e1_still_mipu:
 0:
     cbz     x17, 1f
     ldp     x0, x1, [sp, #16]
-    mov     w2, #1
+    mov     w2, w19
     blr     x17
 1:
     ldr     x0, [sp, #32]
@@ -236,7 +261,7 @@ tramp_e1_init_mipu:
 0:
     cbz     x17, 1f
     ldp     x0, x1, [sp, #16]
-    mov     w2, #2
+    mov     w2, w20
     blr     x17
 1:
     ldr     x0, [sp, #32]
@@ -244,163 +269,24 @@ tramp_e1_init_mipu:
     ret
 
 // ===========================================================================
-// 2. E2 Single-Shot Still Post-Processing (5 sites: U231x3 + U245x2)
-// ===========================================================================
-
-// U231 0x40E7BED0: replaces `bl 0x40E4D320`
-.balign 16
-.global tramp_e2_u231_jpg
-.type tramp_e2_u231_jpg, %function
-tramp_e2_u231_jpg:
-    adrp    x16, control_page
-    add     x16, x16, #CTRL_E2_POST
-    adr     x15, 0f
-    b       v060_probe_noflags
-0:
-    cbz     x17, 1f
-    stp     x29, x30, [sp, #-80]!
-    stp     x0, x1, [sp, #16]
-    stp     x2, x3, [sp, #32]
-    stp     x4, x5, [sp, #48]
-    stp     x6, x7, [sp, #64]
-    mov     x2, x19
-    mov     w3, wzr
-    blr     x17
-    ldp     x6, x7, [sp, #64]
-    ldp     x4, x5, [sp, #48]
-    ldp     x2, x3, [sp, #32]
-    ldp     x0, x1, [sp, #16]
-    ldp     x29, x30, [sp], #80
-1:
-    b       z5ii_40e4d320
-
-// U231 0x40E7EAE0: replaces `bl 0x406D49C4`
-.balign 16
-.global tramp_e2_u231_hdr
-.type tramp_e2_u231_hdr, %function
-tramp_e2_u231_hdr:
-    adrp    x16, control_page
-    add     x16, x16, #CTRL_E2_POST
-    adr     x15, 0f
-    b       v060_probe_noflags
-0:
-    cbz     x17, 1f
-    stp     x29, x30, [sp, #-80]!
-    stp     x0, x1, [sp, #16]
-    stp     x2, x3, [sp, #32]
-    stp     x4, x5, [sp, #48]
-    stp     x6, x7, [sp, #64]
-    mov     w3, #1
-    blr     x17
-    ldp     x6, x7, [sp, #64]
-    ldp     x4, x5, [sp, #48]
-    ldp     x2, x3, [sp, #32]
-    ldp     x0, x1, [sp, #16]
-    ldp     x29, x30, [sp], #80
-1:
-    b       z5ii_406d49c4
-
-// U231 0x40E70CA0: replaces `bl 0x406D49C8`
-.balign 16
-.global tramp_e2_u231_wr
-.type tramp_e2_u231_wr, %function
-tramp_e2_u231_wr:
-    adrp    x16, control_page
-    add     x16, x16, #CTRL_E2_POST
-    adr     x15, 0f
-    b       v060_probe_noflags
-0:
-    cbz     x17, 1f
-    stp     x29, x30, [sp, #-80]!
-    stp     x0, x1, [sp, #16]
-    stp     x2, x3, [sp, #32]
-    stp     x4, x5, [sp, #48]
-    stp     x6, x7, [sp, #64]
-    mov     w3, #2
-    blr     x17
-    ldp     x6, x7, [sp, #64]
-    ldp     x4, x5, [sp, #48]
-    ldp     x2, x3, [sp, #32]
-    ldp     x0, x1, [sp, #16]
-    ldp     x29, x30, [sp], #80
-1:
-    b       z5ii_406d49c8
-
-// U245 0x40F5F4B8: replaces `bl 0x40E976A4`
-.balign 16
-.global tramp_e2_u245_cap
-.type tramp_e2_u245_cap, %function
-tramp_e2_u245_cap:
-    adrp    x16, control_page
-    add     x16, x16, #CTRL_E2_GATE
-    adr     x15, 0f
-    b       v060_probe_noflags
-0:
-    cbz     x17, 1f
-    stp     x29, x30, [sp, #-80]!
-    stp     x0, x1, [sp, #16]
-    stp     x2, x3, [sp, #32]
-    stp     x4, x5, [sp, #48]
-    stp     x6, x7, [sp, #64]
-    mov     w2, wzr
-    blr     x17
-    ldp     x6, x7, [sp, #64]
-    ldp     x4, x5, [sp, #48]
-    ldp     x2, x3, [sp, #32]
-    ldp     x0, x1, [sp, #16]
-    ldp     x29, x30, [sp], #80
-1:
-    b       z5ii_40e976a4
-
-// U245 0x40F5D060: mid-function B, displaced `str wzr, [x29, #8]`, preserves all regs & NZCV!
-.balign 16
-.global tramp_e2_u245_clr
-.type tramp_e2_u245_clr, %function
-tramp_e2_u245_clr:
-    stp     x9, x10, [sp, #-48]!
-    stp     x11, x15, [sp, #16]
-    stp     x16, x17, [sp, #32]
-    adrp    x16, control_page
-    add     x16, x16, #CTRL_E2_GATE
-    adr     x15, 0f
-    b       v060_probe_noflags
-0:
-    cbz     x17, 1f
-    stp     x0, x1, [sp, #-112]!
-    stp     x2, x3, [sp, #16]
-    stp     x4, x5, [sp, #32]
-    stp     x6, x7, [sp, #48]
-    stp     x8, x12, [sp, #64]
-    stp     x13, x14, [sp, #80]
-    mrs     x12, nzcv
-    stp     x12, x30, [sp, #96]
-    ldr     w0, [x29, #8]
-    mov     x1, x29
-    mov     w2, #1
-    blr     x17
-    ldp     x12, x30, [sp, #96]
-    msr     nzcv, x12
-    ldp     x13, x14, [sp, #80]
-    ldp     x8, x12, [sp, #64]
-    ldp     x6, x7, [sp, #48]
-    ldp     x4, x5, [sp, #32]
-    ldp     x2, x3, [sp, #16]
-    ldp     x0, x1, [sp], #112
-1:
-    ldp     x16, x17, [sp, #32]
-    ldp     x11, x15, [sp, #16]
-    ldp     x9, x10, [sp], #48
-    str     wzr, [x29, #8]
-    b       z5ii_40f5d064
-
-// ===========================================================================
-// 3. F1 USB-C Playback / Control / Movie-Rec Unlock (7 sites: U64, U98*, U212)
+// 3. F1 USB-C Playback / Control / Movie-Rec Unlock (7 sites: U128, U98*, U212)
 // ===========================================================================
 
 .balign 16
 .global tramp_f1_pb_ok
 .type tramp_f1_pb_ok, %function
 tramp_f1_pb_ok:
+    stp     x16, x17, [sp, #-16]!
+    mov     x16, #0x59ec
+    movk    x16, #0x4040, lsl #16
+    eor     x16, x30, x16
+    cbnz    x16, 1f
+    ldp     x16, x17, [sp], #16
+    b       playback_eligibility
+1:
+    ldp     x16, x17, [sp], #16
+    b       z5ii_408028b0
+playback_eligibility:
     PROBE_UNLOCKS_GATE_NOFLAGS .Lf1_pb_stock
     ldr     w17, [x16, #GATE_USB_C_UNLOCK]
     cbz     w17, .Lf1_pb_stock
@@ -408,7 +294,7 @@ tramp_f1_pb_ok:
     cbz     x17, .Lf1_pb_stock
     br      x17
 .Lf1_pb_stock:
-    b       z5ii_4073a6e4
+    b       z5ii_408028b0
 
 .balign 16
 .global tramp_f1_subview
@@ -489,132 +375,6 @@ tramp_f2_draw_bar:
     b       z5ii_403fdfa8
 
 // ===========================================================================
-// 5. F3A Disable Auto DX Crop (9 sites: U58, U95, U105, U131x2, U133, U234x3)
-// All 9 preserve x0..x30, sp, and NZCV flags!
-// ===========================================================================
-
-.macro CHECK_DX_FX_ACTIVE stock_lbl
-    stp     x9, x10, [sp, #-48]!
-    stp     x11, x15, [sp, #16]
-    stp     x16, x17, [sp, #32]
-    PROBE_UNLOCKS_GATE_NOFLAGS \stock_lbl
-    ldr     w17, [x16, #GATE_DISABLE_DX]
-    cbz     w17, \stock_lbl
-    ldp     x16, x17, [sp, #32]
-    ldp     x11, x15, [sp, #16]
-    ldp     x9, x10, [sp], #48
-.endm
-
-.macro RESTORE_DX_STOCK
-    ldp     x16, x17, [sp, #32]
-    ldp     x11, x15, [sp, #16]
-    ldp     x9, x10, [sp], #48
-.endm
-
-.balign 16
-.global tramp_f3a_dx_helper
-tramp_f3a_dx_helper:
-    CHECK_DX_FX_ACTIVE .Lf3a_1_stock
-    b       z5ii_40ea8ac4
-.Lf3a_1_stock:
-    RESTORE_DX_STOCK
-    cbz     w6, .Lf3a_1_fall
-    b       z5ii_40ea8ac4
-.Lf3a_1_fall:
-    b       z5ii_40ea8ab8
-
-.balign 16
-.global tramp_f3a_dx_movie_frame
-tramp_f3a_dx_movie_frame:
-    CHECK_DX_FX_ACTIVE .Lf3a_2_stock
-    mov     w8, wzr
-    b       z5ii_40ea8c80
-.Lf3a_2_stock:
-    RESTORE_DX_STOCK
-    and     w8, w9, w8
-    b       z5ii_40ea8c80
-
-.balign 16
-.global tramp_f3a_dx_photo_area
-tramp_f3a_dx_photo_area:
-    CHECK_DX_FX_ACTIVE .Lf3a_3_stock
-    b       z5ii_40ea8e88
-.Lf3a_3_stock:
-    RESTORE_DX_STOCK
-    cbz     w12, .Lf3a_3_fall
-    b       z5ii_40ea8e88
-.Lf3a_3_fall:
-    b       z5ii_40ea8e80
-
-.balign 16
-.global tramp_f3a_dx_menu_pred
-tramp_f3a_dx_menu_pred:
-    CHECK_DX_FX_ACTIVE .Lf3a_4_stock
-    mov     w0, wzr
-    ret
-.Lf3a_4_stock:
-    RESTORE_DX_STOCK
-    stp     x19, x30, [sp, #-16]!
-    b       z5ii_403adea0
-
-.balign 16
-.global tramp_f3a_dx_route_1
-tramp_f3a_dx_route_1:
-    CHECK_DX_FX_ACTIVE .Lf3a_5_stock
-    b       z5ii_405f4460
-.Lf3a_5_stock:
-    RESTORE_DX_STOCK
-    cbz     w0, .Lf3a_5_fall
-    b       z5ii_405f4460
-.Lf3a_5_fall:
-    b       z5ii_405f4430
-
-.balign 16
-.global tramp_f3a_dx_route_2
-tramp_f3a_dx_route_2:
-    CHECK_DX_FX_ACTIVE .Lf3a_6_stock
-    mov     w8, wzr
-    b       z5ii_4069088c
-.Lf3a_6_stock:
-    RESTORE_DX_STOCK
-    cset    w8, eq
-    b       z5ii_4069088c
-
-.balign 16
-.global tramp_f3a_dx_ptp_a
-tramp_f3a_dx_ptp_a:
-    CHECK_DX_FX_ACTIVE .Lf3a_7_stock
-    b       z5ii_4083e7ac
-.Lf3a_7_stock:
-    RESTORE_DX_STOCK
-    cbnz    w0, .Lf3a_7_fall
-    b       z5ii_4083e7bc
-.Lf3a_7_fall:
-    b       z5ii_4083e7ac
-
-.balign 16
-.global tramp_f3a_dx_ptp_b
-tramp_f3a_dx_ptp_b:
-    CHECK_DX_FX_ACTIVE .Lf3a_8_stock
-    b       z5ii_4083eb50
-.Lf3a_8_stock:
-    RESTORE_DX_STOCK
-    cbnz    w0, .Lf3a_8_fall
-    b       z5ii_4083eb8c
-.Lf3a_8_fall:
-    b       z5ii_4083eb50
-
-.balign 16
-.global tramp_f3a_dx_ptp_c
-tramp_f3a_dx_ptp_c:
-    CHECK_DX_FX_ACTIVE .Lf3a_9_stock
-    b       z5ii_4085ddf0
-.Lf3a_9_stock:
-    RESTORE_DX_STOCK
-    cmp     w0, #1
-    b       z5ii_4085dd9c
-
-// ===========================================================================
 // 6. F3B Highlight-Weighted Metering +-2.0 EV (3 sites: U215*x2, U216)
 // ===========================================================================
 
@@ -668,7 +428,7 @@ tramp_f4_fn3_report:
     b       z5ii_40d2a5d8
 
 // ===========================================================================
-// 8. Wave 2: Native 9-Grid (6 sites: U71*x2 + U82x4, U83 = 0!)
+// 8. Wave 2: Native 9-Grid (5 sites: U71*x2 + U82x3, U83 = 0!)
 // ===========================================================================
 
 // U71 0x4047B0D4 & 0x4047B5A0: replaces `bl 0x403F8D44(prop_id)`
@@ -702,28 +462,6 @@ tramp_g9_u82_video_sum:
     cbz     x17, .Lg9_sum_stock
     br      x17
 
-// U82 0x4052D690 (shared preview lookup): displaced `str x20, [sp, #-0x20]!`
-.balign 16
-.global tramp_g9_u82_preview
-tramp_g9_u82_preview:
-    PROBE_GRID9_NOFLAGS .Lg9_prev_stock
-    ldr     x17, [x16, #GRD9_FN_U82_PREV]
-    cbz     x17, .Lg9_prev_stock
-    stp     x29, x30, [sp, #-48]!
-    stp     x0, x1, [sp, #16]
-    stp     x2, x3, [sp, #32]
-    blr     x17
-    cbnz    w0, .Lg9_prev_handled
-    ldp     x2, x3, [sp, #32]
-    ldp     x0, x1, [sp, #16]
-    ldp     x29, x30, [sp], #48
-.Lg9_prev_stock:
-    str     x20, [sp, #-0x20]!
-    b       z5ii_4052d694
-.Lg9_prev_handled:
-    ldp     x29, x30, [sp], #48
-    ret
-
 // U82 0x4052D708 (shared title lookup): displaced `stp x21, x20, [sp, #-0x20]!`
 .balign 16
 .global tramp_g9_u82_title
@@ -747,20 +485,21 @@ tramp_g9_u82_title:
     ret
 
 // ===========================================================================
-// 9. Wave 2: U137 Slot 1 Fallback Font Router (1 site: U137 0x40894608)
+// 9. Wave 2: U47 Slot 1 Fallback Font Router (4 BL sites to 0x40894608)
 // ===========================================================================
 
 .balign 16
-.global tramp_font_u137
-.type tramp_font_u137, %function
-tramp_font_u137:
+.global tramp_font_u47
+.type tramp_font_u47, %function
+tramp_font_u47:
     adrp    x16, control_page
-    add     x16, x16, #CTRL_FONT_U137
+    add     x16, x16, #CTRL_FONT_U47
     adr     x15, 0f
     b       v060_probe_noflags
 0:
-    cbz     x17, tramp_font_u137_stock
-    br      x17
+    cbnz    x17, 1f
+    b       z5ii_40894608
+1:  br      x17
 
 // ===========================================================================
 // 10. Wave 2: U65 Non-Consuming LongExp Event Observer (1 site: U65 0x40418668)
@@ -806,11 +545,3 @@ tramp_longexp_u65:
     ldp     x9, x10, [sp], #48
     ldr     x22, [sp, #0x18]
     b       z5ii_4041866c
-
-// Fixed bypass symbol at exact VA 0x401F7800 (.v060 + 0x3000) for font_v060_prepare
-.org 0x3000
-.global tramp_font_u137_stock
-.type tramp_font_u137_stock, %function
-tramp_font_u137_stock:
-    mov     x8, x0
-    b       z5ii_4089460c

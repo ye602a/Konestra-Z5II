@@ -105,6 +105,9 @@ static void ux_restore_cfg(void) {
     }
     if ((mode&UX_LUT) && !valid) { mode&=~(unsigned)UX_LUT; ux.error=2; }
     if (ticket()) {
+        EmuOptions boot_options=em_unpack(ux_options());
+        boot_options.bind=v060_bind();
+        em.options=em_pack(boot_options);
         ux.mode=mode;
         v060_sync_gates();
     }
@@ -134,6 +137,9 @@ static void ux_tick(void) {
     }
     if (committed && ticket()) {
         atomic_store(&em.options,em_pack(v));
+        EmuOptions boot_options=em_unpack(ux_options());
+        boot_options.bind=v060_bind();
+        em.options=em_pack(boot_options);
         ux.mode=mode;
         v060_sync_gates();
         z5_add(&ux.saves,1);

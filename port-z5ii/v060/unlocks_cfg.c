@@ -89,7 +89,7 @@ bool unlocks_cfg_validate(const UxUnlocksCfg *cfg) {
         return false;
     }
     if ((int32_t)cfg->hl_extra_sixths < HL_EXTRA_SIXTHS_MIN ||
-        (int32_t)cfg->hl_extra_sixths > HL_EXTRA_SIXTHS_MAX) {
+        (int32_t)cfg->hl_extra_sixths > HL_EXTRA_SIXTHS_MAX || cfg->hl_extra_sixths % 3) {
         return false;
     }
     if (cfg->fn3_action >= (uint8_t)FN3_ACTION_COUNT) {
@@ -114,7 +114,7 @@ size_t unlocks_cfg_encode(const UxUnlocksCfg *cfg, uint8_t *out, size_t cap) {
     out[12] = cfg->usb_c_unlock;
     out[13] = cfg->focus_box_color;
     out[14] = cfg->focus_box_border;
-    out[15] = cfg->disable_auto_dx;
+    out[15] = 0; /* RC2 reserved */
     out[16] = (uint8_t)cfg->hl_extra_sixths;
     out[17] = cfg->fn3_action;
     out[18] = cfg->fn3_hold_fn1_only;
@@ -183,7 +183,7 @@ bool unlocks_cfg_decode(const uint8_t *buf, size_t len, UxUnlocksCfg *out) {
     out->usb_c_unlock      = tmp.usb_c_unlock;
     out->focus_box_color   = tmp.focus_box_color;
     out->focus_box_border  = tmp.focus_box_border;
-    out->disable_auto_dx   = tmp.disable_auto_dx;
+    out->disable_auto_dx   = 0;
     out->hl_extra_sixths   = tmp.hl_extra_sixths;
     out->fn3_action        = tmp.fn3_action;
     out->fn3_hold_fn1_only = tmp.fn3_hold_fn1_only;
@@ -232,7 +232,7 @@ void unlocks_gate_apply_cfg(UnlocksRuntimeGate *gate, const UxUnlocksCfg *cfg) {
     gate->usb_c_unlock      = (uint32_t)cfg->usb_c_unlock;
     gate->focus_box_color   = (uint32_t)cfg->focus_box_color;
     gate->focus_box_border  = (uint32_t)cfg->focus_box_border;
-    gate->disable_auto_dx   = (uint32_t)cfg->disable_auto_dx;
+    gate->disable_auto_dx   = 0;
     gate->hl_extra_sixths   = (int32_t)cfg->hl_extra_sixths;
     gate->fn3_action        = (uint32_t)cfg->fn3_action;
     gate->fn3_hold_fn1_only = (uint32_t)cfg->fn3_hold_fn1_only;
@@ -275,110 +275,4 @@ bool unlocks_gate_is_live(const UnlocksRuntimeGate *gate) {
            gate->card_mounted != 0u &&
            gate->safe_bypass == 0u &&
            gate->quiesced == 0u;
-}
-
-static const UnlocksMenuItem kUnlocksMenu[UNLOCKS_MENU_ITEM_COUNT] = {
-    {
-        0u,
-        NIKON_WIDGET_W_PILL,
-        "USB-C Playback & Control",
-        "USB-C 联机自由回放与操控",
-        "Allow playback, menu, and movie recording while USB-C is connected. "
-        "Keeps PTP/FX11 intact and auto-locks during active MTP transfers.",
-        "允许连接 USB-C 供电或电脑时自由回放、进菜单与录影；不破坏 PTP/FX11 协议，MTP 传输中自动回退原厂保护。"
-    },
-    {
-        1u,
-        NIKON_WIDGET_W_VALUE,
-        "Idle Focus Box Color",
-        "空闲对焦框高对比配色",
-        "Changes ONLY idle (unfocused) AF box color on EVF & LCD with a 1px dark outline "
-        "(Stock Red / White / Cyan). Locked-AF Green and Warning Red remain unchanged.",
-        "仅修改未合焦空闲对焦框颜色（原厂红 / 高对比白 / 青色 + 1px 细黑边），EVF 与 LCD 同步生效；合焦绿与失焦警示红保持原厂区分。"
-    },
-    {
-        2u,
-        NIKON_WIDGET_W_PILL,
-        "Disable Auto DX Crop",
-        "禁用 DX 镜头自动裁切",
-        "WARNING: Allows shooting FX full-frame with DX lenses. Expect dark corner "
-        "vignetting on lenses whose image circle does not cover FX. Default OFF.",
-        "提示：开启后挂载 DX 镜头仍可选择 FX 全画幅拍摄。部分 DX 镜头成像圈不足会产生明显边缘暗角，请按需开启（默认关闭）。"
-    },
-    {
-        3u,
-        NIKON_WIDGET_W_VALUE,
-        "Highlight Metering Extra EV",
-        "高光重点测光扩展微调",
-        "Adds -2.0 to +2.0 EV extra fine-tune on top of stock b6 Highlight-Weighted "
-        "metering (total clamped to +-3.0 EV). Stored on SD only; zero NVRAM risk.",
-        "在原厂 b6 高光重点测光微调基础上额外扩展 ±2.0 EV（总范围安全钳位 ±3.0 EV），仅保存在 SD 卡，绝不写入机身 NVRAM，拔卡即恢复原厂。"
-    },
-    {
-        4u,
-        NIKON_WIDGET_W_VALUE,
-        "Fn1 + Fn2 Virtual Fn3",
-        "Fn1 + Fn2 虚拟 Fn3 组合键",
-        "Press Fn1 + Fn2 together to trigger a shortcut without affecting single Fn1, "
-        "single Fn2, AF-ON, or shutter release.",
-        "同时按下或按住 Fn1 再按 Fn2 触发快捷功能（关闭 / Emulora 预览 / Fenestra 菜单 / 构图框线 / 电池 HUD），零干扰单按与快门/AF-ON。"
-    }
-};
-
-const UnlocksMenuItem *unlocks_menu_items(size_t *out_count) {
-    if (out_count) {
-        *out_count = UNLOCKS_MENU_ITEM_COUNT;
-    }
-    return kUnlocksMenu;
-}
-
-const char *unlocks_focus_box_label_en(uint32_t mode) {
-    switch (mode) {
-        case F2_AF_COLOR_WHITE: return "White (+Border)";
-        case F2_AF_COLOR_CYAN:  return "Cyan (+Border)";
-        case F2_AF_COLOR_STOCK:
-        default:                return "Stock Red";
-    }
-}
-
-const char *unlocks_focus_box_label_zh(uint32_t mode) {
-    switch (mode) {
-        case F2_AF_COLOR_WHITE: return "高对比白";
-        case F2_AF_COLOR_CYAN:  return "青色";
-        case F2_AF_COLOR_STOCK:
-        default:                return "原厂红";
-    }
-}
-
-const char *unlocks_fn3_action_label_en(uint32_t action) {
-    switch (action) {
-        case FN3_ACTION_EMULORA_PREVIEW: return "Emulora Preview";
-        case FN3_ACTION_FENESTRA_MENU:   return "Fenestra Menu";
-        case FN3_ACTION_FRAME_GUIDES:    return "Frame Guides";
-        case FN3_ACTION_BATTERY_HUD:     return "Battery HUD";
-        case FN3_ACTION_OFF:
-        default:                         return "Off";
-    }
-}
-
-const char *unlocks_fn3_action_label_zh(uint32_t action) {
-    switch (action) {
-        case FN3_ACTION_EMULORA_PREVIEW: return "Emulora 预览";
-        case FN3_ACTION_FENESTRA_MENU:   return "Fenestra 菜单";
-        case FN3_ACTION_FRAME_GUIDES:    return "构图框线";
-        case FN3_ACTION_BATTERY_HUD:     return "电池 HUD";
-        case FN3_ACTION_OFF:
-        default:                         return "关闭";
-    }
-}
-
-int32_t unlocks_hl_cycle_third_ev(int32_t cur_sixths, int32_t dir) {
-    int32_t step = (dir < 0) ? -HL_EXTRA_STEP_THIRD : HL_EXTRA_STEP_THIRD;
-    int32_t next = cur_sixths + step;
-    if (next > HL_EXTRA_SIXTHS_MAX) {
-        next = HL_EXTRA_SIXTHS_MAX;
-    } else if (next < HL_EXTRA_SIXTHS_MIN) {
-        next = HL_EXTRA_SIXTHS_MIN;
-    }
-    return next;
 }

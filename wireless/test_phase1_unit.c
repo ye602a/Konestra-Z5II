@@ -8,7 +8,7 @@
  *  6. Live subprocess E2E under ASan+UBSan:
  *     - Mode A Auto-STA + LocalSend v2 Gateway-Unicast Discovery + 512 KiB Upload (SHA-256 match)
  *     - Mode B Auto-5GHz AP (NO-IR 500ms auto-fallback -> 2.4GHz) + option 0x72 unrestricted
- *       + DHCP lease auto-flip + Full-Res Safari <img> token-authenticated download (SHA-256 match)
+ *       + DHCP lease auto-flip + Safari explicit token-authenticated download (SHA-256 match)
  *     - Optional Captive Portal mode: DNS A/AAAA + captive.apple.com + generate_204 + cna_released
  *     - Ordered KSHM_CMD_NET_DOWN teardown (0 zombies, clean /tmp/konestra).
  */
@@ -37,6 +37,12 @@
 #include "../port-z5ii/v050/qr_min.h"
 #include "../port-z5ii/v050/qr_modal_ui.h"
 #include "sendd/dns_portal.h"
+
+#ifdef Z5_V060
+static uint8_t workspace[4][QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
+static bool qr_lease;
+void *v060_qr_workspace(void) { return qr_lease ? workspace : NULL; }
+#endif
 
 static int checks = 0;
 #define CHECK(cond, msg) do { \
@@ -860,7 +866,7 @@ static void test_live_dual_mode_and_portal(const char *kboot_bin, const char *se
     (void)wait_ack(st, seq);
     CHECK(out->ap_client_count == 1u && strcmp(out->ap_client_ip, "192.168.42.10") == 0, "DHCP lease detected!");
 
-    /* Start WebDrop in Optional Captive Portal mode (tests DNS:port + Portal HTTP + cna_released + Safari <img>!) */
+    /* Start WebDrop in Optional Captive Portal mode (tests DNS:port + Portal HTTP + cna_released + Safari downloads!) */
     char tok[16];
     snprintf(tok, sizeof(tok), "%.15s", out->url_token);
     memset(meta, 0, sizeof(*meta));
@@ -939,15 +945,15 @@ static void test_live_dual_mode_and_portal(const char *kboot_bin, const char *se
              "GET /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\nConnection: close\r\n\r\n");
     CHECK(http_exchange(pport, hreq, hresp, sizeof(hresp), NULL, NULL) == 204, "Android after release -> 204");
 
-    /* 4) Full-Res Safari Photo Page GET /?t=<tok> + GET /photo/full?t=<tok> inline JPEG stream! */
+    /* 4) Rendering this page must not consume the one-way stream. */
     snprintf(hreq, sizeof(hreq), "GET /?t=%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n", tok, wport);
     CHECK(http_exchange(wport, hreq, hresp, sizeof(hresp), NULL, NULL) == 200, "Safari token page 200");
-    CHECK(strstr(hresp, "-webkit-touch-callout:default") != NULL &&
-          strstr(hresp, "/photo/full?t=") != NULL &&
-          strstr(hresp, "Save to Photos") != NULL, "Safari full-res <img> page verified");
+    CHECK(!strstr(hresp, "<img") && !strstr(hresp, "/photo/full?t=") &&
+          strstr(hresp, "/photo/download?t=") && strstr(hresp, "Download Original"),
+          "Safari page offers a single explicit download");
 
     /* Stream the 192 KiB payload TWICE in the SAME session (R246 M-1 Safari dual-GET rewind!):
-     * GET #1: /photo/full?t=<tok> (inline <img>) -> triggers SCM_RIGHTS rewind ->
+     * GET #1: /photo/full?t=<tok> (explicit legacy client) -> triggers SCM_RIGHTS rewind ->
      * GET #2: /photo/download?t=<tok> (download button) -> both 0-byte SHA-256 diff! */
     pid_t dl_pid = fork();
     if (dl_pid == 0) {
@@ -1221,6 +1227,14 @@ static void test_live_dual_mode_and_portal(const char *kboot_bin, const char *se
 
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
+#ifdef Z5_V060
+    QrMinMatrix qr;
+    CHECK(!qr_min_encode_text("no lease",QR_ECC_L,&qr),"refuse QR without lease");
+    qr_lease=true;
+    char join[96];
+    CHECK(wd_format_wifi_qr(join,sizeof join,"unit;1","test:only") &&
+          strcmp(join,"WIFI:S:unit\\;1;T:WPA;P:test\\:only;;")==0,"QR escape");
+#endif
     const char *kboot_bin = argc > 1 ? argv[1] : NULL;
     const char *sendd_bin = argc > 2 ? argv[2] : NULL;
     const char *qr_dump   = argc > 3 ? argv[3] : NULL;

@@ -220,12 +220,24 @@ static uint32_t qr_penalty(const uint8_t g[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE], in
 
 /* R246 H-1: Static single-writer BSS workspace (~5.5 KiB) owned exclusively by
  * wd_worker_task, keeping qr_min_encode() stack frame well under 1 KiB! */
+#ifndef Z5_V060
 static uint8_t qr_ws_base[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
 static uint8_t qr_ws_func[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
 static uint8_t qr_ws_cand[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
 static uint8_t qr_ws_best[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
 
+#endif
 bool qr_min_encode(const uint8_t *data, size_t len, uint8_t ecc, QrMinMatrix *out) {
+#ifdef Z5_V060
+    typedef uint8_t Plane[QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
+    extern void *v060_qr_workspace(void);
+    Plane *planes=v060_qr_workspace();
+    if (!planes) return false;
+    #define qr_ws_base planes[0]
+    #define qr_ws_func planes[1]
+    #define qr_ws_cand planes[2]
+    #define qr_ws_best planes[3]
+#endif
     if (!data || !out || len == 0 || ecc > QR_ECC_M) return false;
 
     /* Select smallest version 1..5 whose byte-mode capacity >= len.

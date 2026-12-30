@@ -97,6 +97,9 @@ static bool ux_live(void) {
 }
 
 #include "picture.inc"
+#ifdef Z5_V060
+static void batt_hud_dcache_cvac(const void *,size_t);
+#endif
 #include "preview.inc"
 
 /* Layout of the saved integer state in veneers.S. The surrounding

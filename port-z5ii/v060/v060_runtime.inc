@@ -1,30 +1,11 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
-/* Konestra-Z5II v0.6.0 — Unified Runtime Orchestrator (included inside v050/runtime.inc).
- *
- * Unifies:
- *   - R274 Emulora Complete: E1 (U263+U228), E2 (U231+U245, P0_EMULORA_POST), E3 (+0U WAV)
- *   - R275 Community Unlocks: F1 (USB-C), F2 (Focus Box Color), F3A (No DX Crop),
- *                             F3B (HL Metering +-2 EV), F4 (Fn1+Fn2 -> Fn3), UX.CFG v2
- *   - R276 Viewfinder UX & Wave 2: DU1 Focal HUD + DU1 4-Mode Guides + 67_ Batt HUD,
- *                                  LongExp 720x280 Bridge (U65, P0_LONGEXP),
- *                                  Native 9-Grid (U71+U82, U83=0),
- *                                  120-Glyph U137 Slot 1 Font Pack (48 KiB post-AF pool)
- *
- * Hard safety invariants:
- *   - All unlocks default OFF (0); all config writes strictly require battery > 10% (floor=11).
- *   - Zero VNVM writes, zero DU0 (0x15480000) writes, zero dc ivac instructions.
- *   - Pool 0 mutual exclusion across P0_SWAP / P0_WIRELESS / P0_EMULORA_POST / P0_LONGEXP.
- *   - Clean standby pause/rearm & hot-eject teardown restoring every slot and RAM descriptor.
- */
 #ifdef Z5_V060
 
 #include "../v060/v060_runtime.h"
 #include "../v060/emulora_e1_pc.h"
-#include "../v060/emulora_e2_post.h"
 #include "../v060/emulora_e3_audio.h"
 #include "../v060/usb_c_unlock.h"
 #include "../v060/focus_box_color.h"
-#include "../v060/dx_fx_unlock.h"
 #include "../v060/hl_metering.h"
 #include "../v060/fn3_combo.h"
 #include "../v060/vf_du1_coordinator.h"
@@ -44,22 +25,24 @@ typedef struct {
     Fn3ComboCtx        fn3;
 
     EmE1Context        e1;
-    EmE2Config         e2_cfg;
     EmE3AudioEngine    e3;
 
     VfDu1CoordState    du1;
     LeZ5iiBridge       le_bridge;
     Grid9State         grid9;
+    _Atomic unsigned   dedicated;
+    _Atomic unsigned   packed[2], dirty[2];
+    uintptr_t          pc[2];
+    uint8_t            baseline[2][E1_BYTES];
+    void              *audio_raw;
+    unsigned           sound_request;
 
     void              *font_raw_alloc;
     FontV060Pool      *font_pool;
 
     _Atomic uint32_t   initialized;
     _Atomic uint32_t   font_online;
-    _Atomic uint32_t   e2_cap_seen;
-    _Atomic uint32_t   e2_post_calls;
     _Atomic uint32_t   u65_events;
-    _Atomic uint32_t   last_rel_mode;
 } V060Runtime;
 
 static V060Runtime v60;
@@ -87,7 +70,7 @@ static void v060_extra_defaults(V060ExtraCfg *c) {
 static bool v060_extra_valid(const V060ExtraCfg *c) {
     return c && c->magic == V060_EXTRA_MAGIC && c->version == V060_EXTRA_VERSION &&
            c->pc_entry <= 2u && c->halation <= 3u && c->grain <= 3u &&
-           c->date_style <= 2u && c->wav_mode <= 2u && c->guides <= 4u &&
+           c->date_style <= 2u && c->wav_mode <= 8u && c->guides <= 4u &&
            c->grid9 <= 1u && c->longexp <= 4u;
 }
 
@@ -99,7 +82,10 @@ static bool v060_e1_is_armed(void) {
 static UxUnlocksCfg v60_pending_unlocks;
 static V060ExtraCfg v60_pending_extra;
 
+static unsigned v060_bind(void) { return v60.extra_cfg.pc_entry==1; }
+static void v060_grid_load(void);
 static void v060_cfg_restore_all(unsigned *mode_io) {
+    v060_grid_load();
     uint8_t raw[32];
     unsigned n = 0u;
     char ux_path[] = "A:\\FENESTRA\\UX.CFG";
@@ -136,9 +122,6 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
         return 0;
     case UX_ACT_USBC:
         v60_pending_unlocks.usb_c_unlock ^= 1u;
-        return 0;
-    case UX_ACT_NO_DX:
-        v60_pending_unlocks.disable_auto_dx ^= 1u;
         return 0;
     case UX_ACT_FOCUSBOX:
         v60_pending_unlocks.focus_box_color =
@@ -179,17 +162,8 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
         v60_pending_extra.pc_entry = (uint8_t)((v60_pending_extra.pc_entry + 1u) % 3u);
         v_io->bind = (v60_pending_extra.pc_entry == 1u) ? 1u : 0u;
         return 2;
-    case UX_ACT_HALATION:
-        v60_pending_extra.halation = (uint8_t)((v60_pending_extra.halation + 1u) % 4u);
-        return 2;
-    case UX_ACT_GRAIN:
-        v60_pending_extra.grain = (uint8_t)((v60_pending_extra.grain + 1u) % 4u);
-        return 2;
-    case UX_ACT_DATE:
-        v60_pending_extra.date_style = (uint8_t)((v60_pending_extra.date_style + 1u) % 3u);
-        return 2;
     case UX_ACT_WAV:
-        v60_pending_extra.wav_mode = (uint8_t)((v60_pending_extra.wav_mode + 1u) % 3u);
+        v60_pending_extra.wav_mode = (uint8_t)((v60_pending_extra.wav_mode + 1u) % 9u);
         return 2;
     case UX_ACT_GUIDES:
         v60_pending_extra.guides = (uint8_t)((v60_pending_extra.guides + 1u) % 5u);
@@ -229,20 +203,13 @@ const V060ExtraCfg *v060_extra_cfg(void)   { return &v60.extra_cfg; }
 bool v060_font_online(void)                { return atomic_load(&v60.font_online) != 0u; }
 uint32_t v060_font_mounts(void)            { return font_v060_mount_count(); }
 
-const char *v060_e1_text_for_tid(uint32_t tid, bool zh) {
-    if (!atomic_load(&v60.initialized)) return NULL;
-    return em_e1_text_override(&v60.e1, tid, zh);
-}
-
 bool v060_e1_text_utf16(int32_t language, int32_t id, const uint16_t **p, uint32_t *n) {
     static const uint16_t k_zh_u137[] = u"Emulora 胶片模拟";
     static const uint16_t k_zh_f2[]   = u"Emulora 模拟";
     static const uint16_t k_en[]      = u"Emulora Film";
-    if (id != (int32_t)EM_E1_TID_MORNING || !atomic_load(&v60.initialized)) return false;
-    if (atomic_load_explicit(&v60.e1.retired, memory_order_acquire) ||
-        !atomic_load_explicit(&v60.e1.armed, memory_order_acquire)) return false;
+    if (id != (int32_t)V060_E1_LABEL || !v060_e1_is_armed()) return false;
     if (language == 8) {
-        if (atomic_load_explicit(&v60.e1.u137_font_ok, memory_order_acquire)) {
+        if (v060_font_online()) {
             if (p) *p = k_zh_u137;
             if (n) *n = (uint32_t)(sizeof(k_zh_u137) - 2u);
         } else {
@@ -260,7 +227,7 @@ bool v060_e1_text_utf16(int32_t language, int32_t id, const uint16_t **p, uint32
  * Trampoline C wrappers (called from U31 low v060_trampolines.S)
  * --------------------------------------------------------------------------- */
 static uint32_t v060_stock_usb_mode(void)     { return FN(0x4073A684, uint32_t (*)(void))(); }
-static uint32_t v060_stock_is_ptp_host(void)  { return FN(0x4073A6E4, uint32_t (*)(void))(); }
+static uint32_t v060_stock_is_ptp_host(void)  { return FN(0x408028B0, uint32_t (*)(void))(); }
 static uint32_t v060_stock_is_usb_conn(void)  { return FN(0x404052D0, uint32_t (*)(void))(); }
 static uint32_t v060_stock_movie_usb(void)    { return FN(0x40D555AC, uint32_t (*)(void))(); }
 static void v060_stock_draw_rect(uint32_t screen, uint32_t kind, void *fb,
@@ -291,65 +258,7 @@ static const uint8_t *v060_tramp_fn3_filter(const uint8_t *in, uint8_t *copy) {
     return fn3_combo_filter_report(&v60.fn3, in, copy);
 }
 
-/* E1 U263 & U228 wrappers */
-static uint32_t v060_e1_pc_rec_hook(uint32_t *out_lid, uint8_t *out_rec,
-                                    uint32_t is_video, uint32_t stock_rc) {
-    if (out_lid && out_rec && ux_live()) {
-        (void)em_e1_on_u263_pc_rec(&v60.e1, out_lid, out_rec,
-                                   (uint64_t)(uintptr_t)out_rec, is_video != 0u);
-    }
-    return stock_rc;
-}
-
-static void v060_e1_mipu_hook(uintptr_t param_x0, uintptr_t y_x1, uint32_t site) {
-    (void)y_x1;
-    if (!param_x0 || !ux_live()) return;
-    if (ux_readable(param_x0, EM_E1_PC_REC_BYTES)) {
-        (void)em_e1_u228_should_apply_2a(&v60.e1, (uint64_t)param_x0,
-                                         (const uint8_t *)param_x0, site == 1u);
-    }
-}
-
-/* E2 U231 & U245 wrappers (strict single-shot main-JPG only; zero RAW mutation) */
-static void v060_e2_gate_hook(uintptr_t a0, uintptr_t a1, uint32_t site) {
-    (void)a1;
-    if (site == 0u) {
-        (void)z5_add(&v60.e2_cap_seen, 1u);
-    } else if (site == 1u) {
-        atomic_store(&v60.last_rel_mode, (uint32_t)a0);
-    }
-}
-
-static void v060_e2_post_hook(uintptr_t a0, uintptr_t a1, uintptr_t req, uint32_t site) {
-    (void)a0; (void)a1; (void)req;
-    if (site == 0u) {
-        (void)z5_add(&v60.e2_post_calls, 1u);
-    }
-}
-
-/* Wave 2 Grid9 U71 & U82 wrappers (U83 = 0) */
-static uint32_t v060_g9_u71_prop(uint32_t prop_id) {
-    uint32_t stock = FN(0x403F8D44, uint32_t (*)(uint32_t))(prop_id);
-    return grid9_hook_u71_prop_read(&v60.grid9, prop_id, stock);
-}
-
-static void v060_g9_u82_psum(uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3) {
-    FN(0x40392D14, void (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t))(a0, a1, a2, a3);
-}
-
-static void v060_g9_u82_vsum(uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3) {
-    FN(0x40392D14, void (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t))(a0, a1, a2, a3);
-}
-
-static uint32_t v060_g9_u82_prev(void *menu, void *widget) {
-    (void)menu; (void)widget;
-    return 0u; /* Stock lookup handles values 0..8 once descriptors are RAM-published */
-}
-
-static uint32_t v060_g9_u82_title(void *menu, uint32_t wid) {
-    (void)menu; (void)wid;
-    return 0u;
-}
+#include "native_rc2.inc"
 
 /* Wave 2 LongExp U65 non-consuming observer (zero alloc, zero OpenVG) */
 static void v060_u65_observer(const uint8_t *msg_ptr) {
@@ -393,9 +302,14 @@ static int v060_le_vg_submit(void *ctx, const Le720VgCmd *cmd) {
     (void)ctx;
     return FN(LE_Z5II_FN_VG_DRAW, int (*)(const Le720VgCmd *))(cmd);
 }
-static void v060_le_lv_invalidate(void *ctx, uint32_t arg) {
+static bool v060_le_lv_invalidate(void *ctx, uint32_t arg) {
     (void)ctx;
-    FN(LE_Z5II_FN_LV_DIRTY, void (*)(uint32_t))(arg);
+    v60_gui_lock();
+    uintptr_t root=*(volatile uintptr_t *)UINT64_C(0xa0345d820);
+    bool valid=!(root&7) && ux_ddr(root,216);
+    if (valid) FN(LE_Z5II_FN_LV_DIRTY, void (*)(uint32_t))(arg);
+    v60_gui_unlock();
+    return valid;
 }
 
 /* Sync live gates & subsystem knobs from v60.unlocks_cfg + v60.extra_cfg */
@@ -407,23 +321,17 @@ static void v060_sync_gates(void) {
 
     /* E1 dedicated PC arming (pc_entry == 0 = Dedicated) */
     bool e1_on = ux_live() && (ux_mode() & UX_LUT) != 0u && v60.extra_cfg.pc_entry == 0u;
-    atomic_store_explicit(&v60.e1.armed, e1_on ? 1u : 0u, memory_order_release);
-    atomic_store_explicit(&v60.e1.hide_creative, (ux_mode() & UX_HIDE) ? 1u : 0u, memory_order_release);
-    atomic_store_explicit(&v60.e1.u137_font_ok, atomic_load(&v60.font_online), memory_order_release);
-
-    /* E2 physical still post-processing config */
-    static const uint8_t k_hal[4] = { 0u, 35u, 65u, 95u };
-    static const uint8_t k_grn[4] = { 0u, 25u, 45u, 75u };
-    v60.e2_cfg.halation_strength = k_hal[v60.extra_cfg.halation & 3u];
-    v60.e2_cfg.grain_strength    = k_grn[v60.extra_cfg.grain & 3u];
-    v60.e2_cfg.grain_size        = v60.extra_cfg.grain ? (uint8_t)(v60.extra_cfg.grain - 1u) : 0u;
-    v60.e2_cfg.date_style        = v60.extra_cfg.date_style;
-    v60.e2_cfg.enabled           = (v60.e2_cfg.halation_strength || v60.e2_cfg.grain_strength ||
-                                    v60.e2_cfg.date_style) ? 1u : 0u;
-
-    /* Grid9 dispatch gate */
-    v60.grid9.enabled          = v60.extra_cfg.grid9 ? 1u : 0u;
-    v60.grid9_dispatch.enabled = (ux_live() && v60.extra_cfg.grid9) ? 1u : 0u;
+    v60.dedicated=(v60.extra_cfg.pc_entry==0);
+    if (v60.e1.armed!=(unsigned)e1_on) {
+        v60.e1.armed=0;
+        z5_add(&v60.e1.session,1);
+        v60.e1.armed=e1_on;
+    }
+    if (v60.unlocks_cfg.focus_box_color!=F2_AF_COLOR_CYAN) {
+        v60_gui_lock();
+        focus_box_restore(&v60.fbox);
+        v60_gui_unlock();
+    }
 
     /* LongExp bridge configuration */
     uint8_t lm = v60.extra_cfg.longexp;
@@ -444,24 +352,24 @@ static bool v060_arm_slots(void) {
     if (!v050_arm(PTR(V60_CTRL_LONGEXP_U65),  (uintptr_t)v060_u65_observer)) return false;
     if (!v050_arm(PTR(V60_CTRL_E1_PC_REC),    (uintptr_t)v060_e1_pc_rec_hook)) return false;
     if (!v050_arm(PTR(V60_CTRL_E1_STILL_2A),  (uintptr_t)v060_e1_mipu_hook)) return false;
-    if (!v050_arm(PTR(V60_CTRL_E2_POST),      (uintptr_t)v060_e2_post_hook)) return false;
-    if (!v050_arm(PTR(V60_CTRL_E2_GATE),      (uintptr_t)v060_e2_gate_hook)) return false;
     if (atomic_load(&v60.font_online)) {
-        if (!v050_arm(PTR(V60_CTRL_FONT_U137), (uintptr_t)font_v060_slot1_router)) return false;
+        if (!v050_arm(PTR(V60_CTRL_FONT_U47), (uintptr_t)v60_font_consumer)) return false;
     }
     return true;
 }
 
 static void v060_disarm_slots(bool include_font) {
+    atomic_store(PTR(0x7f0),0); /* optional MR01, never armed by RC2 */
     atomic_store(PTR(V60_CTRL_UNLOCKS_GATE), 0);
     atomic_store(PTR(V60_CTRL_GRID9_CB), 0);
     atomic_store(PTR(V60_CTRL_LONGEXP_U65), 0);
     atomic_store(PTR(V60_CTRL_E1_PC_REC), 0);
-    atomic_store(PTR(V60_CTRL_E1_STILL_2A), 0);
-    atomic_store(PTR(V60_CTRL_E2_POST), 0);
-    atomic_store(PTR(V60_CTRL_E2_GATE), 0);
+    /* No remaining private pointers or in-flight packers. Otherwise
+     * keep the restoration path available until its last consumer exits. */
+    if (!v60.dirty[0] && !v60.dirty[1] && !v60.packed[0] && !v60.packed[1])
+        atomic_store(PTR(V60_CTRL_E1_STILL_2A),0);
     if (include_font) {
-        atomic_store(PTR(V60_CTRL_FONT_U137), 0);
+        atomic_store(PTR(V60_CTRL_FONT_U47), 0);
     }
 }
 
@@ -492,21 +400,13 @@ static bool v060_boot_init(void) {
     hl_metering_init(&v60.hl, &v60.gate, v060_stock_hl_rescale);
     fn3_combo_init(&v60.fn3, &v60.gate);
 
-    /* E1: lock 80 B Stock Neutral baseline directly from C 1.20 ROM 0x43F728FC */
-    (void)em_e1_init(&v60.e1, (const uint8_t *)(uintptr_t)EM_E1_PARAMS_NEUTRAL_VA);
-    v60.e2_cfg = em_e2_default_config();
-    v60.e2_cfg.enabled = 0u; /* Default OFF until user selects halation/grain/date */
-
-    /* Grid9 */
-    (void)grid9_init(&v60.grid9);
-    v60.grid9.enabled = 0u; /* Default OFF until user enables W_PILL */
+    v60.dedicated=1;
     v60.grid9_dispatch = (V060Grid9Dispatch){
         .magic        = V60_GRID9_MAGIC,
         .enabled      = 0u,
         .fn_u71_prop  = (uintptr_t)v060_g9_u71_prop,
-        .fn_u82_psum  = (uintptr_t)v060_g9_u82_psum,
-        .fn_u82_vsum  = (uintptr_t)v060_g9_u82_vsum,
-        .fn_u82_prev  = (uintptr_t)v060_g9_u82_prev,
+        .fn_u82_psum  = (uintptr_t)v060_g9_summary,
+        .fn_u82_vsum  = (uintptr_t)v060_g9_summary,
         .fn_u82_title = (uintptr_t)v060_g9_u82_title,
     };
 
@@ -530,8 +430,8 @@ static bool v060_boot_init(void) {
     return v060_arm_slots();
 }
 
-/* Post-initial_slot() dynamic 48 KiB U137 font loader:
- * Runs AFTER cold-boot 1.59 MiB AF staging finishes and frees its staging block,
+/* Post-initial_slot() dynamic U47 font loader:
+ * Runs AFTER cold-boot 1,588,736-byte AF staging finishes and frees its staging block,
  * guaranteeing Pool 0 free stays well above P0_FLOOR (7.50 MiB). */
 static void v060_boot_mount_font(void) {
     if (!ticket() || atomic_load(&v60.font_online)) return;
@@ -551,7 +451,7 @@ static void v060_boot_mount_font(void) {
         return;
     }
     FontV060Api api = {
-        .bind_main    = (FontBindMainFn)(uintptr_t)V60_TRAMP_FONT_STOCK_VA,
+        .bind_main    = (FontBindMainFn)(uintptr_t)0x40894608u,
         .bind_slot    = (FontBindSlotFn)(uintptr_t)0x4089464CULL,
         .open_face    = (FontOpenFaceFn)(uintptr_t)0x4089511CULL,
         .forget_cache = (FontForgetCacheFn)(uintptr_t)0x4089DA34ULL,
@@ -560,38 +460,57 @@ static void v060_boot_mount_font(void) {
         FN(Z5_FREE, void (*)(void *))(raw);
         return;
     }
+    batt_hud_dcache_cvac(pool->blob,got);
     v60.font_raw_alloc = raw;
     v60.font_pool = pool;
-    if (v050_arm(PTR(V60_CTRL_FONT_U137), (uintptr_t)font_v060_slot1_router)) {
+    if (v050_arm(PTR(V60_CTRL_FONT_U47), (uintptr_t)v60_font_consumer)) {
         atomic_store(&v60.font_online, 1u);
-        atomic_store_explicit(&v60.e1.u137_font_ok, 1u, memory_order_release);
+    } else if (font_v060_release_unused()) {
+        v60.font_raw_alloc=NULL;
+        v60.font_pool=NULL;
+        FN(Z5_FREE,void (*)(void *))(raw);
     }
 }
 
-/* Unified DU1 1 Hz tick (Battery % + Focal Length HUD + 4-Mode Aspect Guides on DU1 0x15484000) */
+/* L1 query returns the CPU mappings. No guessing DMA bank PA prefixes. */
+#define VF_READ(t,a) (*(const volatile t *)(uintptr_t)(a))
+static bool vf_ready(unsigned dev) {
+    unsigned sel=dev==4u, state=VF_READ(unsigned,0xa02f8de44ull);
+    return (dev==1 || dev==4) && VF_READ(unsigned,0xa028104c4ull)==sel &&
+        VF_READ(uint8_t,0xa0338c950ull)==sel && (state==3 || state==5 || state==6 || state==7);
+}
 static bool v060_du1_probe(VfDu1Surface *out, uint32_t *out_dev) {
-    if (!batt_hud_du1_clock_on()) return false;
-    uint32_t dev = FN(0x403a099c, uint32_t (*)(void))();
-    if (dev != VF_DU1_DEV_LCD && dev != VF_DU1_DEV_EVF) return false;
-    if (out_dev) *out_dev = dev;
-
-    const uintptr_t du = VF_DU1_MMIO_BASE;
-    VfDu1Mmio r;
-    r.osd_on   = *(const volatile uint32_t *)(du + VF_DU1_OFF_OSD_ON);
-    r.en       = *(const volatile uint32_t *)(du + VF_DU1_OFF_EN);
-    r.fmt      = *(const volatile uint32_t *)(du + VF_DU1_OFF_FMT);
-    r.bank_sel = *(const volatile uint32_t *)(du + VF_DU1_OFF_BANK_SEL);
-    r.size     = *(const volatile uint32_t *)(du + VF_DU1_OFF_SIZE);
-    r.ystr     = *(const volatile uint32_t *)(du + VF_DU1_OFF_YSTR);
-    r.astr     = *(const volatile uint32_t *)(du + VF_DU1_OFF_ASTR);
-    r.alp_lo   = *(const volatile uint32_t *)(du + VF_DU1_OFF_ALP_L);
-    r.alp_hi   = *(const volatile uint32_t *)(du + VF_DU1_OFF_ALP_H);
-    unsigned bank = (r.bank_sel >> 16) & 3u;
-    for (unsigned b = 0u; b < 4u; b++) {
-        r.yuv_lo[b] = (b == bank) ? *(const volatile uint32_t *)(du + VF_DU1_OFF_YUV_BASE + b * 8u) : 0u;
-        r.yuv_hi[b] = (b == bank) ? *(const volatile uint32_t *)(du + VF_DU1_OFF_YUV_BASE + b * 8u + 4u) : 0u;
+    if (!batt_hud_du1_clock_on()) { lv_diag.error=2; return false; }
+    uint32_t dev=FN(0x403a099c, uint32_t (*)(void))();
+    uintptr_t d=VF_READ(uintptr_t,0xa02f95438ull),delta=d-0xa02f97058ull;
+    if (!vf_ready(dev) || delta>2*0x4c0 || delta%0x4c0 || !VF_READ(uint8_t,d+0x300)) {
+        lv_diag.error=3;
+        return false;
     }
-    return vf_du1_parse_mmio(&r, out);
+    VfL1Query q={0};
+    if (FN(0x4034c6dc,unsigned (*)(unsigned,unsigned,VfL1Query *))(dev,1,&q)!=1) {
+        lv_diag.error=4;
+        return false;
+    }
+    lv_diag.format=q.format;
+    if (!vf_l1_surface(out,dev,&q,d,VF_READ(uintptr_t,d+0x328)) ||
+        VF_READ(uint32_t,d)!=0x14 || VF_READ(unsigned,d+0x310)!=q.width ||
+        VF_READ(unsigned,d+0x314)!=q.height || VF_READ(unsigned,d+0x318)!=8 ||
+        VF_READ(uintptr_t,d+0x320)!=q.base || !VF_READ(uint8_t,d+0x300) ||
+        VF_READ(uintptr_t,0xa02f95438ull)!=d || !vf_ready(dev)) {
+        lv_diag.error=5;
+        return false;
+    }
+    if (out_dev) *out_dev=dev;
+    return true;
+}
+#undef VF_READ
+
+void v060_diagnostics(unsigned *out) {
+    out[0]=zsp_log.active; out[1]=zsp_log.result; out[2]=zsp_log.low;
+    out[3]=af_options; out[4]=lv_diag.live; out[5]=lv_diag.page;
+    out[6]=lv_diag.probe; out[7]=lv_diag.error; out[8]=lv_diag.format;
+    out[9]=lv_diag.app; out[10]=lv_diag.collisions; out[11]=lv_diag.paints;
 }
 
 static void v060_du1_wipe_all(void) {
@@ -613,8 +532,15 @@ static void v060_du1_tick_1hz(void) {
     }
     if (!batt_hud_in_liveview()) {
         v060_du1_wipe_all();
+#ifdef Z5_DEV
+        /* Opening System Diagnostics leaves Live View. Keep the last real
+         * probe result visible instead of replacing it with "in menu". */
+        if (lv_diag.live) return;
+#endif
+        lv_diag.error=1;
         return;
     }
+    lv_diag.live=lv_diag.live+1;
     VfDu1Surface surf;
     uint32_t dev = 0u;
     if (!v060_du1_probe(&surf, &dev)) {
@@ -622,6 +548,8 @@ static void v060_du1_tick_1hz(void) {
         return;
     }
 
+    lv_diag.probe=lv_diag.probe+1;
+    lv_diag.error=0;
     VfDu1CoordInput in;
     memset(&in, 0, sizeof in);
     in.in_liveview  = true;
@@ -649,26 +577,62 @@ static void v060_du1_tick_1hz(void) {
             }
         }
     }
+#ifdef Z5_DEV
+    if (batt_on && !in.batt_valid) lv_diag.error=7;
+#endif
     if (focal_on) {
-        in.lens_raw.lens_kind_2c0c    = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_LENS_KIND;
-        in.lens_raw.focal_cur_dm_2c01 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_CUR_DM;
-        in.lens_raw.focal_min_dm_2c07 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_MIN_DM;
-        in.lens_raw.focal_max_dm_2c08 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_MAX_DM;
-        uint32_t slot = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_NONCPU_SLOT;
-        in.lens_raw.noncpu_slot_1b33  = slot;
-        in.lens_raw.noncpu_fl_dm      = (slot < VF_FOCAL_NONCPU_SLOTS)
-            ? *(const volatile uint32_t *)(uintptr_t)(VF_Z5II_RAM_NONCPU_FL_BASE + 4u * slot) : 0u;
+        VfLensRaw first={0};
+        for (unsigned pass=0;pass<2;pass++) {
+            in.lens_raw.lens_kind_2c0c    = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_LENS_KIND;
+            in.lens_raw.focal_cur_dm_2c01 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_CUR_DM;
+            in.lens_raw.focal_min_dm_2c07 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_MIN_DM;
+            in.lens_raw.focal_max_dm_2c08 = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_FOCAL_MAX_DM;
+            uint32_t slot = *(const volatile uint32_t *)(uintptr_t)VF_Z5II_RAM_NONCPU_SLOT;
+            in.lens_raw.noncpu_slot_1b33  = slot;
+            in.lens_raw.noncpu_fl_dm      = (slot < VF_FOCAL_NONCPU_SLOTS)
+                ? *(const volatile uint32_t *)(uintptr_t)(VF_Z5II_RAM_NONCPU_FL_BASE + 4u * slot) : 0u;
+            if (!pass) first=in.lens_raw;
+            __asm__ volatile("dmb ishld" ::: "memory");
+        }
+        if (first.lens_kind_2c0c!=in.lens_raw.lens_kind_2c0c ||
+            first.focal_cur_dm_2c01!=in.lens_raw.focal_cur_dm_2c01 ||
+            first.focal_min_dm_2c07!=in.lens_raw.focal_min_dm_2c07 ||
+            first.focal_max_dm_2c08!=in.lens_raw.focal_max_dm_2c08 ||
+            first.noncpu_slot_1b33!=in.lens_raw.noncpu_slot_1b33 ||
+            first.noncpu_fl_dm!=in.lens_raw.noncpu_fl_dm)
+            memset(&in.lens_raw,0,sizeof in.lens_raw);
     }
 
     const VfViewportRegs *vp = (const VfViewportRegs *)(uintptr_t)VF_Z5II_VA_VIEWPORT_STRUCT;
+    if (!batt_hud_in_liveview() || *(const volatile uintptr_t *)0xa02f95438ull!=
+            0xa02f97058ull+((uintptr_t)surf.yuv-0xa1e4fe400ull)/0x384000*0x4c0 || !vf_ready(dev)) {
+        lv_diag.error=6;
+        return;
+    }
     (void)vf_du1_coord_tick(&v60.du1, &in, &surf, vp,
                             batt_hud_dcache_civac, batt_hud_dcache_cvac);
+    lv_diag.collisions=v60.du1.batt.collisions;
+    lv_diag.paints=v60.du1.batt.paints;
 }
 
 /* Supervisor loop tick: consume Fn3 chord mailbox & step LongExp bridge */
 static void v060_supervisor_tick(void) {
     if (!atomic_load(&v60.initialized)) return;
 
+    /* The FX11 menu snapshot has no active module writer on sample-free boots. */
+    if (!z5_count && (atomic_load(W(0x670))!=0x52433241u ||
+            atomic_load(W(0x650))!=zsp_log.active || atomic_load(W(0x654))!=zsp_log.result ||
+            atomic_load(W(0x658))!=zsp_log.low || atomic_load(W(0x65c))!=af_options)) {
+        z5_add(W(0x688),1);
+        atomic_store(W(0x650),zsp_log.active);
+        atomic_store(W(0x654),zsp_log.result);
+        atomic_store(W(0x658),zsp_log.low);
+        atomic_store(W(0x65c),af_options);
+        atomic_store(W(0x670),0x52433241u);
+        z5_add(W(0x688),255);
+    }
+    v060_native_tick();
+    v060_audio_tick(false);
     /* 1. Consume Fn1+Fn2 virtual Fn3 shortcut action */
     uint32_t fn3_act = fn3_combo_consume_action(&v60.fn3);
     if (fn3_act == FN3_ACTION_EMULORA_PREVIEW) {
@@ -703,12 +667,22 @@ static void v060_supervisor_tick(void) {
     }
 }
 
+static void v060_drain(void) {
+    LeZ5iiLiveState live={0};
+    live.vg_active=*(const volatile uint32_t *)(uintptr_t)LE_Z5II_RAM_VG_ACTIVE;
+    live.vg_ctx=*(const volatile uint64_t *)(uintptr_t)LE_Z5II_RAM_VG_CTX;
+    le_z5ii_bridge_drain(&v60.le_bridge,&live);
+    v060_audio_tick(true);
+    v60_gui_lock();
+    focus_box_restore(&v60.fbox);
+    v60_gui_unlock();
+}
 /* Standby pause & wake rearm */
 static void v060_pause_standby(void) {
     v060_du1_wipe_all();
     unlocks_gate_set_quiesced(&v60.gate, true);
     v60.grid9_dispatch.enabled = 0u;
-    le_z5ii_bridge_drain(&v60.le_bridge, NULL);
+    v060_drain();
 }
 
 static bool v060_rearm_after_wake(void) {
@@ -722,16 +696,18 @@ static void v060_shutdown_retire(void) {
     unlocks_gate_on_card_eject(&v60.gate);
     v60.grid9_dispatch.enabled = 0u;
     atomic_store_explicit(&v60.e1.armed, 0u, memory_order_release);
-    le_z5ii_bridge_drain(&v60.le_bridge, NULL);
+    v60.grid9.enabled=0;
     (void)font_v060_withdraw(0);
-    v060_disarm_slots(false); /* Keep U137 bypass alive until GUI unpublish detaches Slot 1 */
+    v060_drain();
+    v060_disarm_slots(false); /* Only the font consumer may detach Slot 1. */
 }
 
 /* Called under GUI mutex inside v050_unpublish() when all pages (incl. Page 7) are dormant! */
-void v060_gui_on_unpublish(void) {
-    (void)font_v060_withdraw(1);
-    atomic_store(&v60.font_online, 0u);
-    atomic_store(PTR(V60_CTRL_FONT_U137), 0);
+bool v060_gui_on_unpublish(void) {
+    if (!grid9_unpublish(&v60.grid9) || !v060_pc_switch(false)) return false;
+    atomic_store(&v60.font_online,0);
+    if (font_v060_withdraw(1)) atomic_store(PTR(V60_CTRL_FONT_U47),0);
+    /* No font consumer acknowledgement means the callback and HIF stay pinned. */
+    return true;
 }
-
-#endif /* Z5_V060 */
+#endif

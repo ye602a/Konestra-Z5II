@@ -241,7 +241,7 @@ static inline bool wd_safe_ap_prefix(const char *s, size_t len) {
     return true;
 }
 
-/* R246 C-1: Map optional 2-char country code ONLY to verified P0_read1.bin ROM-resident
+/* R246 C-1: Map optional 2-char country code ONLY to verified C120 ROM-resident
  * NUL-terminated strings (NEVER pass an SD Port RAM pointer into ctrlWM!).
  * Returns 0 (NULL -> stock AA/7) for unrecognized codes.
  */
@@ -690,9 +690,27 @@ static inline unsigned wd_format_wifi_qr(char *dst, unsigned cap,
     static const char p1[] = "WIFI:S:", p2[] = ";T:WPA;P:", p3[] = ";;";
     unsigned pos = 0;
     for (unsigned i = 0; p1[i] && pos + 1 < cap; i++) dst[pos++] = p1[i];
+#ifdef Z5_V060
+    for (unsigned i=0;ssid[i];i++) {
+        char ch=ssid[i];
+        if (pos+3>=cap) { dst[0]=0; return 0; }
+        if (ch=='\\' || ch==';' || ch==',' || ch==':' || ch=='"') dst[pos++]='\\';
+        dst[pos++]=ch;
+    }
+#else
     for (unsigned i = 0; ssid[i] && pos + 1 < cap; i++) dst[pos++] = ssid[i];
+#endif
     for (unsigned i = 0; p2[i] && pos + 1 < cap; i++) dst[pos++] = p2[i];
+#ifdef Z5_V060
+    for (unsigned i=0;psk[i];i++) {
+        char ch=psk[i];
+        if (pos+3>=cap) { dst[0]=0; return 0; }
+        if (ch=='\\' || ch==';' || ch==',' || ch==':' || ch=='"') dst[pos++]='\\';
+        dst[pos++]=ch;
+    }
+#else
     for (unsigned i = 0; psk[i] && pos + 1 < cap; i++) dst[pos++] = psk[i];
+#endif
     for (unsigned i = 0; p3[i] && pos + 1 < cap; i++) dst[pos++] = p3[i];
     dst[pos] = '\0';
     return pos;

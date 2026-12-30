@@ -15,7 +15,7 @@ host-san: $(DEPS)
 SSL = TLS_client_method SSL_CTX_new SSL_CTX_free SSL_new SSL_set_fd SSL_connect SSL_read SSL_write SSL_get_error SSL_free SSL_get_peer_certificate SSL_CTX_ctrl
 CRYPTO = X509_free X509_digest EVP_sha256
 arm64: $(DEPS) abi.c
-	@set -eu; mkdir -p $(OUT_DIR); work=$$(mktemp -d /tmp/sendd_imp.XXXXXX); \
+	@set -eu; mkdir -p $(OUT_DIR); work=$$(mktemp -d "$${TMPDIR:-/tmp}"/sendd_imp.XXXXXX); \
 	trap 'rm -f "$$work/ssl" "$$work/crypto"; rmdir "$$work"' EXIT; \
 	for lib in ssl crypto; do \
 	  if [ "$$lib" = ssl ]; then names='$(SSL)'; else names='$(CRYPTO)'; fi; \

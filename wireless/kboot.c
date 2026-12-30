@@ -26,6 +26,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <linux/wireless.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <setjmp.h>
@@ -355,6 +356,26 @@ static int wlan0_is_up_tri(void) {
 }
 
 /* Read-only query of wlan0 interface (NEVER modifies interface state). */
+/* BORROW diagnostics: ESSID only. Do not read daemon configuration,
+ * credentials, change the link or issue SET operations. Unsupported WEXT
+ * is common on nl80211-only radios. Keep the result empty in that case. */
+static void borrowed_ssid(char *dst,size_t cap) {
+    memset(dst,0,cap);
+    int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    if (fd<0) return;
+    char buf[IW_ESSID_MAX_SIZE+1]={0};
+    struct iwreq req={0};
+    memcpy(req.ifr_name,"wlan0",6);
+    req.u.essid.pointer=buf;
+    req.u.essid.length=sizeof buf;
+    if (!ioctl(fd,SIOCGIWESSID,&req)) {
+        size_t len=req.u.essid.length;
+        if (len && len<=sizeof buf && !buf[len-1]) len--;
+        if (len && len<=IW_ESSID_MAX_SIZE && len<cap && !memchr(buf,0,len))
+            memcpy(dst,buf,len);
+    }
+    close(fd);
+}
 static void query_wlan0(uint32_t *out_wifi_state, uint32_t *out_ip_be32, char ip_str[32]) {
     *out_wifi_state = KSHM_WIFI_NO_WLAN0;
     *out_ip_be32 = 0u;
@@ -1383,6 +1404,8 @@ int main(int argc, char **argv) {
             if (c.flags & KSHM_META_FLAG_BORROW_ONLY) nd.borrow_only = true;
             out_shm->wlan0_present = wlan0_exists() ? 1u : 0u;
             query_wlan0(&out_shm->wifi_state, &out_shm->wlan_ip_be32, out_shm->wlan_ip_str);
+            if (nd.borrow_only && out_shm->wifi_state==KSHM_WIFI_UP)
+                borrowed_ssid(out_shm->ap_ssid,sizeof out_shm->ap_ssid);
             st.state = (out_shm->wifi_state == KSHM_WIFI_UP) ? KSHM_STATE_IDLE : KSHM_STATE_NO_WIFI;
             snprintf(out_shm->status_msg, sizeof(out_shm->status_msg),
                      "wifi=%u present=%u ip=%s", out_shm->wifi_state, out_shm->wlan0_present,

@@ -1,3 +1,4 @@
+#include <stdatomic.h>
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* Konestra-Z5II v0.6.0 — Real Z5II C 1.20 Event Bridge for 62_ 720x280 LongExp UI
  *
@@ -121,7 +122,7 @@ typedef struct {
     void (*pool0_free)(void *ptr, size_t bytes, void *ctx);
     void (*dcache_cvac)(const void *addr, size_t len);
     int  (*vg_submit)(void *ctx, const Le720VgCmd *cmd);
-    void (*lv_invalidate)(void *ctx, uint32_t arg); /* 0x4044ECD8 */
+    bool (*lv_invalidate)(void *ctx, uint32_t arg); /* 0x4044ECD8 */
     bool (*validate_va)(void *ctx, uint64_t va, size_t bytes);
 } LeZ5iiPlatformOps;
 
@@ -129,8 +130,8 @@ typedef struct {
     Le720Session session;
     LeZ5iiPlatformOps ops;
     LeZ5iiEventItem ring[LE_Z5II_RING_CAP];
-    uint32_t ring_head;       /* Written only by consumer */
-    uint32_t ring_tail;       /* Written only by U65 producer */
+    _Atomic uint32_t ring_head;       /* Written only by consumer */
+    _Atomic uint32_t ring_tail;       /* Written only by U65 producer */
     uint32_t ring_dropped;
 
     uint32_t next_serial;
@@ -146,6 +147,7 @@ typedef struct {
     uint8_t  enabled;         /* User toggle */
     uint8_t  passive_poll;    /* 0 = U65 event-driven, 1 = +0U passive polling fallback */
     uint8_t  pool0_held;      /* 1 = P0_LONGEXP currently owned */
+    uint8_t  clear_pending;
     uint8_t  screen_dirty;    /* 1 = pixels currently visible on OpenVG OSD */
     uint8_t  phase;           /* LeBridgePhase */
     uint8_t  pad[3];

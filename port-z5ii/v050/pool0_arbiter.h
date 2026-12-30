@@ -15,7 +15,7 @@ enum { P0_FLOOR=7864320, P0_MODEL=1588736, P0_SCOPE_BYTES=687896, P0_WIRELESS_BY
 #endif
        P0_RESERVE=128, P0_IDLE=0, P0_SCAN, P0_SCOPE, P0_SWAP, P0_TRANSITION, P0_WIRELESS
 #ifdef Z5_V060
-       , P0_EMULORA_POST, P0_LONGEXP
+       , P0_EMULORA_POST, P0_LONGEXP, P0_QR, P0_WIRELESS_QR
 #endif
 };
 typedef struct {
@@ -51,6 +51,12 @@ static inline bool pool0_idle_release(Pool0 *p,unsigned use) {
            ) && pool0_claim(p,use,P0_IDLE);
 }
 #ifdef Z5_V060
+/* During C120 shell startup the stock task can still take 528,816 bytes
+ * while a second model is in flight. Reserve 576 KiB for it, in addition
+ * to the 256 KiB AF margin. The first slot completes before publication. */
+static inline bool pool0_live_model_ok(unsigned remaining,bool settling) {
+    return remaining >= P0_FLOOR+P0_MODEL+P0_RESERVE+262144u+(settling ? 576u*1024u:0u);
+}
 static inline bool pool0_emulora_begin(Pool0 *p,unsigned remaining) {
     if (remaining<P0_FLOOR+P0_EMULORA_BYTES+P0_RESERVE) return false;
     return pool0_idle_use(p,P0_EMULORA_POST);
@@ -71,8 +77,25 @@ static inline bool pool0_wireless_begin(Pool0 *p,unsigned remaining) {
     return pool0_idle_use(p,P0_WIRELESS);
 }
 static inline bool pool0_wireless_end(Pool0 *p) {
+#ifdef Z5_V060
+    for (;;) {
+        unsigned owner=atomic_load(&p->owner);
+        if (owner!=P0_WIRELESS && owner!=P0_WIRELESS_QR) return false;
+        if (pool0_claim(p,owner,owner==P0_WIRELESS?P0_IDLE:P0_QR)) return true;
+    }
+#else
     return pool0_idle_release(p,P0_WIRELESS);
+#endif
 }
+#ifdef Z5_V060
+static inline bool pool0_qr_begin(Pool0 *p,unsigned remaining,unsigned bytes) {
+    if (remaining<P0_FLOOR+P0_RESERVE || bytes>remaining-P0_FLOOR-P0_RESERVE) return false;
+    return pool0_claim(p,P0_IDLE,P0_QR) || pool0_claim(p,P0_WIRELESS,P0_WIRELESS_QR);
+}
+static inline void pool0_qr_end(Pool0 *p) {
+    if (!pool0_claim(p,P0_WIRELESS_QR,P0_WIRELESS)) (void)pool0_claim(p,P0_QR,P0_IDLE);
+}
+#endif
 static inline void pool0_restore(Pool0 *p,const Pool0Ops *ops) {
     bool resume=p->parked && ops->live(ops->ctx,p->epoch) &&
         ops->remaining(ops->ctx)>=P0_FLOOR+P0_SCOPE_BYTES+P0_RESERVE && ops->resume(ops->ctx);
@@ -90,7 +113,11 @@ static inline void *pool0_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch) {
     p->parked=prev==P0_SCOPE;
     p->epoch=epoch;
     void *block=0;
-    if (ops->live(ops->ctx,epoch) && ops->remaining(ops->ctx)>=P0_FLOOR+P0_MODEL+P0_RESERVE)
+    if (ops->live(ops->ctx,epoch) && ops->remaining(ops->ctx)>=P0_FLOOR+P0_MODEL+P0_RESERVE
+#ifdef Z5_V060
+        +1u
+#endif
+        )
         block=ops->allocate(ops->ctx,P0_MODEL);
     if (!block || ops->remaining(ops->ctx)<P0_FLOOR || !ops->live(ops->ctx,epoch)) {
         if (block) ops->release(ops->ctx,block);

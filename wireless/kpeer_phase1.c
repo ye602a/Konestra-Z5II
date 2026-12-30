@@ -11,9 +11,9 @@
  *      "KPEER_LOCALSEND_OK bytes=<N> sha256=<64hex>\n" to <out_result_file> and stdout.
  *
  *   2. web-token <port> <token> <expect_bytes> <tag>
- *      Fetches GET /?t=<token>, verifies full-res <img src="/photo/full?t=..."
- *      and -webkit-touch-callout:default and ZERO PIN prompt, then downloads
- *      GET /photo/full?t=<token>, computes SHA-256, prints:
+ *      Fetches GET /?t=<token>, verifies no initial image fetch and one
+ *      explicit download link, then requests GET /photo/download?t=<token>,
+ *      computes SHA-256, prints:
  *      "KPEER_WEB_TOKEN_OK <tag> bytes=<N> sha256=<64hex> usec=<U>\n"
  *
  *   3. portal-check <dns_port> <portal_port> <web_port> <token>
@@ -263,7 +263,7 @@ static uint64_t fetch_photo_sha(int port, const char *path_q, uint64_t expect_by
 static int cmd_web_token(int port, const char *token, uint64_t expect_bytes, const char *tag, bool dual) {
     char req[512], hdr[4096], body[8192];
 
-    /* 1. GET /?t=<token> -> verify Safari full-res <img> + touch-callout + download button */
+    /* 1. GET /?t=<token> -> verify the page cannot pre-consume the pipe */
     int fd = tcp_connect_retry(port);
     snprintf(req, sizeof(req),
              "GET /?t=%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n",
@@ -274,9 +274,9 @@ static int cmd_web_token(int port, const char *token, uint64_t expect_bytes, con
     if (!read_exact_or_fail(fd, body, (size_t)cl)) DIE("GET /?t= body eof");
     body[cl] = '\0';
     close(fd);
-    if (!strstr(body, "/photo/full?t=") || !strstr(body, "-webkit-touch-callout:default") ||
+    if (strstr(body, "/photo/full?t=") || strstr(body, "<img") ||
         !strstr(body, "/photo/download?t=")) {
-        DIE("Safari full-res <img> page missing expected markup");
+        DIE("unexpected auto-fetch or missing explicit download");
     }
 
     char path1[128], path2[128], hex1[65], hex2[65];

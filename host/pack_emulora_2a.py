@@ -30,6 +30,46 @@ def validate(data):
     return words
 
 
+NEUTRAL = tuple(min(64*j, 4095) for j in range(65))
+
+
+def post_gamma(rgb):
+    """Sample linear-input fits on C120 code knots. Keep unity neutral exact.
+
+    The fits include a print toe and shoulder. Anchor their common luminance
+    at half code, limit the black pedestal and extend white without clipping
+    a single lane. Blend 1/3 unity to bound shadow crush from the first
+    widely spaced linear knot. The H sectors remain in chroma coordinates.
+    """
+    if all(tuple(lane) == NEUTRAL for lane in zip(*rgb)):
+        return rgb
+    rows = []
+    for j in range(65):
+        code = j / 64
+        linear = code / 12.92 if code <= 0.04045 else ((code + 0.055) / 1.055) ** 2.4
+        pos = 64 * linear
+        i = min(63, int(pos))
+        rows.append([a + (b-a)*(pos-i) for a, b in zip(rgb[i], rgb[i+1])])
+    bottom, middle, top = rows[0], rows[32], rows[-1]
+    if any(a >= b or b >= c for a, b, c in zip(bottom, middle, top)):
+        raise ValueError("M65 has no usable dynamic range")
+    mean_mid, mean_top = sum(middle)/3, sum(top)/3
+    out = []
+    for j, row in enumerate(rows):
+        sample = []
+        for k, value in enumerate(row):
+            mid = 2048 + max(-120, min(120, middle[k] - mean_mid))
+            white = 4032 + max(-82, min(63, (top[k] - mean_top)*0.5))
+            if j <= 32:
+                level = mid * (value - bottom[k]) / (middle[k] - bottom[k])
+            else:
+                t = (value - middle[k]) / (top[k] - middle[k])
+                level = mid + t * (white - mid)
+            sample.append(round((2*level+NEUTRAL[j])/3))
+        out.append(sample)
+    return out
+
+
 def pack(source):
     fit = source["models"]["M65"]
     if (fit["n"], fit["bits"], fit["square"]) != (65, 12, False):
@@ -40,6 +80,9 @@ def pack(source):
         if len(grid) != rows or any(len(row) != cols for row in grid) or any(
                 type(v) is not int or not lo <= v <= hi for row in grid for v in row):
             raise ValueError("invalid M65 shape or quantized value")
+    if any(any(a>b for a,b in zip(row,nxt)) for row,nxt in zip(rgb,rgb[1:])):
+        raise ValueError("non-monotone M65 input")
+    rgb = post_gamma(rgb)
     # The two formats order the axes differently. A control of zero inherits
     # the complete native 20-byte matrix. No RGB alignment halfword is stored
     # on SD. Each 65th point is followed immediately by the next channel.

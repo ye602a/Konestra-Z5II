@@ -108,6 +108,13 @@ def reader(out, profile=None):
     }""")
     if profile in UNIFIED:
         src = v052.reader(src)
+    if profile in v060.UNITS:
+        ext = (PORT/"v060/ptp_ext.inc").read_text()
+        src = once(src, "int m1_check(", ext + "int m1_check(")
+        src = once(src, "    if (!r) return 0;", """    if (!r) return 0;
+    if (r->length==32 && mr01(r,0)) return 1;""")
+        src = once(src, "    if (!m1_check(desc,r)) return 0;", """    if (!m1_check(desc,r)) return 0;
+    if (r->length==32) return mr01(r,1) || reply(r,0x201d,2);""")
     path = out/"slim_reader.c"
     path.write_text(src)
     return path

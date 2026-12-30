@@ -20,20 +20,23 @@ static void copy_report_52(uint8_t *dst, const uint8_t *src) {
     }
 }
 
-static bool has_dial_activity(const uint8_t *report) {
-    /* Bytes [16..51] hold main/sub command dial ticks & auxiliary MCU channels */
-    for (size_t i = 16u; i < Z5II_SWITCH_REPORT_LEN; ++i) {
-        if (report[i] != 0u) {
-            return true;
-        }
+#include "../z5_atomic.h"
+static bool has_dial_activity(Fn3ComboCtx *ctx, const uint8_t *report) {
+    bool changed = false;
+    for (unsigned i = 16; i < 32; ++i) changed |= report[i] != 0;
+    for (unsigned i = 0; i < 20; ++i) {
+        changed |= ctx->abs_valid && ctx->prev_abs[i] != report[i+32];
+        ctx->prev_abs[i] = report[i+32];
     }
-    return false;
+    ctx->abs_valid = true;
+    return changed;
 }
 
 void fn3_combo_init(Fn3ComboCtx *ctx, const UnlocksRuntimeGate *gate) {
     if (!ctx) {
         return;
     }
+    ctx->abs_valid = false;
     ctx->gate                           = gate;
     ctx->state                          = FN3_SM_IDLE;
     ctx->priority_blocked_until_release = false;
@@ -95,9 +98,8 @@ const uint8_t *fn3_combo_filter_report(Fn3ComboCtx *ctx,
 
     bool fn1      = (sw0 & Z5II_SW0_FN1) != 0u;
     bool fn2      = (sw2 & Z5II_SW2_FN2) != 0u;
-    bool priority = ((sw0 & Z5II_SW0_PRIORITY_MASK) != 0u) ||
-                    ((sw1 & Z5II_SW1_CANCEL_MASK) != 0u) ||
-                    has_dial_activity(report_in);
+    bool priority = has_dial_activity(ctx, report_in) || ((sw0 & Z5II_SW0_PRIORITY_MASK) != 0u) ||
+                    ((sw1 & Z5II_SW1_CANCEL_MASK) != 0u);
 
     /* Both Fn keys released -> always return to clean IDLE */
     if (!fn1 && !fn2) {
@@ -175,7 +177,5 @@ uint32_t fn3_combo_consume_action(Fn3ComboCtx *ctx) {
     if (!ctx) {
         return (uint32_t)FN3_ACTION_OFF;
     }
-    uint32_t act = ctx->mailbox.pending_action;
-    ctx->mailbox.pending_action = (uint32_t)FN3_ACTION_OFF;
-    return act;
+    return z5_take(&ctx->mailbox.pending_action, FN3_ACTION_OFF);
 }

@@ -90,6 +90,9 @@ typedef struct {
     uint8_t                 **palette_ptrs;    /* 0x0A030641B0[0..13] */
     uint32_t                  palette_count;
     bool                      strict_dram_ptr_check; /* true on real Z5II DDR; false on host heap tests */
+    uint8_t saved[14][8];
+    uint8_t *owner[14];
+
     bool                      cyan_palette_seeded;
     bool                      border_drawn_ever;
     uint32_t                  state_remaps;
@@ -116,6 +119,7 @@ uint32_t focus_box_filter_state_color(FocusBoxColorCtx *ctx,
                                       uint32_t logic_color);
 
 /* Lazily seeds Cyan slots [30] and [31] into all valid DRAM palette tables */
+void focus_box_restore(FocusBoxColorCtx *ctx);
 uint32_t focus_box_seed_cyan_palettes(FocusBoxColorCtx *ctx);
 
 /* Computes clamped 1px expanded rectangle for thin dark border or clean ghost-free erase */

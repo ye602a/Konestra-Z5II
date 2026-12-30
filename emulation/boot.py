@@ -302,13 +302,19 @@ def run(args, *, make_card=card.make, stats_class=Stats, display=None):
             import nand
             image, units = nand.prepare(tmp, exe, paths, fds, abstract=abstract)
             machine += f",nand={image}"
+        media = []
         if args.mode != "no-card":
-            machine += f",sd-card={sd}"
+            if getattr(args,"cfexpress",False):
+                machine += ",cfexpress=on"
+                media = ["-drive",f"if=none,id=cf,file={sd},format=raw",
+                         "-device","nvme,drive=cf,serial=KONESTRA,bus=dw-pcie,addr=0"]
+            else:
+                machine += f",sd-card={sd}"
         if display:
             machine += display.machine(tmp)
         cmd = [str(exe), "-S", "-machine", machine, "-cpu", "cortex-a53", "-smp", "4",
                "-bios", paths["eg"], "-display", "none", "-monitor", "none", "-serial", "stdio",
-               "-nic", "none", "-qmp", qmp_option,
+               "-nic", "none", "-qmp", qmp_option, *media,
                "-d", "int", "-trace", "enable=sdcard_read_block"]
         if args.ui_fixture:
             ensure(args.mode == "stock" and not args.menu, "UI fixture requires a separate stock run")

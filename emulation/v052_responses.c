@@ -45,12 +45,40 @@ void initial_rx(void) {
     if (!DATA[1]) boot_rx(5);
     DATA[2]=*(volatile uint8_t *)0xa02fbaf64;
 }
+#ifdef V060_ATTACH_RX
+/* The RC2 transaction runs while attach owns the card, before the old
+ * worker-exit fixture. Give the absent accelerator its boot IRQs on the
+ * first file-open after observer publication. Replay the exact prologue. */
+static __attribute__((used,noinline)) void early_rx(void) {
+    if (((volatile unsigned *)PAGE)[1]==34 && PAGE[5] && PAGE[0x780/8]) initial_rx();
+}
+__asm__(".text\n.global card_open_rx\n"
+    "card_open_rx:\n"
+    "stp x29,x30,[sp,#-80]!\n"
+    "stp x0,x1,[sp,#16]\n"
+    "stp x2,x3,[sp,#32]\n"
+    "stp x4,x5,[sp,#48]\n"
+    "stp x6,x7,[sp,#64]\n"
+    "bl early_rx\n"
+    "ldp x6,x7,[sp,#64]\n"
+    "ldp x4,x5,[sp,#48]\n"
+    "ldp x2,x3,[sp,#32]\n"
+    "ldp x0,x1,[sp,#16]\n"
+    "ldp x29,x30,[sp],#80\n"
+    ".inst 0xf81d0ff6\n"
+    "b card_open_continue\n");
+#endif
 // Suppress native jobs for which there is no accelerator to complete them.
 unsigned unavailable(void) { return 0; }
 
 // Installed on the cold-start RET, after native release of RESET.
 void cold_rx(void) {
-    if (((volatile unsigned *)PAGE)[7]!=3 || (((volatile unsigned *)PAGE)[1]&~4u)!=42) return;
+    unsigned gate=((volatile unsigned *)PAGE)[1]&~4u;
+    if (((volatile unsigned *)PAGE)[7]!=3 || (gate!=42
+#ifdef V060_ATTACH_RX
+        && gate!=34
+#endif
+        )) return;
     uintptr_t r=PAGE[0x780/8];
     Dispatch dispatch=(Dispatch)PAGE[0x788/8];
     if (!r || !dispatch) return;

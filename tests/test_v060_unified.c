@@ -16,7 +16,6 @@
 #include "../port-z5ii/v060/unlocks_cfg.h"
 #include "../port-z5ii/v060/usb_c_unlock.h"
 #include "../port-z5ii/v060/focus_box_color.h"
-#include "../port-z5ii/v060/dx_fx_unlock.h"
 #include "../port-z5ii/v060/hl_metering.h"
 #include "../port-z5ii/v060/fn3_combo.h"
 #include "../port-z5ii/v060/vf_du1_coordinator.h"
@@ -38,6 +37,11 @@ static void test_pool0_arbiter(void) {
     const unsigned rich = P0_FLOOR + P0_LONGEXP_BYTES + P0_RESERVE + 65536u;
     const unsigned tight = P0_FLOOR + 1024u;
     CHECK(atomic_load(&p0.owner) == P0_IDLE, "pool0 starts idle");
+    CHECK(!pool0_live_model_ok(9453184u,false), "AF exact floor defers");
+    CHECK(!pool0_live_model_ok(9083440u,false), "67 hardware low memory defers");
+    CHECK(!pool0_live_model_ok(9745632u,true), "QEMU stock shell overlap must defer");
+    CHECK(pool0_live_model_ok(9745632u,false), "settled live switch has margin");
+    CHECK(pool0_live_model_ok(9453184u+262144u+576u*1024u,true), "ample early switch");
     CHECK(pool0_idle_use(&p0, P0_SCAN), "pool0 scan begin");
     CHECK(!pool0_emulora_begin(&p0, rich), "pool0 emulora blocked by scan");
     CHECK(!pool0_longexp_begin(&p0, rich), "pool0 longexp blocked by scan");
@@ -59,6 +63,15 @@ static void test_pool0_arbiter(void) {
     CHECK(!pool0_emulora_begin(&p0, rich), "pool0 emulora blocked by longexp");
     CHECK(!pool0_wireless_begin(&p0, rich), "pool0 wireless blocked by longexp");
     CHECK(pool0_longexp_end(&p0), "pool0 longexp end");
+    CHECK(!pool0_qr_begin(&p0, P0_FLOOR+128, 38880+5476), "QR floor");
+    CHECK(pool0_wireless_begin(&p0,rich) && pool0_qr_begin(&p0,rich,38880+5476), "QR in wireless session");
+    CHECK(!pool0_idle_use(&p0,P0_SCAN) && !pool0_qr_begin(&p0,rich,38880), "QR exclusive");
+    CHECK(pool0_wireless_end(&p0) && p0.owner==P0_QR,"QR survives wireless retire");
+    pool0_qr_end(&p0);
+    CHECK(p0.owner==P0_IDLE && pool0_wireless_begin(&p0,rich),"wireless reacquire");
+    CHECK(pool0_qr_begin(&p0,rich,38880+5476),"QR reacquire");
+    pool0_qr_end(&p0);
+    CHECK(p0.owner==P0_WIRELESS && pool0_wireless_end(&p0),"QR returns lease");
     CHECK(atomic_load(&p0.owner) == P0_IDLE, "pool0 idle after longexp");
 }
 
@@ -66,7 +79,7 @@ static uint32_t g_mock_cond_ret = 1u;
 static uint32_t mock_stock_cond(void) { return g_mock_cond_ret; }
 
 static void test_menu_ui_and_help(void) {
-    CHECK(V060_HELP_COUNT == 56, "exact 56 bilingual help notes");
+    CHECK(V060_HELP_COUNT == 52, "exact 52 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
     /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN */
@@ -119,34 +132,41 @@ static void test_menu_ui_and_help(void) {
 }
 
 static void test_emulora_e1_e2_e3(void) {
-    /* E1: Dedicated PC entry leaving Stock Neutral 100% untouched */
-    uint8_t neutral80[EM_E1_PARAMS_BYTES];
-    for (unsigned i = 0; i < EM_E1_PARAMS_BYTES; i++) neutral80[i] = (uint8_t)(i ^ 0x5Au);
-    EmE1Context e1;
-    CHECK(em_e1_init(&e1, neutral80), "e1 init");
-    atomic_store(&e1.armed, 1u);
-    atomic_store(&e1.u137_font_ok, 1u);
-
-    uint8_t rec_em[EM_E1_PC_REC_BYTES], rec_neu[EM_E1_PC_REC_BYTES];
-    memset(rec_em, 0xCC, sizeof rec_em);
-    memset(rec_neu, 0xDD, sizeof rec_neu);
-    uint32_t lid_morning = EM_E1_LID_MORNING, lid_neutral = EM_E1_LID_NEUTRAL;
-    CHECK(em_e1_on_u263_pc_rec(&e1, &lid_morning, rec_em, 0xA05000000ULL, false),
-          "U263 rewrites lid=0x0C");
-    CHECK(!em_e1_on_u263_pc_rec(&e1, &lid_neutral, rec_neu, 0xA05001000ULL, false),
-          "U263 leaves Stock Neutral untouched");
-    CHECK(rec_neu[0] == 0xDDu && rec_neu[EM_E1_PC_OFF_PARAMS0] == 0xDDu,
-          "Stock Neutral bytes completely unmodified");
-    CHECK(em_e1_u228_should_apply_2a(&e1, 0xA05000000ULL, rec_em, true),
-          "U228 applies .2A to tagged Emulora rec");
-    CHECK(!em_e1_u228_should_apply_2a(&e1, 0xA05001000ULL, rec_neu, true),
-          "U228 NEVER applies .2A to Stock Neutral");
-    CHECK(em_e1_text_override(&e1, EM_E1_TID_MORNING, true) != NULL, "E1 ZH label active");
-    CHECK(em_e1_nvm_enum_is_stock_safe(EM_E1_RAW_MORNING), "NVM 0x09 safe on stock reboot");
-    CHECK(!em_e1_safe_teardown(&e1, EM_E1_PAGE_053, 0u, NULL, NULL),
-          "E1 defers teardown inside 0x53");
-    CHECK(em_e1_safe_teardown(&e1, EM_E1_PAGE_ROOT_LV, 0u, NULL, NULL),
-          "E1 tears down cleanly at root 1590");
+    EmE1Context e1={.armed=1,.session=1};
+    uint8_t rec[E1_BYTES]="MORNING";
+    uint64_t desc=0x43f73050;
+    memcpy(rec+0x118,&desc,8); rec[0x110]=2; rec[0x111]=8;
+    uintptr_t address=(uintptr_t)rec;
+    const unsigned lr[]={0x40e97f40,0x40ef6eac,0x40ef6ea4};
+    for (unsigned i=0;i<3;i++) {
+        unsigned t=e1_begin(&e1,address,lr[i]), lid=i==2?62:12;
+        CHECK(t && e1_finish(&e1,address,lr[i],t,lid,1),"Morning getter tag");
+        CHECK(e1_match(&e1,address,i==0)==t && !e1_match(&e1,address,i!=0),"source bank isolation");
+        rec[84]^=1;
+        CHECK(!e1_match(&e1,address,i==0),"mutated PC rejected");
+        rec[84]^=1;
+        unsigned n=e1_begin(&e1,address,lr[i]);
+        CHECK(!e1_match(&e1,address,i==0),"reuse revokes previous tag first");
+        CHECK(!e1_finish(&e1,address,lr[i],n,lid-10,1),"Neutral excluded");
+        rec[0x110]=0xc2; rec[0x111]=3;
+        CHECK(!e1_finish(&e1,address,lr[i],n,lid,1),"Neutral type rejected");
+        rec[0x110]=2; rec[0x111]=8;
+        e1.session++;
+        CHECK(!e1_finish(&e1,address,lr[i],n,lid,1),"stale generation rejected");
+    }
+    CHECK(!e1_begin(&e1,address,0x40000000),"unknown caller never tagged");
+    uintptr_t y[0x410/8]={0};
+    uint8_t stock[E1_TABLE_BYTES],alt[E1_TABLE_BYTES];
+    for (unsigned pass=0;pass<2;pass++) {
+        uint8_t *data=pass?stock:alt;
+        e1_publish((uintptr_t)y,data);
+        unsigned at=0;
+        for (unsigned i=0;i<E1_CHANNELS;i++) {
+            CHECK(y[e1_offsets[i]/8]==(uintptr_t)(data+at),"publish and restore all ten pointers");
+            at+=e1_bytes(i);
+        }
+        CHECK(at==794,"exact .2A bytes");
+    }
 
     /* E2: Gate rejects NEF/burst/low-batt; runs bit-exact on main single-shot JPG */
     EmE2Config cfg = em_e2_default_config();
@@ -219,7 +239,32 @@ static void test_emulora_e1_e2_e3(void) {
     CHECK(!em_e3_is_apl_deadlock_state(0x01u), "AUDIOAPL state 1 is safe");
     CHECK(!em_e3_pool0_can_hold_pcm(7864320u, 4096u, true), "E3 protects Pool 0 floor");
     EmE3AudioEngine e3;
+    for (unsigned i=0;i<8;i++) ram.slots[i].pcm_ptr=0x1000+64*i;
     CHECK(em_e3_init(&e3, &ram, NULL, NULL), "E3 init");
+    static const uint8_t wav[48]={
+        'R','I','F','F',40,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,
+        0x80,0xbb,0,0,0,0xee,2,0,4,0,16,0,'d','a','t','a',4,0,0,0,1,0,1,0};
+    _Alignas(64) uint8_t pcm[64];
+    for (unsigned i=0;i<8;i++) {
+        char name[]="01_Test.WAV";
+        name[1]=(char)('8'-i);
+        CHECK(em_e3_catalog_add(&e3,name,wav,sizeof wav,pcm,sizeof pcm),"eight WAV slots");
+    }
+    CHECK(e3.catalog_count==8 && e3.catalog[0].filename[1]=='1',"WAV sort");
+    CHECK(em_e3_load_active_pcm(&e3,7,(uintptr_t)pcm,4,9000000,true),"E3 slot 8 load");
+    e3.enabled=1;
+    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_ARMED,"E3 active");
+    for (unsigned i=0;i<8;i++) CHECK(ram.slots[i].pcm_ptr==(uintptr_t)pcm,"E3 DMA");
+    ram.prop_2100_cont=1;
+    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_BYPASSED && !e3.slots_redirected,"E3 burst bypass");
+    ram.prop_2100_cont=0;
+    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_ARMED,"E3 resume");
+    ram.shtsnd_d8_lock=1;
+    CHECK(!em_e3_hot_eject_revert(&e3,&ram,false) && e3.slots_redirected &&
+          !ram.prop_220a_en,"pin during D8 DMA");
+    ram.shtsnd_d8_lock=0;
+    CHECK(em_e3_hot_eject_revert(&e3,&ram,false) && !e3.active_pcm_addr,"D8 drained");
+    for (unsigned i=0;i<8;i++) CHECK(ram.slots[i].pcm_ptr==0x1000+64*i,"E3 restore");
     CHECK(em_e3_resolve_sound_ptr(&ram, 8u) == ram.af_beep_slot8_guard, "AF beep slot 8 untouched");
     CHECK(em_e3_resolve_sound_ptr(&ram, 9u) == ram.ui_beep_slot9_guard, "UI beep slot 9 untouched");
 }
@@ -261,7 +306,6 @@ static void test_community_unlocks(void) {
     cfg.usb_c_unlock = 1u;
     cfg.focus_box_color = F2_AF_COLOR_CYAN;
     cfg.focus_box_border = 1u;
-    cfg.disable_auto_dx = 1u;
     cfg.hl_extra_sixths = 12;
     cfg.fn3_action = FN3_ACTION_EMULORA_PREVIEW;
     uint8_t v2[32];
@@ -278,13 +322,19 @@ static void test_community_unlocks(void) {
 
     /* F1: USB-C unlock obeys MTP busy & UVC passthrough */
     uint8_t mtp_a = 0, mtp_b = 0;
-    uint32_t ptp_host = 1;
+    uint32_t ptp_host = 0;
     UsbCUnlockCtx uctx;
     usb_c_unlock_init(&uctx, &gate, mock_usb_mode, mock_ptp_host, mock_usb_conn,
                       mock_movie_usb, &mtp_a, &mtp_b, &ptp_host);
     s_usb_mode = Z5II_USB_MODE_MTP_PTP;
     CHECK(usb_c_hook_pb_ok(&uctx) == 1u, "F1 unblocks playback when USB idle");
     CHECK(usb_c_hook_subview_connected(&uctx) == 0u, "F1 unblocks subview when USB idle");
+    ptp_host=1;
+    CHECK(!usb_c_hook_pb_ok(&uctx),"active host blocked");
+    ptp_host=0;
+    uctx.mtp_busy_b=NULL;
+    CHECK(!usb_c_hook_pb_ok(&uctx),"unreadable MTP flag blocked");
+    uctx.mtp_busy_b=&mtp_b;
     mtp_a = 1u;
     CHECK(usb_c_hook_pb_ok(&uctx) == 0u, "F1 restores lock when MTP busy");
     mtp_a = 0u;
@@ -293,11 +343,11 @@ static void test_community_unlocks(void) {
           "F1 preserves UVC webcam mode");
 
     /* F2: Focus box color remaps idle states ONLY, preserves green locked & red warn */
-    uint8_t pal0[256 * 4];
-    memset(pal0, 0, sizeof pal0);
-    uint8_t *pals[1] = { pal0 };
+    uint8_t pal[14][1024],*pals[14];
+    memset(pal,0x52,sizeof pal);
+    for (unsigned i=0;i<14;i++) pals[i]=pal[i];
     FocusBoxColorCtx f2;
-    focus_box_init(&f2, &gate, mock_f2_draw, pals, 1u, false);
+    focus_box_init(&f2, &gate, mock_f2_draw, pals, 14u, false);
     CHECK(focus_box_filter_state_color(&f2, 0u, Z5II_AF_LOGIC_IDLE_RED) == Z5II_AF_LOGIC_WHITE_SLOT,
           "F2 remaps idle state 0");
     CHECK(focus_box_filter_state_color(&f2, 3u, Z5II_AF_LOGIC_LOCK_GREEN) == Z5II_AF_LOGIC_LOCK_GREEN,
@@ -311,12 +361,11 @@ static void test_community_unlocks(void) {
     CHECK(s_f2_draw_calls == 2u && s_f2_last_color == Z5II_PAL_CYAN_NORM,
           "F2 draws 1px black border + cyan core");
 
-    /* F3A: Disable Auto DX Crop + instant card-eject revert */
-    DxLensState lens = { .dx_lens_attached = true, .stock_dx_exception = false, .user_selected_area = Z5II_AREA_FX };
-    DxDecision dx_dec;
-    dx_fx_evaluate(&gate, &lens, &dx_dec);
-    CHECK(dx_dec.effective_area == Z5II_AREA_FX && !dx_dec.menu_grayed_out,
-          "F3A unlocks FX on DX lens");
+    const uint8_t expected[2][8]={{0,255,255,255,0,63,63,255},{0xb2,0xab,1,255,0x2c,0x8a,0x61,255}};
+    for (unsigned i=0;i<14;i++)
+        CHECK(!memcmp(pal[i]+4*Z5II_PAL_CYAN_NORM,expected[i>=7],8),"cyan RGBA and Q20 YCbCrA");
+    focus_box_restore(&f2);
+    for (unsigned i=0;i<sizeof pal;i++) CHECK(((uint8_t *)pal)[i]==0x52,"exact palette restoration");
 
     /* F3B: Highlight-weighted metering +-2.0 EV clamped +-3.0 EV, highlight mode only */
     HlMeteringCtx hl;
@@ -335,6 +384,7 @@ static void test_community_unlocks(void) {
     fn3_combo_init(&fn3, &gate);
     uint8_t rep[Z5II_SWITCH_REPORT_LEN], copy[Z5II_SWITCH_REPORT_LEN];
     memset(rep, 0, sizeof rep);
+    rep[38]=3; /* persistent mode switch */
     uint32_t sw0 = Z5II_SW0_FN1, sw2 = Z5II_SW2_FN2;
     memcpy(rep + 0, &sw0, 4);
     CHECK(fn3_combo_filter_report(&fn3, rep, copy) == rep, "single Fn1 passes straight through");
@@ -351,11 +401,19 @@ static void test_community_unlocks(void) {
     CHECK((out_sw0 & Z5II_SW0_RELEASE_HALF) != 0u && fn3.mailbox.priority_aborts == 1u,
           "shutter overrides chord immediately with shutter bit intact");
 
+    CHECK(!fn3_combo_consume_action(&fn3),"consume once");
+    for (unsigned i=16;i<52;i++) {
+        fn3_combo_init(&fn3,&gate);
+        memset(rep,0,sizeof rep);
+        (void)fn3_combo_filter_report(&fn3,rep,copy);
+        sw0=Z5II_SW0_FN1;
+        memcpy(rep,&sw0,4); memcpy(rep+8,&sw2,4); rep[i]=3;
+        CHECK(fn3_combo_filter_report(&fn3,rep,copy)==rep &&
+              !fn3_combo_consume_action(&fn3),"dial delta or switch edge outranks chord");
+    }
     /* Card-eject instantly disables ALL gates */
     unlocks_gate_on_card_eject(&gate);
     CHECK(!unlocks_gate_is_live(&gate), "card eject drops unlocks gate");
-    dx_fx_evaluate(&gate, &lens, &dx_dec);
-    CHECK(dx_dec.effective_area == Z5II_AREA_DX, "card eject instantly reverts DX crop to stock");
 }
 
 static void noop_cache(const void *p, size_t n) { (void)p; (void)n; }
@@ -366,9 +424,94 @@ static bool mock_le_acq(void *c, uint32_t m) { (void)c; (void)m; return g_le_p0_
 static void mock_le_rel(void *c) { (void)c; }
 static void *mock_le_alloc(size_t b, void *c) { (void)c; return calloc(1, b); }
 static void mock_le_free(void *p, size_t b, void *c) { (void)b; (void)c; free(p); }
-static int mock_le_vg(void *c, const Le720VgCmd *cmd) { (void)c; (void)cmd; g_le_vg_submits++; return 0; }
-static void mock_le_inv(void *c, uint32_t arg) { (void)c; (void)arg; g_le_lv_inv++; }
+static bool expect_clear;
+static int mock_le_vg(void *c, const Le720VgCmd *cmd) { (void)c; CHECK(cmd->flag_36==expect_clear,"SRC only for clear"); g_le_vg_submits++; return 0; }
+static bool mock_le_inv(void *c, uint32_t arg) { (void)c; (void)arg; g_le_lv_inv++; return true; }
 static bool mock_le_va(void *c, uint64_t va, size_t n) { (void)c; (void)n; return va != 0; }
+
+static C120Descriptor native_desc[2];
+static uintptr_t native_callbacks[2][5],native_actions[]={0x4398c660,0x439c2f40};
+static V060NativeEvent actions[16];
+static V060NativeRow original_rows[2][7];
+const void *grid9_map(uintptr_t a) {
+    switch (a) {
+    case 0xa028bc0f0ull: return &native_desc[0];
+    case 0xa028bdae0ull: return &native_desc[1];
+    case 0xa028eee68ull: return native_callbacks[0];
+    case 0xa028f0088ull: return native_callbacks[1];
+    case 0x4393b124: return original_rows[0];
+    case 0x4394df7c: return original_rows[1];
+    case 0x4393b200: return &native_actions[0];
+    case 0x4394e0b0: return &native_actions[1];
+    case 0x4398c660: case 0x439c2f40: return actions;
+    default: abort();
+    }
+}
+static uint32_t summary(uint32_t kind,const char *text,uint32_t slot,uint32_t limit,uintptr_t widget) {
+    CHECK(kind==1 && (uintptr_t)text==0x42a06e2e && slot==0x3a && limit==0x25 &&
+          widget==UINT64_C(0xa61234567),"summary x0..x4 preserved with ROM text");
+    return 123;
+}
+static void test_grid9(void) {
+    V060NativePage pages[2]={0},saved[2];
+    Grid9State g={0};
+    actions[5].event=0x2b2; actions[6].event=0x2b7; actions[11].event=0x2da;
+    for (unsigned m=0;m<2;m++) {
+        pages[m].identity=(m?0x21fu:0x1ccu)<<16;
+        pages[m].descriptor=m?0xa028bdae0ull:0xa028bc0f0ull;
+        pages[m].callbacks=m?0xa028f0088ull:0xa028eee68ull;
+        native_callbacks[m][0]=m?0x40532d18:0x4052d5c0;
+        native_desc[m].d.count=m?7:5;
+        native_desc[m].d.rows=m?0x4394df7c:0x4393b124;
+        native_desc[m].d.events=m?0x4394e0b0:0x4393b200;
+        for (unsigned j=0;j<native_desc[m].d.count;j++) original_rows[m][j].word[6]=(m?0x3288:0x3282)+j;
+    }
+    memcpy(saved,pages,sizeof pages);
+    C120Descriptor backup[2]; memcpy(backup,native_desc,sizeof backup);
+    CHECK(grid9_publish(&g,pages,pages+1),"native page clones");
+    CHECK(grid9_summary(&g,summary,1,"unused",0x3a,0x25,0xa61234567ull)==123,"stock w0");
+    for (unsigned m=0;m<2;m++) {
+        pages[m].selected=2; pages[m].tail=m?2:6;
+        uintptr_t context[2]={(uintptr_t)&pages[m],0};
+        uint32_t (*act)(uintptr_t)=(void *)g.shadow[m].events[m?6:11].callback;
+        CHECK(act((uintptr_t)context)==1,"top + cursor activate");
+        CHECK(grid9_read(&g,m?0x02001869:0x02001801,1)==(m?4u:8u),"mode-specific property");
+    }
+    CHECK(grid9_unpublish(&g) && !memcmp(saved,pages,sizeof saved) &&
+          !memcmp(backup,native_desc,sizeof backup) && !g.selection[0] && !g.selection[1],
+          "both pages and descriptors byte-exact, borrowed values clamped");
+}
+static uintptr_t font_engine[0x4800/8],font_face[5]={0,0,0,0x42a9240a,319432},ext[2];
+static int stock_rc;
+static int stock_main(void *engine,void *face) { ((uintptr_t *)engine)[0xe8/8]=(uintptr_t)face; return stock_rc; }
+static int stock_slot(void *engine,void *face,unsigned n) {
+    CHECK(n==1,"Slot 1 only");
+    ((uintptr_t *)engine)[0xf0/8]=(uintptr_t)face;
+    return 0;
+}
+static void *stock_open(void *engine,unsigned kind,const void *data,unsigned bytes) {
+    CHECK(!kind && data && bytes==42570,"open validated HIF");
+    ext[1]=(uintptr_t)engine;
+    return ext;
+}
+static void stock_forget(void *cache,void *face) {
+    CHECK(cache==font_engine+0x4798/8 && (face==font_face || face==ext),"cache owner");
+}
+static void test_font_drain(uint8_t *data) {
+    static _Alignas(64) FontV060Pool p;
+    FontV060Api api={stock_main,stock_slot,stock_open,stock_forget};
+    CHECK(sizeof p+64==42944 && font_v060_prepare_deferred(&p,&api,data,42570,4),"tight-fit HIF");
+    stock_rc=7;
+    CHECK(font_v060_slot1_router(font_engine,font_face)==7 && !p.hdr.s.bound,"stock w0");
+    stock_rc=0;
+    font_engine[0xf0/8]=42;
+    CHECK(!font_v060_slot1_router(font_engine,font_face) && font_engine[0xf0/8]==42,"preserve foreign slot");
+    font_engine[0xf0/8]=0;
+    CHECK(!font_v060_slot1_router(font_engine,font_face) && p.hdr.s.bound==1,"consumer binds");
+    CHECK(!font_v060_withdraw(0) && font_engine[0xf0/8]==(uintptr_t)ext,"SysC only retires");
+    CHECK(!font_v060_slot1_router(font_engine,font_face) && !font_engine[0xf0/8] &&
+          font_v060_withdraw(1) && !font_v060_release_unused(),"consumer unbind, no unconfirmed free");
+}
 
 static void test_viewfinder_longexp_grid9_font(void) {
     /* DU1 Coordinator: Battery + Focal HUD + 4-Mode Guides coexist with 0 collisions */
@@ -402,8 +545,26 @@ static void test_viewfinder_longexp_grid9_font(void) {
     size_t nonzero_alpha = 0;
     for (size_t i = 0; i < (size_t)W * H; i++) if (alp[i]) nonzero_alpha++;
     CHECK(nonzero_alpha == 0u, "DU1 coordinator wipe leaves 0 residual pixels");
+    alp[BATT_HUD_Y*W+BATT_HUD_X]=0xff;
+    CHECK(vf_du1_coord_tick(&coord,&in,&surf,&vp,noop_cache,noop_cache) &&
+          coord.batt.paints==2 && coord.batt.collisions==1,"LV icon avoids battery");
+    vf_du1_coord_wipe_all(&coord,true,&surf,noop_cache,noop_cache);
+    CHECK(alp[BATT_HUD_Y*W+BATT_HUD_X]==0xff,"stock alpha untouched");
     free(yuv);
     free(alp);
+    for (unsigned dev=1;dev<=4;dev+=3) for (unsigned slot=0;slot<3;slot++) {
+        unsigned x=dev==1?1024:1280,h=dev==1?682:960;
+        VfL1Query q={.width=x,.stride=x,.height=h,.area=x*h,.format=5,
+            .base=0xa1e4fe400ull+slot*0x384000,.descriptor=0xa02f97058ull+slot*0x4c0};
+        uintptr_t a=q.base+2*x*h;
+        CHECK(vf_l1_surface(&surf,dev,&q,q.descriptor,a) && (uintptr_t)surf.alpha==a,
+              "C120 native L1 all banks");
+        CHECK(!vf_l1_surface(&surf,dev,&q,q.descriptor+8,a) &&
+              !vf_l1_surface(&surf,dev,&q,q.descriptor,a+1) &&
+              !vf_l1_surface(&surf,2,&q,q.descriptor,a),"L1 rejects torn and HDMI");
+        q.format=6;
+        CHECK(!vf_l1_surface(&surf,dev,&q,q.descriptor,a),"MMIO format is not query format");
+    }
 
     /* LongExp 720x280 Bridge: rejects <2.0s, runs d7/Bulb, clears & frees to 0 B */
     CHECK(le_z5ii_shutter_raw_to_ds(-12) == 0u, "LongExp ignores <2.0s");
@@ -427,23 +588,16 @@ static void test_viewfinder_longexp_grid9_font(void) {
     CHECK(le_z5ii_on_u65_event(&br, msg, &live), "LongExp U65 queues start");
     (void)le_z5ii_bridge_tick(&br, &live, NULL);
     CHECK(br.frames_drawn >= 1u && br.pool0_held == 1u, "LongExp draws frame & holds P0_LONGEXP");
+    expect_clear=true;
+    live.vg_ctx=0;
+    le_z5ii_bridge_drain(&br,&live);
+    CHECK(br.pool0_held && !br.clears_emitted,"no release on missing VG handle");
+    live.vg_ctx=0xA05000100ULL;
     le_z5ii_bridge_drain(&br, &live);
     CHECK(br.pool0_held == 0u && br.clears_emitted >= 1u && br.lv_invalidations >= 1u,
           "LongExp drain emits SRC clear, LV invalidate, and releases P0_LONGEXP");
 
-    /* Grid 9 U82 (U83=0) */
-    Grid9State g9;
-    CHECK(grid9_init(&g9) == 1, "Grid9 init");
-    g9.enabled = 1u;
-    g9.photo_sel = 7u; /* extended 9-grid value */
-    CHECK(grid9_hook_u71_prop_read(&g9, GRID9_PROP_PHOTO_D16, 0u) == 7u,
-          "Grid9 U71 returns extended value");
-    char gbuf[64];
-    CHECK(grid9_cfg_format(&g9, gbuf, sizeof gbuf) > 0, "Grid9 cfg format");
-    Grid9State g9b;
-    grid9_init(&g9b);
-    CHECK(grid9_cfg_parse(&g9b, gbuf, strlen(gbuf)) == 1 && g9b.photo_sel == 7u,
-          "Grid9 cfg roundtrip");
+    test_grid9();
 
     /* Real 120-glyph FONT_V060.HIF SHA-256 verification */
     FILE *fp = fopen("build/v060-assets/FONT_V060.HIF", "rb");
@@ -455,6 +609,7 @@ static void test_viewfinder_longexp_grid9_font(void) {
         CHECK(nread == FONT_V060_PACK_BYTES, "FONT_V060.HIF exact 42,570 B");
         CHECK(font_v060_verify_sha256(fbuf, nread) == 1,
               "FONT_V060.HIF matches pinned 120-glyph SHA-256");
+        test_font_drain(fbuf);
         fbuf[100] ^= 1u;
         CHECK(font_v060_verify_sha256(fbuf, nread) == 0,
               "corrupted FONT_V060.HIF rejected by SHA-256");

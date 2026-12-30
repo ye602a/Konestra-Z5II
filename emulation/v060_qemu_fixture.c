@@ -3,7 +3,8 @@
  * Never packaged into .zplugin or SD runtimes.
  *
  * V60_MODE == 1: UI + Chinese CJK + Native [?] Page 7 Help + SLOT(7) Hot-Eject guard
- * V60_MODE == 2: AF ZSP2 (V4.1_B) -> ZSB1 (S05_C) -> steady-state Z_DEFERRED (18) -> Hot-Eject
+ * V60_MODE == 2: AF ZSP2 (V4.1_B) -> early S05_C request durably deferred
+ * V60_MODE == 7: cold S05_C -> steady-state S01 request deferred -> Hot-Eject
  * V60_MODE == 3: Cold-reboot verification after Z_DEFERRED saved AF.CFG (slot 1)
  * V60_MODE == 4: Dev cold-boot + Chinese CJK (no eject; UI survey only)
  */
@@ -74,17 +75,22 @@ void fixture(void) {
             /* Supply 85% battery reader (QEMU has no I2C battery) keeping floor=11 intact */
             *(volatile uintptr_t *)(guard + POWER_DELTA + 8) = (uintptr_t)battery_stub;
 
-#if V60_MODE == 1 || V60_MODE == 4
+#if V60_MODE == 1 || V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6
             /* Switch stock language property to Simplified Chinese (26 -> language 8) */
             unsigned lang_ok = ((unsigned (*)(unsigned, unsigned))0x403f8d48)(0x02001b00, 26);
             if (lang_ok == 1) ((void (*)(void))0x403fb0e4)();
             atomic_store(mail + 1, lang_ok);
-#if V60_MODE == 4
+#if V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6
+            const volatile unsigned *log=(const volatile unsigned *)(guard+AF_LOG);
+            uintptr_t owner=*(const volatile uintptr_t *)(control+0x780);
+            const volatile unsigned *diag=(const volatile unsigned *)(owner+0x3880);
+            volatile unsigned *s1=(volatile unsigned *)(alias+0x980);
+            s1[0]=log[1]; s1[1]=log[3]; s1[2]=diag[41]; s1[3]=log[7];
             atomic_store(mail, 1u);
             break;
 #else
             /* Wait for host mcu-keys navigation to toggle USB-C ON (gate+0x10==1)
-             * and move cursor to W_SYSTEM row 2 ("关闭自动 DX 裁切") inside Page 1588. */
+             * and move cursor to W_SYSTEM row 2 ("亮部重点测光补偿") inside Page 1588. */
             const uintptr_t page_hello = 0xa028f9fc0ull + 96u * 1588u;
             const uintptr_t page_help  = 0xa028f9fc0ull + 96u * 7u;
             const uintptr_t slim_va    = guard + SLIM_DELTA;
@@ -143,7 +149,7 @@ void fixture(void) {
             break;
 #endif
 
-#elif V60_MODE == 2
+#elif V60_MODE == 2 || V60_MODE == 7
             {
                 const volatile unsigned *log = (const volatile unsigned *)(guard + AF_LOG);
                 typedef _Bool (*Snapshot)(void *, unsigned);
@@ -155,6 +161,7 @@ void fixture(void) {
                 volatile unsigned *s3 = (volatile unsigned *)(alias + 0x9c0);
                 unsigned wire[34];
 
+#if V60_MODE == 2
                 /* Stage 1: Cold boot auto-activates S01 (V4.1_B ZSP2) */
                 for (unsigned j = 0; j < 500 && (log[1] != 1 || log[2]); j++) sleep_ms(10);
                 s1[0] = log[1]; s1[1] = log[3];
@@ -170,6 +177,11 @@ void fixture(void) {
                     for (unsigned j = 0; j < 700 && (log[2] || (log[1] != 2 && !log[3])); j++)
                         sleep_ms(15);
                 }
+                s2[0]=log[1]; s2[1]=log[3]; s2[2]=log[6]; s2[3]=log[7]; s2[4]=diag[41];
+                atomic_store(mail,2u);
+#else
+                /* Same exFAT volume, now booted from the deferred S02 intent. */
+                for (unsigned j = 0; j < 500 && (log[1] != 2 || log[2]); j++) sleep_ms(10);
                 unsigned pay_len = *(const volatile unsigned *)0xa013cc020ull;
                 unsigned tot_len = *(const volatile unsigned *)0xa013cc028ull;
                 unsigned tail_bad = 0, hdr_ok = 1;
@@ -191,7 +203,7 @@ void fixture(void) {
                 /* Allow C120 shell to settle (Pool 0 drops below ~9.05 MiB) */
                 sleep_ms(17000);
 
-                /* Stage 3: Steady-state switch S02 -> S01 -> expect Z_DEFERRED (18) saving AF.CFG */
+                /* Stage 3: Steady-state switch S02 -> S01 -> expect Z_DEFERRED (26) saving AF.CFG */
                 if (((_Bool (*)(unsigned))(guard + SELECT_DELTA))(1)) {
                     for (unsigned j = 0; j < 400 && log[2]; j++) sleep_ms(15);
                 }
@@ -206,6 +218,7 @@ void fixture(void) {
                 unsigned rc = send_eject_27(control);
                 atomic_store(mail + 1, rc);
                 atomic_store(mail, rc == 0x7d5a ? 27u : 99u);
+#endif
             }
             break;
 

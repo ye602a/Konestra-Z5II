@@ -9,6 +9,7 @@ void focus_box_init(FocusBoxColorCtx *ctx,
     if (!ctx) {
         return;
     }
+    for (unsigned i=0;i<14;i++) ctx->owner[i]=NULL;
     ctx->gate                  = gate;
     ctx->stock_draw_rect       = stock_draw_rect;
     ctx->palette_ptrs          = palette_ptrs;
@@ -66,9 +67,9 @@ static bool ptr_is_writable_palette(const FocusBoxColorCtx *ctx, const uint8_t *
         return true;
     }
     uintptr_t addr = (uintptr_t)p;
-    return (addr >= (uintptr_t)Z5II_DRAM_PTR_MIN) &&
-           (addr < (uintptr_t)Z5II_DRAM_PTR_MAX) &&
-           ((addr & 3u) == 0u);
+    uintptr_t base = UINT64_C(0xA1A518400);
+    if (addr >= UINT64_C(0xE00000000)) addr -= UINT64_C(0x400000000);
+    return addr >= base && addr <= base+13*0x400 && !(addr & 0x3ff);
 }
 
 static void clean_dcache_line_if_arm64(const void *addr) {
@@ -85,38 +86,49 @@ static void dsb_if_arm64(void) {
 #endif
 }
 
-uint32_t focus_box_seed_cyan_palettes(FocusBoxColorCtx *ctx) {
-    if (!ctx || !ctx->palette_ptrs || ctx->palette_count == 0u) {
-        return 0u;
-    }
-    uint32_t seeded = 0u;
-    for (uint32_t i = 0u; i < ctx->palette_count; ++i) {
-        uint8_t *pal = ctx->palette_ptrs[i];
-        if (!ptr_is_writable_palette(ctx, pal)) {
-            continue;
+static const uint8_t cyan[2][8] = {
+    {0,255,255,255, 0,63,63,255},
+    {0xb2,0xab,1,255, 0x2c,0x8a,0x61,255}
+};
+
+void focus_box_restore(FocusBoxColorCtx *ctx) {
+    for (unsigned i=0;i<ctx->palette_count;i++) {
+        uint8_t *p=ctx->owner[i];
+        if (!p) continue;
+        bool owned=true;
+        for (unsigned j=0;j<8;j++) owned &= p[j]==cyan[i>=7][j];
+        if (owned) {
+            for (unsigned j=0;j<8;j++) p[j]=ctx->saved[i][j];
+            if ((uintptr_t)p < UINT64_C(0xE00000000)) clean_dcache_line_if_arm64(p);
         }
-        /* Entry 30: Vivid Cyan 0x00FFFFFF (R=0x00, G=0xFF, B=0xFF, A=0xFF) */
-        uint8_t *e30 = pal + (Z5II_PAL_CYAN_NORM * 4u);
-        e30[0] = 0x00u;
-        e30[1] = 0xFFu;
-        e30[2] = 0xFFu;
-        e30[3] = 0xFFu;
-
-        /* Entry 31: Warm Display Cyan 0x003F3FFF (matches Nikon 1/4 warm dimming) */
-        uint8_t *e31 = pal + (Z5II_PAL_CYAN_WARM * 4u);
-        e31[0] = 0x00u;
-        e31[1] = 0x3Fu;
-        e31[2] = 0x3Fu;
-        e31[3] = 0xFFu;
-
-        clean_dcache_line_if_arm64(e30);
-        seeded++;
+        ctx->owner[i]=NULL;
     }
-    if (seeded > 0u) {
-        dsb_if_arm64();
-        ctx->cyan_palette_seeded = true;
+    dsb_if_arm64();
+    ctx->cyan_palette_seeded=false;
+}
+
+uint32_t focus_box_seed_cyan_palettes(FocusBoxColorCtx *ctx) {
+    if (!ctx || !ctx->palette_ptrs || !ctx->palette_count) return 0;
+    for (unsigned i=0;i<ctx->palette_count;i++) {
+        uint8_t *pal=ctx->palette_ptrs[i];
+        uintptr_t va=(uintptr_t)pal;
+        if (!ptr_is_writable_palette(ctx,pal) ||
+            (ctx->strict_dram_ptr_check &&
+             (va & ~UINT64_C(0x400000000)) != UINT64_C(0xA1A518400)+0x400*i)) return 0;
     }
-    return seeded;
+    for (unsigned i=0;i<ctx->palette_count;i++) {
+        uint8_t *p=ctx->palette_ptrs[i]+4*Z5II_PAL_CYAN_NORM;
+        if (ctx->owner[i]) continue;
+        for (unsigned j=0;j<8;j++) {
+            ctx->saved[i][j]=p[j];
+            p[j]=cyan[i>=7][j];
+        }
+        ctx->owner[i]=p;
+        if ((uintptr_t)p < UINT64_C(0xE00000000)) clean_dcache_line_if_arm64(p);
+    }
+    dsb_if_arm64();
+    ctx->cyan_palette_seeded=true;
+    return ctx->palette_count;
 }
 
 void focus_box_expand_rect_1px(const F2ScreenDims *dims,

@@ -21,8 +21,8 @@ V060_HELP(HOME_AF,
     "Manage SD-loaded FurryKON AF subject\nmodels (slots 1-8), BH-02d tracking, and\ncustom icon. All stock subjects remain\navailable.")
 
 V060_HELP(HOME_COLOR,
-    u"Emulora (Spektra) 物理胶片\n模拟中心：配置实时取景配方、\n强度、淡色、色温、独立优化\n校准入口、成片卤晕颗粒与快\n门音。",
-    "Emulora (Spektra) film simulation:\nconfigure live preview stock, strength,\ntone, warmth, Picture Control entry,\nstill halation/grain, date, and sound.")
+    u"Emulora (Spektra) 物理胶片\n模拟中心：配置实时取景配方、\n强度、淡色、色温、独立优化\n校准入口与快门音。",
+    "Emulora (Spektra) film simulation:\nconfigure live preview stock, strength,\ntone, warmth, Picture Control entry,\nand shutter sound.")
 
 V060_HELP(HOME_SHOOT,
     u"配置取景器与背屏显示增强：\n电量百分比、实时焦距、构图\n参考线、原厂 9 档网格、长曝\n游标与对焦框配色。",
@@ -33,8 +33,8 @@ V060_HELP(HOME_WIRELESS,
     "On-camera wireless transfer: WebDrop\nQR browser pull, LocalSend v2 LAN push,\nand Protect-to-Fly background queue.")
 
 V060_HELP(HOME_SYSTEM,
-    u"机身按键与边界扩展：PC 英文\n键盘、USB-C 回放解锁、关闭\n自动 DX 裁切、高亮测光微调\n与 Fn1+Fn2 组合快捷键。",
-    "Camera controls and limits: QWERTY\ninput, USB-C playback unlock, auto DX\ncrop override, highlight metering bias,\nand Fn1+Fn2 virtual Fn3.")
+    u"机身按键与边界扩展：PC 英文\n键盘、USB-C 回放解锁、\n高亮测光微调\n与 Fn1+Fn2 组合快捷键。",
+    "Camera controls and limits: QWERTY\ninput, USB-C playback unlock,\nhighlight metering bias,\nand Fn1+Fn2 virtual Fn3.")
 
 V060_HELP(HOME_SAFE,
     u"开启后在卡上写入 SAFE.FLG，\n下次开机暂停加载所有扩展模\n块并恢复纯原厂运行。\n若升级后出现异常，可随时开\n启应急自救。",
@@ -45,8 +45,8 @@ V060_HELP(HOME_ABOUT,
     "View Konestra-Z5II version, Fenestra\nopen base, and community project links.")
 
 V060_HELP(HOME_DEV,
-    u"开发者调试页：查看 2A 实时\n预览统计、主体服务状态与演\n示模块入口。\n仅开发版构建显示此菜单。",
-    "Developer diagnostics: 2A preview hook\ncounters, ZSP status, and demo module\ntriggers. Shown on Dev builds only.")
+    u"查看主体服务、取景与实时\n预览的状态。仅开发版显示。",
+    "View AF, live view and preview status.\nAvailable in development builds only.")
 
 /* Subpage 0: W_AF (FurryKON AF) */
 V060_HELP(AF_SLOT0,
@@ -105,18 +105,6 @@ V060_HELP(COLOR_PC_ENTRY,
 V060_HELP(COLOR_HIDE_C20,
     u"隐藏尼康菜单与 i 菜单中 20\n个预设创意优化校准，缩短滚\n动列表，方便快速切换常用与\n自定义配方。不修改已拍照片。",
     "Hide Nikon's 20 preset Creative Picture\nControls from menus and i-menu for\nfaster browsing. Non-destructive and\nreverts on card removal.")
-
-V060_HELP(COLOR_HALATION,
-    u"在单拍成片高光边缘叠加模拟\n胶片片基反光产生的局部暖红\n卤晕效果。\n仅作用于直出 JPG，RAW (\n.NEF) 原封不动。",
-    "Add subtle red-amber highlight bloom\nsimulating film base halation on stills.\nApplied to still JPG only; RAW (.NEF)\nremains 100% untouched.")
-
-V060_HELP(COLOR_GRAIN,
-    u"为单拍直出成片添加随亮度密\n度变化的有机胶片颗粒（细腻\n/ 标准 / 粗粒）。\n仅作用于直出 JPG，RAW (\n.NEF) 原封不动。",
-    "Add luminance-responsive organic film\ngrain (Fine / Medium / Coarse) on stills.\nApplied to still JPG only; RAW (.NEF)\nremains 100% untouched.")
-
-V060_HELP(COLOR_DATE,
-    u"在单拍直出成片右下角印制复\n古 7 段数码胶片日期（'YY MM\nDD 或 YYYY.MM.DD）。\n仅作用于直出 JPG，RAW (\n.NEF) 原封不动。",
-    "Imprint a retro 7-segment film date\nstamp ('YY MM DD or YYYY.MM.DD) on\nstills. Applied to still JPG only; RAW\n(.NEF) remains 100% untouched.")
 
 V060_HELP(COLOR_WAV,
     u"用存储卡自定义短音频（<=600\nms）替换单拍电子快门与过片\n机械声。\n连拍、静音、录像与慢门自动\n退回原厂防卡死。",
@@ -189,10 +177,6 @@ V060_HELP(SYS_USBC,
     u"连接 USB-C 电脑或供电线时解\n除机身回放与菜单操作锁定，\n支持边供电或联机边审片与调\n参。不影响标准 MTP 文件传输。",
     "Unlock camera playback and menus while\nconnected over USB-C to a PC or power\nsupply. Standard MTP transfers continue\nto work normally.")
 
-V060_HELP(SYS_NO_DX,
-    u"安装 APS-C (DX) 镜头时不再\n强制自动裁切为 DX，允许使用\n全画幅 FX 区域拍摄。\n注意：小像场 DX 镜头在全幅\n下会有明显暗角。",
-    "Stop auto-switching to DX crop when a\nDX lens is mounted, letting you shoot\nfull FX area. Note: most DX lenses show\nheavy mechanical vignetting on FX.")
-
 V060_HELP(SYS_HL_METER,
     u"将尼康高亮重点测光基准微调\n范围从原厂±1 EV 扩展至 ±2\nEV（0.5 EV 步进）。\n保护高光不溢出时可更灵活控\n制整体亮度。",
     "Extend Highlight-weighted metering bias\nbeyond stock +/-1 EV up to +/-2 EV (0.5 EV\nsteps) for finer highlight protection.")
@@ -223,17 +207,17 @@ V060_HELP(ABOUT_REPO,
     "Public source code and documentation:\ngithub.com/ye602a/Konestra-Z5II")
 
 /* Subpage 6: W_DEV (Dev build only) */
-V060_HELP(DEV_DEMO,
-    u"启动或暂停演示模块 (\ndemo.wlm) 画面测试，用于核\n验原生场景队列与按键路由。",
-    "Start or pause demo.wlm scene rendering\nto verify native display queue and input\nrouting.")
+V060_HELP(DEV_POOL,
+    u"显示当前 Pool 0 可用空间。\n按 OK 更新。",
+    "Shows free bytes in Pool 0.\nPress OK to refresh.")
 
-V060_HELP(DEV_HELLO,
-    u"触发 hello.wlm 测试动作并\n累加计数，核验跨模块事件投\n递与异步刷新。",
-    "Dispatch an activate event to hello.wlm\nand increment its press counter.")
+V060_HELP(DEV_HUD,
+    u"查看取景画面、显示位置、\n显示次数与最后错误。",
+    "Shows live page, surface, last error,\nalpha collisions and paint count.")
 
 V060_HELP(DEV_ZSP,
-    u"显示后台主体目录加载器当前\n运行状态，按 OK 强制刷新当\n前调试页计数。",
-    "Shows background ZSP catalog service\nstatus. Press OK to refresh diagnostic\ncounters.")
+    u"当前主体、结果、选项、\n可用空间和 BHP1 次数。",
+    "Shows AF slot, result, options,\nlow water and BHP1 counts.")
 
 V060_HELP(DEV_STAT,
     u"只读 2A 实时预览引擎底层诊\n断指标：调用次数、自然命中、\n替换次数、掩码与控制字。",

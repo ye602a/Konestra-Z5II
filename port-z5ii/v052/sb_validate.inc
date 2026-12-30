@@ -43,8 +43,8 @@ static inline bool sb_fp16_clean(uint16_t word) {
 static enum zsp_result sb_finish_args(struct sb_validator *v) {
     uint16_t op=v->op;
     if (op==0x4400u) {
-        if (((v->args[0]&(v->args[0]>>1))&0x5555u) ||
-            ((v->args[1]&(v->args[1]>>1))&0x5555u)) return Z_GRAPH;
+        static const uint16_t leaky[7]={0xaaaa,0xaaaa,0,0x3333,0x3333,0x3333,0x3333};
+        for (unsigned i=0;i<7;i++) if (v->args[i]!=leaky[i]) return Z_GRAPH;
         v->has_nonlin=true;
         v->mode=SB_MODE_OP;
         return Z_OK;
@@ -123,8 +123,8 @@ static enum zsp_result sb_finish_args(struct sb_validator *v) {
             v->acc_src=(uint8_t)src;
             v->in_acc=true;
         } else if (ow!=v->acc_ow || oh!=v->acc_oh || src!=v->acc_src) return Z_GRAPH;
-        if (last) {
-            if (!v->has_nonlin) return Z_GRAPH;
+        {
+            if (last && !v->has_nonlin) return Z_GRAPH;
             unsigned dst=1u-src;
             unsigned dx=v->args[1]>>8, dy=v->args[1]&0xffu;
             unsigned dmax=dst ? SB_BANK1_MAX_X:SB_BANK0_MAX_X;
@@ -143,7 +143,7 @@ static enum zsp_result sb_step_word(struct sb_validator *v, uint16_t word,
     if (v->mode==SB_MODE_COEFF) {
         if (!sb_fp16_clean(word)) return Z_FP16;
         if (--v->coeff_left==0u) {
-            if (v->close_after_coeff) v->in_acc=false;
+            if (v->close_after_coeff) { v->in_acc=false; v->has_nonlin=false; }
             v->mode=SB_MODE_OP;
         }
         return Z_OK;

@@ -421,10 +421,23 @@ static void qr_vg_blit_strip(void *vctx, int x, int y, unsigned w, unsigned h, c
     FN(vgDestroyImage, void (*)(uint32_t))(img);
 }
 
+#ifdef Z5_V060
+/* GUI owner only. Retain coordinates and surface identity, never a QR lease. */
+static struct {
+    uintptr_t surface;
+    unsigned kind,dev,target,w,h;
+    int x,y,width,height;
+    bool erase;
+} qr_rect;
+#endif
 static void paint_qr(FxNativeDisplay *d) {
     const QrMinMatrix *m = qr_active_matrix;
     const WdQrCardInfo *info = qr_active_info;
-    if (!m) { d->error = 1; return; }
+    if (!m
+#ifdef Z5_V060
+        && !qr_rect.erase
+#endif
+        ) { d->error = 1; return; }
     const unsigned *t = (const unsigned *)((const uint8_t *)d->surface + 0x108);
     unsigned kind = LOG(KIND), device = LOG(DEVICE), target = LOG(TARGET);
     FN(native_graphics_acquire, void (*)(void))();
@@ -481,6 +494,23 @@ static void paint_qr(FxNativeDisplay *d) {
         ctx.oy = oy;
         ctx.vw = vw;
         ctx.vh = vh;
+#ifdef Z5_V060
+        if (qr_rect.erase) {
+            if (qr_rect.surface==(uintptr_t)d->surface && qr_rect.kind==kind &&
+                qr_rect.dev==device && qr_rect.target==target &&
+                qr_rect.w==d->width && qr_rect.h==d->height) {
+                FN(vgSeti,void (*)(unsigned,unsigned))(0x1104,0x2000); /* VG_BLEND_SRC */
+                ctx.ox=qr_rect.x;
+                ctx.oy=qr_rect.y;
+                qr_vg_fill_rect(&ctx,0,0,qr_rect.width,qr_rect.height,0);
+            }
+            goto restore_vg;
+        }
+        qr_rect.surface=(uintptr_t)d->surface;
+        qr_rect.kind=kind; qr_rect.dev=device; qr_rect.target=target;
+        qr_rect.w=d->width; qr_rect.h=d->height;
+        qr_rect.x=ox; qr_rect.y=oy; qr_rect.width=vw; qr_rect.height=vh;
+#endif
         ctx.path = fx_native_vg_create_path(z5_display.vgCreatePath);
         ctx.paint_black = FN(vgCreatePaint, uint32_t (*)(void))();
         if (ctx.paint_black) {
@@ -503,6 +533,9 @@ static void paint_qr(FxNativeDisplay *d) {
 
         if (ctx.paint_black) FN(vgDestroyPaint, void (*)(uint32_t))(ctx.paint_black);
         if (ctx.path)        FN(vgDestroyPath, void (*)(uint32_t))(ctx.path);
+#ifdef Z5_V060
+restore_vg:
+#endif
 
         FN(vgSetfv, void (*)(unsigned, unsigned, const void *))(0x1121, 4, clear);
         FN(vgLoadMatrix, void (*)(const void *))(matrix);
@@ -588,13 +621,30 @@ static unsigned draw_qr_locked(FxNativeDisplay *d) {
     return d->error || LOG(DRAWS) != calls + 1 ? 10 : 0;
 }
 
+#ifdef Z5_V060
+bool z5_erase_qr(void) {
+    if (!qr_rect.surface) return true;
+    if (z5_aborted() || LOG(ERROR)==9) return false;
+    FN(native_mutex_acquire,void (*)(uintptr_t))(GUI_LOCK);
+    qr_rect.erase=true;
+    unsigned err=draw_qr_locked(&display);
+    qr_rect.erase=false;
+    if (!err) qr_rect.surface=0;
+    else LOG(ERROR)=err;
+    FN(native_mutex_release,void (*)(uintptr_t))(GUI_LOCK);
+    return !err;
+}
+#endif
+
 unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info) {
     if (z5_aborted()) return 1;
     if (!qr || qr->size < 21u || qr->size > QR_MIN_MAX_SIZE || LOG(ERROR) == 9) return 9;
 #ifdef Z5_V060
-    if (z5_pool_remaining() <= 7864320u + (unsigned)sizeof(QrScratchV060) + 128u) return 8;
+    extern bool v060_qr_claim(unsigned);
+    extern void v060_qr_release(void);
+    if (!v060_qr_claim(sizeof(QrScratchV060))) return 8;
     QrScratchV060 *scratch = z5_general((unsigned)sizeof(QrScratchV060), 0u);
-    if (!scratch) return 8;
+    if (!scratch) { v060_qr_release(); return 8; }
     qr_rle_buf = scratch->rle;
     qr_strip_rgba = scratch->strip;
 #endif
@@ -612,6 +662,7 @@ unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info) {
     qr_rle_buf = NULL;
     qr_strip_rgba = NULL;
     ((void (*)(void *))Z5_FREE)(scratch);
+    v060_qr_release();
 #endif
     if (!err && !z5_aborted()) {
         FN(native_menu_compositor_submit, void (*)(uintptr_t, unsigned, unsigned))

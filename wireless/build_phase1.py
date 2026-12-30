@@ -11,11 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path('/mnt/d/orca/workspaces/fenestra-z5ii-sendd-sd-exp')
-RD = Path('/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD')
-BACK = RD / '11_跨电脑接续_私有备份与脚本' / 'backups_z5ii_c120'
-P0 = BACK / 'P0_read1.bin'
-LI = BACK / 'li2270_0120i0.bi'
+ROOT = Path(__file__).resolve().parents[1]
 WBUILD = ROOT / 'build' / 'wireless'
 PBUILD = ROOT / 'build' / 'v051-wave1-dev' / 'phase1'
 PBUILD_QEMU = ROOT / 'build' / 'v051-wave1-dev' / 'phase1_qemu'
@@ -40,15 +36,19 @@ def sha256_file(p: Path) -> str:
 
 def verify_real_hw_port_clean(port_path: Path):
     blob = port_path.read_bytes()
-    assert b'WDLOOP.FLG' not in blob, 'REAL-HW P_D6280B.BIN MUST NOT contain WDLOOP.FLG!'
+    if not (b'WDLOOP.FLG' not in blob):
+        raise AssertionError('REAL-HW P_D6280B.BIN MUST NOT contain WDLOOP.FLG!')
     import struct
     for va in FORBIDDEN_CTRLWM_VAS:
         pat = struct.pack('<I', va)
-        assert pat not in blob, f'REAL-HW P_D6280B.BIN contains forbidden ctrlWM VA {va:#x}!'
+        if not (pat not in blob):
+            raise AssertionError(f'REAL-HW P_D6280B.BIN contains forbidden ctrlWM VA {va:#x}!')
     print(f'  REAL-HW binary audit OK: zero WDLOOP.FLG, zero ctrlWM mutation VAs ({len(blob):,} B)', flush=True)
 
 
 def main():
+    P0 = Path(os.environ["Z5II_P0"])
+    LI = Path(os.environ["LI"])
     WBUILD.mkdir(parents=True, exist_ok=True)
     pydeps = str(ROOT / 'build' / '_pydeps')
     env = dict(os.environ)
@@ -62,8 +62,10 @@ def main():
     sendd_arm64 = WBUILD / 'konestra-sendd-arm64'
     dyn = subprocess.check_output(['aarch64-linux-gnu-readelf', '-W', '-d', str(sendd_arm64)], text=True)
     needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]', dyn)
-    assert set(needed) <= {'libssl.so.1.1', 'libcrypto.so.1.1', 'libc.so.6', 'ld-linux-aarch64.so.1'}, needed
-    assert 'RPATH' not in dyn and 'RUNPATH' not in dyn, dyn
+    if not (set(needed) <= {'libssl.so.1.1', 'libcrypto.so.1.1', 'libc.so.6', 'ld-linux-aarch64.so.1'}):
+        raise AssertionError(needed)
+    if not ('RPATH' not in dyn and 'RUNPATH' not in dyn):
+        raise AssertionError(dyn)
     print(f'  konestra-sendd-arm64: {sendd_arm64.stat().st_size:,} B sha256={sha256_file(sendd_arm64)}', flush=True)
 
     # 2. Build kboot (host ASan + arm64 linked against stock LI libc.so.6) + KBOOT.SH
@@ -90,9 +92,11 @@ def main():
         ], check=True)
         dyn = subprocess.check_output(['aarch64-linux-gnu-readelf', '-W', '-d', str(kboot_out)], text=True)
         needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]', dyn)
-        assert set(needed) <= set(libs) and 'libc.so.6' in needed and 'RPATH' not in dyn and 'RUNPATH' not in dyn, needed
+        if not (set(needed) <= set(libs) and 'libc.so.6' in needed and 'RPATH' not in dyn and 'RUNPATH' not in dyn):
+            raise AssertionError(needed)
         vers = subprocess.check_output(['aarch64-linux-gnu-readelf', '-W', '-V', str(kboot_out)], text=True)
-        assert 'GLIBC_2.3' not in vers, vers
+        if not ('GLIBC_2.3' not in vers):
+            raise AssertionError(vers)
         blob = kboot_out.read_bytes()
         b64 = base64.b64encode(gzip.compress(blob, compresslevel=9, mtime=0)).decode('ascii')
         ksh = (
@@ -103,6 +107,9 @@ def main():
         (WBUILD / 'KBOOT.SH').write_bytes(ksh)
         print(f'  kboot-aarch64: {len(blob):,} B sha256={hashlib.sha256(blob).hexdigest()}', flush=True)
         print(f'  KBOOT.SH:      {len(ksh):,} B sha256={hashlib.sha256(ksh).hexdigest()}', flush=True)
+
+    if sys.argv[1:]==["--wireless-only"]:
+        return
 
     # 3. Build REAL-HW Production v051-wave1-dev Pure-SD Port (ZERO WDLOOP.FLG, ZERO ctrlWM writes!)
     print('[3/6] Building REAL-HW Production v051-wave1-dev Pure-SD Port...', flush=True)
@@ -128,8 +135,10 @@ def main():
     print(f'  zplugin:            {zplug.stat().st_size:,} B sha256={z_sha} (cmp=0: {z_sha == ZPLUGIN_EXPECT})', flush=True)
     print(f'  BOOT.BIN:           {(PBUILD / "FENESTRA/BOOT.BIN").stat().st_size:,} B sha256={b_sha} (cmp=0: {b_sha == BOOT_EXPECT})', flush=True)
     print(f'  P_D6280B.BIN (HW):  {p_path.stat().st_size:,} B sha256={p_sha}', flush=True)
-    assert z_sha == ZPLUGIN_EXPECT, f'zplugin drift! {z_sha} != {ZPLUGIN_EXPECT}'
-    assert b_sha == BOOT_EXPECT, f'BOOT.BIN drift! {b_sha} != {BOOT_EXPECT}'
+    if not (z_sha == ZPLUGIN_EXPECT):
+        raise AssertionError(f'zplugin drift! {z_sha} != {ZPLUGIN_EXPECT}')
+    if not (b_sha == BOOT_EXPECT):
+        raise AssertionError(f'BOOT.BIN drift! {b_sha} != {BOOT_EXPECT}')
 
     # 5. Unicorn ARM64 bounded ldaxr/stlxr verification on REAL-HW Production Port
     print('[5/6] Running Unicorn ARM64 v050_arm64.py verification (REAL-HW Port)...', flush=True)
@@ -158,8 +167,10 @@ def main():
         sys.executable, '-B', str(ROOT / 'host' / 'build_m1_zplugin.py'),
         '--p0', str(P0), '--profile', 'v051-wave1-dev', '--build', str(PBUILD_QEMU), '--out', str(qzplug),
     ], env=qenv, check=True)
-    assert sha256_file(qzplug) == ZPLUGIN_EXPECT, 'QEMU build zplugin drift!'
-    assert sha256_file(PBUILD_QEMU / 'FENESTRA' / 'BOOT.BIN') == BOOT_EXPECT, 'QEMU build BOOT.BIN drift!'
+    if not (sha256_file(qzplug) == ZPLUGIN_EXPECT):
+        raise AssertionError('QEMU build zplugin drift!')
+    if not (sha256_file(PBUILD_QEMU / 'FENESTRA' / 'BOOT.BIN') == BOOT_EXPECT):
+        raise AssertionError('QEMU build BOOT.BIN drift!')
     qp_src = PBUILD_QEMU / 'FENESTRA' / 'PORTS' / 'P_D6280B.BIN'
     qp_dst = PBUILD_QEMU / 'FENESTRA' / 'PORTS' / 'P_D6280B_QEMU.BIN'
     shutil.copyfile(qp_src, qp_dst)

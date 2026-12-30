@@ -84,6 +84,27 @@ static void af_release(void *ctx,E7Prepared *t) {
     }
     af_parked=0;
 }
+#ifdef Z5_V060
+static bool af_preview_busy(void) {
+    return atomic_load(&af_preview_refs) || ux.dirty[0] || ux.dirty[1] || v060_e1_pending();
+}
+/* Retain the catalogue's first-slot-wins duplicate policy, using the same
+ * validated buffer for each predecessor. No second 1.5 MiB allocation. */
+static unsigned cold_candidate(struct zsp_work *w,unsigned slot) {
+    for (unsigned j=1;j<=slot;j++) {
+        if (cold_expired() || !ticket()) return Z_BUSY;
+        unsigned code=load_slot(w,j);
+        if (!code) {
+            for (unsigned k=1;k<j;k++)
+                if (!zsp_items.status[k] && zsp_equal(w->candidate.item.key,zsp_items.slot[k].key,32))
+                    code=Z_DUP;
+            if (!code) zsp_items.slot[j]=w->candidate.item;
+        }
+        zsp_log.status[j]=zsp_items.status[j]=(uint8_t)code;
+    }
+    return zsp_items.status[slot];
+}
+#endif
 static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
     E7Prepared *t=ctx;
     *out=t;
@@ -99,18 +120,31 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
                           af_loaded_rank,t->options) ? E7_OK:E7_REJECT;
     }
     af_parked=1;
+#ifdef Z5_V060
+    for (unsigned i=0;i<64 && af_preview_busy();i++)
+        if (!ticket() || fx_port_task_delay_ticks(1)!=FX_OK) break;
+    if (af_preview_busy()) {
+#else
     for (unsigned i=0;i<64 && (af_preview_refs || ux.dirty[0] || ux.dirty[1]);i++)
         if (!ticket() || fx_port_task_delay_ticks(1)!=FX_OK) break;
     if (atomic_load(&af_preview_refs) || ux.dirty[0] || ux.dirty[1]) {
+#endif
         af_parked=0;
         return E7_BUSY;
     }
+#ifdef Z5_V060
+    if (!cold_until && !pool0_live_model_ok(z5_pool_remaining(),now_ms()<shell_settle_until)) {
+        t->token=Z_DEFERRED;
+        af_parked=0;
+        return E7_BUSY;
+    }
+#endif
     void *stage=pool0_begin(&pool0,&af_ops,accepted);
     if (!stage) {
         af_parked=0;
 #ifdef Z5_V060
         if (atomic_load(&pool0.owner)==P0_IDLE &&
-            z5_pool_remaining()<P0_FLOOR+P0_MODEL+P0_RESERVE)
+            z5_pool_remaining()<=P0_FLOOR+P0_MODEL+P0_RESERVE)
             t->token=Z_DEFERRED;
 #endif
         return E7_BUSY;
@@ -123,7 +157,11 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
         af_release(ctx,t);
         return E7_BUSY;
     }
-    unsigned rc=load_slot(&t->work,t->slot);
+    unsigned rc=
+#ifdef Z5_V060
+        cold_until ? cold_candidate(&t->work,t->slot):
+#endif
+        load_slot(&t->work,t->slot);
     struct zsp_info *m=&t->work.candidate;
     if (!rc && !zsp_equal(m->item.key,zsp_items.slot[t->slot].key,32)) rc=Z_STALE;
     uint64_t rank=0;
@@ -386,11 +424,11 @@ static void af_request(unsigned request) {
         } else rc=Z_VOLATILE;
     }
 #ifdef Z5_V060
-    else if (rc==Z_DEFERRED && request<=9) {
-        /* Steady-state Pool 0 < ~9.05 MiB: persist target slot to AF.CFG so
-         * the next cold boot applies it cleanly before LiveView/U137 allocates. */
+    else if (rc==Z_DEFERRED) {
+        /* Preserve the selected slot and policy under Pool 0 pressure so
+         * the next cold boot applies it cleanly before LiveView/U47 allocates. */
         if (m3_lock(true)) {
-            if (!save_slot(slot)) rc=Z_VOLATILE;
+            if (!save_selection(slot,options)) rc=Z_VOLATILE;
             m3_unlock(true);
         } else rc=Z_BUSY;
     }

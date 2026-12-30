@@ -134,12 +134,8 @@ def boot_fragment(tmp, p, eg, m1=None):
                          "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);\n"
                          "            atomic_store((_Atomic uintptr_t *)(alias+0x7a0),0);\n"
                          "            atomic_store((_Atomic uintptr_t *)(alias+0x7a8),0);\n"
-                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7b0),0);\n"
                          "            atomic_store((_Atomic uintptr_t *)(alias+0x7b8),0);\n"
-                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7e0),0);\n"
-                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7e8),0);\n"
-                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7f0),0);\n"
-                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7f8),0);")
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7e0),0);")
                         if m1 in v050.v060.UNITS else
                         "atomic_store((_Atomic uintptr_t *)(alias+0x760),0);\n"
                         "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);")
@@ -397,7 +393,7 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
            "required Core exports unavailable")
     if ui:
         ensure({"fx_native_menu_build", "fx_native_menu_link", "fx_ui_route_observed",
-                "fx_native_text_bank_create"} <= set(imports), "missing menu imports")
+                *(("fx_native_text_bank_create",) if not is_v060 else ())} <= set(imports), "missing menu imports")
     objs += b.compile_pie_sources(out, "iat", (iat,))
     _, pie, syms = b.link_pie(out, "port", objs, "z5_install",
                               flags=("--undefined=fx_core_import_hashes", "--undefined=fx_core_iat",
@@ -505,6 +501,10 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
             # Port file buffer before attach, after install and relocation.
             from m4_build import defer_attach
             defer_attach(tmp / "sdk/src/core_port.c")
+        if recipe["profile"] in v050.v060.UNITS:
+            # Compact Core is relinked after PORT, so reserve its exact mapping.
+            mapped = (meta["rx"] + meta["rw"] + 4095) & ~4095
+            v050.v060.stage_core(tmp / "sdk", mapped)
         original = b.defined_object_functions
         sources = b.SHARED
         try:
@@ -555,6 +555,9 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                             *(LIGHT_STACKS if light and test == "m3_probe" else ()),
                             "--output-dir", tmp / test], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
             files[f"qemu/{test}.wlm"] = (tmp / test / f"{test}.wlm").read_bytes()
+    if recipe.get("profile") in v050.v060.UNITS:
+        for sample in ("FENESTRA/hello.wlm", "FENESTRA/demo.wlm"):
+            files.pop(sample, None)
     manifest = dict(schema="fenestra-z5ii.qemu-build/v1", emulation_only=True,
                     target=p["target"], firmware=verify.EG_SHA, compiler=compiler_id(),
                     sdk=LOCK["wl"]["revision"], abi=p["abi"], port=meta,
@@ -652,7 +655,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             payload = sdk / "src/card_payload.c"
             psrc = payload.read_text()
             ensure(psrc.count("INITIAL_BUF_CAP=112u*1024u") == 1, "v060 BOOT read cap patch")
-            cap_kib = 264 if m1 == v050.v060.RELEASE else 272
+            cap_kib = 288 if m1 == v050.v060.RELEASE else 300
             payload.write_text(psrc.replace("INITIAL_BUF_CAP=112u*1024u", f"INITIAL_BUF_CAP={cap_kib}u*1024u"))
         elif m1 in v050.v052.UNITS:
             # Keep NOR loader.fragment identical to 66_ (BOOT.BIN < 112 KiB),
@@ -796,5 +799,16 @@ if __name__ == "__main__":
     artifacts = build(args.p0, menu=args.menu, m1=args.m1_profile, m2=args.m2_sd, fk754=args.fk754, m3=args.m3_sd, approved=args.zsp_approve, light=args.light_stacks)
     if args.zsp_sd:
         artifacts = sd_port_upgrade(artifacts)
+    if args.m1_profile in v050.v060.UNITS:
+        # Only retire products matching the previous signed-off manifest.
+        prior = args.out / "manifest.json"
+        old = json.loads(prior.read_bytes())["files"] if prior.is_file() else {}
+        for sample in ("FENESTRA/hello.wlm", "FENESTRA/demo.wlm"):
+            path = args.out / sample
+            if path.exists():
+                ensure(path.resolve().is_relative_to(args.out.resolve()) and not path.is_symlink()
+                       and old.get(sample, {}).get("sha256") == sha(path.read_bytes()),
+                       f"unmanaged file at {path}")
+                path.unlink()
     publish(args.out, artifacts)
     print(artifacts["manifest.json"].decode())

@@ -11,7 +11,7 @@ struct SendSource {
     void (*release)(SendSource *,bool delivered);
     void (*close)(SendSource *);
 };
-typedef struct { int fd; const char *path; struct stat snap; } Local;
+typedef struct { int fd; const char *path; struct stat snap; uint64_t consumed; } Local;
 static int snapshot(const char *path,int fd,struct stat *st) {
     return syscall(SYS_newfstatat,path?AT_FDCWD:fd,path?path:"",st,
                    path?AT_SYMLINK_NOFOLLOW:AT_EMPTY_PATH);
@@ -30,12 +30,15 @@ static bool valid_local(SendSource *s) {
 static ssize_t pull_local(SendSource *s,void *p,size_t n) {
     Local *l=s->state;
     if(!l->path&&!ready(l->fd,POLLIN)) return -1;
-    return read(l->fd,p,n);
+    ssize_t got=read(l->fd,p,n);
+    if (got>0) l->consumed+=(uint64_t)got;
+    return got;
 }
 static void close_local(SendSource *s) {
     Local *l=s->state; close(l->fd);
 }
 static bool open_local(SendSource *s,Local *l,const char *file,const char *name,uint64_t size) {
+    l->consumed=0;
     l->path=file;
     l->fd=file?open(file,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK):STDIN_FILENO;
     if(l->fd<0||snapshot(NULL,l->fd,&l->snap)) return false;

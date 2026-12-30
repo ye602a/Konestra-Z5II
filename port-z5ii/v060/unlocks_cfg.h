@@ -38,7 +38,6 @@ typedef enum {
 /* Feature 3B: Highlight-Weighted Metering fine-tune extension bounds (sixths of EV) */
 #define HL_EXTRA_SIXTHS_MIN  (-12) /* -2.0 EV */
 #define HL_EXTRA_SIXTHS_MAX  (+12) /* +2.0 EV */
-#define HL_EXTRA_STEP_THIRD  2     /* 1/3 EV step for ergonomic W_VALUE cycling */
 
 /* Feature 4: Virtual Fn3 (Fn1 + Fn2) configurable shortcut targets */
 typedef enum {
@@ -61,7 +60,7 @@ typedef struct {
     uint8_t  usb_c_unlock;       /* 0=OFF (Stock), 1=ON (Playback/Control/Movie-Rec while idle USB) */
     uint8_t  focus_box_color;    /* FocusBoxColorMode: 0=Stock, 1=White, 2=Cyan */
     uint8_t  focus_box_border;   /* 0=No dark border, 1=1px Pure Black border (auto-enabled for White/Cyan) */
-    uint8_t  disable_auto_dx;    /* 0=OFF (Stock Auto DX Crop), 1=ON (Allow FX full-frame on DX lens) */
+    uint8_t  disable_auto_dx;    /* reserved, always zero */
     int8_t   hl_extra_sixths;    /* [-12..+12] sixths of EV (-2.0..+2.0 EV), RAM/SD-only, 0=Stock */
     uint8_t  fn3_action;         /* Fn3ShortcutAction: 0=OFF, 1..4=shortcut */
     uint8_t  fn3_hold_fn1_only;  /* 0=Bidirectional chord or Fn1+Fn2, 1=Strict Fn1-held + Fn2-press */
@@ -83,7 +82,7 @@ typedef struct {
  *   +0x10: uint32_t usb_c_unlock     (0 or 1)
  *   +0x14: uint32_t focus_box_color  (0=Stock, 1=White, 2=Cyan)
  *   +0x18: uint32_t focus_box_border (0 or 1)
- *   +0x1C: uint32_t disable_auto_dx  (0 or 1)
+ *   +0x1C: uint32_t disable_auto_dx  (reserved, always zero)
  *   +0x20: int32_t  hl_extra_sixths  (-12..+12)
  *   +0x24: uint32_t fn3_action       (0..4)
  *   +0x28: uint32_t fn3_hold_fn1_only(0 or 1)
@@ -122,18 +121,6 @@ typedef struct {
     uintptr_t fn_reserved;
 } UnlocksRuntimeGate;
 
-/* Nikon native menu descriptor for v0.6.0 Community Unlocks subpage */
-typedef struct {
-    uint8_t     id;
-    uint32_t    widget_kind; /* NIKON_WIDGET_W_PILL or NIKON_WIDGET_W_VALUE */
-    const char *label_en;
-    const char *label_zh;
-    const char *help_en;     /* [?] Nikon help text */
-    const char *help_zh;
-} UnlocksMenuItem;
-
-#define UNLOCKS_MENU_ITEM_COUNT 5u
-
 /* Config lifecycle & serialization */
 uint32_t unlocks_crc32(const void *data, size_t len);
 void unlocks_cfg_set_defaults(UxUnlocksCfg *cfg);
@@ -149,13 +136,5 @@ void unlocks_gate_on_card_eject(UnlocksRuntimeGate *gate);
 void unlocks_gate_set_safe_bypass(UnlocksRuntimeGate *gate, bool bypass);
 void unlocks_gate_set_quiesced(UnlocksRuntimeGate *gate, bool quiesced);
 bool unlocks_gate_is_live(const UnlocksRuntimeGate *gate);
-
-/* Menu descriptors & formatting helpers */
-const UnlocksMenuItem *unlocks_menu_items(size_t *out_count);
-const char *unlocks_focus_box_label_en(uint32_t mode);
-const char *unlocks_focus_box_label_zh(uint32_t mode);
-const char *unlocks_fn3_action_label_en(uint32_t action);
-const char *unlocks_fn3_action_label_zh(uint32_t action);
-int32_t unlocks_hl_cycle_third_ev(int32_t cur_sixths, int32_t dir);
 
 #endif /* KONESTRA_V060_UNLOCKS_CFG_H */

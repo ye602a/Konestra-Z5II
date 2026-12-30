@@ -17,6 +17,8 @@ static void refresh_power(void);
 #include "z5_slim_menu_text.h"
 #ifdef Z5_V060
 #include "v060/v060_runtime.h"
+#undef Z5_SLOTS
+#define Z5_SLOTS 93u
 #endif
 static _Atomic uintptr_t *callback;
 
@@ -227,7 +229,32 @@ void z5_input_consumed(unsigned i) {
     }
 }
 
+#ifdef Z5_V060
+static const char *stock_font_label(const char *s) {
+    static const char *const replacements[][2]={
+        {"兽装专属图标","专属图标"},{"胶片快门过片音","快门音"},
+        {"原厂 9 档网格","9 种网格"},{"长曝光游标样式","长曝光显示"},
+        {"2B 暗房","2B 暗色"},{"2C 暗房","2C 暗色"},
+        {"原厂红","红色"},{"高亮青","蓝绿色"},{"原厂 0","默认 0"},
+#ifdef Z5_DEV
+        {"系统诊断","系统状态"},
+#endif
+        {"原厂飞机","默认飞机"}
+    };
+    if (s && !v060_font_online()) {
+        for (unsigned i=0;i<sizeof replacements/sizeof *replacements;i++) {
+            const char *a=replacements[i][0],*b=s;
+            while (*a && *a==*b) { a++; b++; }
+            if (!*a && !*b) return replacements[i][1];
+        }
+    }
+    return s;
+}
+#endif
 static void label(unsigned id,const char *s) {
+#ifdef Z5_V060
+    s=stock_font_label(s);
+#endif
     unsigned i=id-N;
     if (i>=Z5_SLOTS) return;
 #ifdef Z5_DYNAMIC
@@ -286,13 +313,14 @@ static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 #ifdef Z5_V050
     if ((unsigned)id<N) {
 #ifdef Z5_V060
-        if (!stopped() && v050_running() && v060_e1_text_utf16(language,id,p,n)) return;
+
 #endif
         ((void (*)(int32_t,int32_t,const uint16_t **,uint32_t *))0x401f8048)(language,id,p,n);
         return;
     }
 #ifdef Z5_V060
-    if (v060_help_resolve(language,id,!stopped() && v050_running(),p,n)) return;
+    if (!stopped() && v050_running() && v060_e1_text_utf16(language,id,p,n)) return;
+    if (v060_help_resolve(v060_font_online()?language:0,id,!stopped() && v050_running(),p,n)) return;
 #endif
     if ((unsigned)id-N>=Z5_SLOTS || stopped() || !v050_running()) {
         static const uint16_t blank;
@@ -398,9 +426,48 @@ static FxResult text_resources(void) {
     refresh_power();
     z5_ui->languages=L;
     z5_ui->labels=Z5_SLOTS;
+#ifdef Z5_V060
+    enum { capacity=N+256, roots=sizeof(FxNativeTextBank)+L*sizeof(uintptr_t),
+           bytes=roots+21*capacity };
+    _Static_assert(bytes==68979, "C120 text bank layout");
+    if (font[ZUI_SETUP_TEMPLATE_TEXT_ID] || ((const uint8_t *)attrs[1])[ZUI_SETUP_FIRST_TEXT_ID])
+        return FX_INTEGRITY;
+    /* The ROM font suffix and five unique attribute rows are read-only.
+     * 0,8,9,10 are identical. No grow or per-row free is permitted. */
+    for (unsigned j=0;j<capacity;j++) {
+        if (j>=N && font[j]) return FX_INTEGRITY;
+        for (unsigned i=0;i<L;i++) {
+            if (attrs[i]<0x40160000 || attrs[i]>0x44d96975u-capacity) return FX_INTEGRITY;
+            if (j<N && (i==0 || i==9 || i==10) &&
+                ((const uint8_t *)attrs[i])[j]!=((const uint8_t *)attrs[8])[j]) return FX_INTEGRITY;
+            if (j>=N && (i==7 || i==8 || i==11 || i==24 || i==27) &&
+                ((const uint8_t *)attrs[i])[j]) return FX_INTEGRITY;
+        }
+    }
+    FxNativeTextBank *bank=reserve(NULL,bytes);
+    if (!bank) return FX_BUDGET;
+    memset(bank,0,bytes);
+    bank->stock=N; bank->capacity=capacity; bank->languages=L;
+    bank->retained_bytes=bank->bytes=bytes;
+    bank->attributes=(uintptr_t *)(bank+1);
+    bank->fonts=(uint8_t *)font;
+    uint8_t *row=(uint8_t *)bank+roots;
+    for (unsigned i=0;i<L;i++) {
+        if (i==0 || i==9 || i==10) bank->attributes[i]=attrs[8];
+        else if (i==7 || i==8 || i==11 || i==24 || i==27) bank->attributes[i]=attrs[i];
+        else {
+            memcpy(row,(const void *)attrs[i],N);
+            bank->attributes[i]=(uintptr_t)row;
+            row+=capacity;
+        }
+    }
+    ui->bank=bank;
+    return FX_OK;
+#else
     return fx_native_text_bank_create((FxIndexMemory){NULL,reserve,drop},font,attrs,
             N,L,N+Z5_SLOTS,font[ZUI_SETUP_TEMPLATE_TEXT_ID],
             ((const uint8_t *)attrs[1])[ZUI_SETUP_FIRST_TEXT_ID],&ui->bank);
+#endif
 }
 
 #ifdef Z5_M3_SD
@@ -450,12 +517,21 @@ static void release_rows(void) {
 #endif
 }
 #endif
+#ifdef Z5_V060
+static void qr_navigation(bool on);
+extern bool z5_erase_qr(void);
+#endif
 static uint32_t closed(void *p) {
 #ifdef Z5_M3_SD
     if (!z5_ui_owner()) return 1;
 #endif
 #if defined(Z5_WAVE1) && defined(Z5_V052)
-    if (p==SLOT(ZUI_HELLO)) wd_clear_qr_overlay();
+    if (p==SLOT(ZUI_HELLO)) {
+        wd_clear_qr_overlay();
+#ifdef Z5_V060
+        qr_navigation(false);
+#endif
+    }
 #endif
 #ifdef Z5_M2_FULL
     if (p==SLOT(ZUI_HELLO)) release_rows();
@@ -770,7 +846,7 @@ static FxResult child_page(unsigned index) {
     wave_page=index;
     wave_last=W_BACK;
     ui->scene=false;
-#ifdef Z5_DEV
+#if defined(Z5_DEV) && !defined(Z5_V060)
     if (index==W_DEV && wave_app(0)<app_count) {
         ui->selected=wave_app(0);
         ui->scene=true;
@@ -866,6 +942,27 @@ static FxResult child_page(unsigned index) {
     return r;
 #endif
 }
+#ifdef Z5_V060
+uint32_t v060_enter_color(uintptr_t ctx) {
+    if (stopped()) return 0;
+    uintptr_t page=READ(ctx);
+    unsigned parent=*(const uint16_t *)(page+2);
+    /* The native APPMENU dispatch can precede the very first Setup
+     * visit. Bind the UI owner only for a verified foreground PC event. */
+    if ((parent!=0x53 && parent!=0x132) || page!=(uintptr_t)SLOT(parent) ||
+        page!=(uintptr_t)CALL(ZUI_GUI_CURRENT_PAGE,FxNativePage *,void)() || !gui_task(true) ||
+        child_page(W_COLOR)!=FX_OK) return 0;
+    for (unsigned i=0;i<ui->child.descriptor.count;i++)
+        for (unsigned j=0;j<FX_NATIVE_EVENTS;j++) {
+            FxNativeEvent *event=&ui->child.handlers[i][j];
+            if (event->callback==(uintptr_t)go_back && event->next==ZUI_MAIN)
+                event->next=parent;
+        }
+    *SLOT(ZUI_HELLO)=ui->child.page;
+    *(uint32_t *)(ctx+12)=ZUI_HELLO;
+    return 1;
+}
+#endif
 static uint32_t enter_child(void *p) {
     (void)p;
     if (stopped()) return 0;
@@ -911,6 +1008,42 @@ static FxResult route(App *app,unsigned row) {
     } else if (c.kind!=FX_UI_ACTION) return FX_CAPABILITY;
     return fx_ui_route_observed(app->owner,&c,ui->revision,event,value);
 }
+#ifdef Z5_V060
+static uint32_t qr_key_ok(void *p) {
+    if (!stopped() && z5_ui_owner() && wd_qr_is_active()) wd_qr_ok_action();
+    return released(p);
+}
+static uint32_t qr_key_back(void *p) {
+    if (!stopped() && z5_ui_owner()) wd_clear_qr_overlay();
+    return released(p);
+}
+static uint32_t qr_key_ignore(void *p) { (void)p; return 1; }
+static void qr_navigation(bool on) {
+    /* One immutable native table for the entire modal. The original row
+     * programs remain byte-exact, including their native next selectors. */
+#define QR_KEY(n,f) {n,(uintptr_t)(f),0,ZUI_MENU_STAY_SELECTOR}
+    static const FxNativeEvent modal[]={
+        QR_KEY(682,qr_key_back), QR_KEY(683,qr_key_ignore),
+        QR_KEY(687,qr_key_ignore), QR_KEY(688,qr_key_ignore),
+        QR_KEY(689,qr_key_back), QR_KEY(690,qr_key_ignore), QR_KEY(695,qr_key_ok),
+        QR_KEY(713,qr_key_ignore), QR_KEY(714,qr_key_ignore),
+        QR_KEY(715,qr_key_ignore), QR_KEY(716,qr_key_back), QR_KEY(730,qr_key_ok),
+        QR_KEY(685,qr_key_ignore), QR_KEY(819,qr_key_back),
+        QR_KEY(677,released), QR_KEY(Z5_SCENE_EVENT,released), {1015,0,0,0}};
+#undef QR_KEY
+    static uintptr_t saved[FX_NATIVE_ROWS];
+    static bool bound;
+    if (bound==on) return;
+    if (on && wave_page!=W_WIRELESS) return;
+    for (unsigned i=0;i<ui->child.descriptor.count;i++) {
+        uintptr_t *entry=&ui->child.events[i];
+        if (on) { saved[i]=*entry; *entry=(uintptr_t)modal; }
+        else if (*entry==(uintptr_t)modal) *entry=saved[i];
+    }
+    bound=on;
+    if (!on) (void)z5_erase_qr();
+}
+#endif
 static uint32_t activate(void *p) {
     (void)p;
     if (stopped()) return 1;
@@ -923,6 +1056,9 @@ static uint32_t activate(void *p) {
     if (ui->settings) {
 #ifdef Z5_WAVE1
         wave_activate(row);
+#ifdef Z5_V060
+        if (wave_page==W_WIRELESS && wd_qr_is_active()) qr_navigation(true);
+#endif
 #else
 #if defined(Z5_M4) || defined(Z5_V050)
         if (subjects) {
@@ -1050,7 +1186,7 @@ static uint32_t wave_scene_or_repaint(void *arg) {
     FxNativePage *page=CALL(ZUI_GUI_CURRENT_PAGE,FxNativePage *,void)();
     if (page==SLOT(ZUI_MAIN)) return wave_safe_released(arg);
     if (page==SLOT(ZUI_HELLO)) {
-#ifdef Z5_DEV
+#if defined(Z5_DEV) && !defined(Z5_V060)
         if (ui->scene && wave_page==W_DEV && z5_scene_has_queued())
             return z5_scene_gui_draw(arg);
 #endif
@@ -1070,6 +1206,14 @@ static uint32_t released(void *arg) {
 #ifdef Z5_M3_SD
     if (!z5_ui_owner()) return 1;
     if (ui->settings) {
+#ifdef Z5_V060
+        if (wave_page==W_WIRELESS) {
+            bool modal=wd_qr_is_active();
+            qr_navigation(modal);
+            if (modal) { wd_gui_check_qr_repaint(); return 1; }
+            (void)z5_erase_qr();
+        }
+#endif
 #if !defined(Z5_WAVE1) || !defined(Z5_V052)
         /* Allow one 100-tick flush interval. Never wait for a card lock. */
         for (unsigned i=0;i<40 && (m3_settings_status()&M3_PENDING);++i)
@@ -1338,7 +1482,7 @@ unsigned v050_unpublish(void) {
         if (!ux_gui_detach(v050_root(cur))) { unlock(); return 0; }
 #endif
 #ifdef Z5_V060
-        v060_gui_on_unpublish();
+        if (!v060_gui_on_unpublish()) { unlock(); return 0; }
 #endif
         setup->descriptor=ZUI_SETUP_DESCRIPTOR;
         *SLOT(ZUI_MAIN)=old_main;

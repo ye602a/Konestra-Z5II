@@ -35,14 +35,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path('/mnt/d/orca/workspaces/fenestra-z5ii-sendd-sd-exp')
-RD = Path('/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD')
-BACK = RD / '11_跨电脑接续_私有备份与脚本' / 'backups_z5ii_c120'
-P0 = BACK / 'P0_read1.bin'
-LI = BACK / 'li2270_0120i0.bi'
-SENDD = RD / '30_无线快传_LocalSend_v22_WebDrop原型' / 'stage2_li_qemu_and_ipcu' / 'konestra-sendd-z5ii-arm64'
-QEMU = Path('/root/ext_tools/z5ii-qemu-sd-exp/qemu/build/qemu-system-aarch64')
-NAND = Path('/root/ext_tools/z5ii-qemu-sd-exp/private/nand.img')
+ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'build' / 'v051-wave1-dev' / 'r230'
 WBUILD = ROOT / 'build' / 'wireless'
 
@@ -454,6 +447,11 @@ class Harness:
 
 def run_e2e():
     WBUILD.mkdir(parents=True, exist_ok=True)
+    P0 = Path(os.environ["Z5II_P0"])
+    LI = Path(os.environ["LI"])
+    QEMU = Path(os.environ["QEMU"])
+    NAND = Path(os.environ["NAND"])
+    SENDD = Path(os.environ["SENDD"])
     p0_bytes = P0.read_bytes()
     need(sha256_bytes(p0_bytes) == P0_SHA, 'P0 sha256')
     li_bytes = LI.read_bytes()
@@ -956,6 +954,10 @@ def run_e2e():
 
 def run_no_wifi_check():
     """Verify real-hardware default (NO WDLOOP.FLG): coherence passes 256/256, reports NO_WIFI cleanly, tears down."""
+    P0 = Path(os.environ["Z5II_P0"])
+    QEMU = Path(os.environ["QEMU"])
+    NAND = Path(os.environ["NAND"])
+    SENDD = Path(os.environ["SENDD"])
     p0_bytes = P0.read_bytes()
     sendd_bytes = SENDD.read_bytes()
     nand_bytes = NAND.read_bytes()

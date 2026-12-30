@@ -98,6 +98,27 @@ typedef struct {
 } VfDu1Surface;
 
 typedef struct {
+    uint32_t unused[2],format,pad;
+    uint64_t base;
+    uint32_t stride,height,area,width,plane[4];
+    uint64_t descriptor;
+} VfL1Query;
+_Static_assert(sizeof(VfL1Query)==64 && offsetof(VfL1Query,base)==16 &&
+               offsetof(VfL1Query,descriptor)==56,"C120 L1 ABI");
+
+static inline bool vf_l1_surface(VfDu1Surface *s,unsigned dev,const VfL1Query *q,
+                                 uintptr_t desc, uintptr_t alpha) {
+    uint32_t w=dev==1 ? 1024u:1280u, h=dev==1 ? 682u:960u;
+    uintptr_t delta=desc-0xa02f97058ull;
+    if ((dev!=1 && dev!=4) || delta>2*0x4c0 || delta%0x4c0 || q->descriptor!=desc ||
+        q->format!=5 || q->width!=w || q->stride!=w || q->height!=h || q->area!=w*h ||
+        q->base!=0xa1e4fe400ull+delta/0x4c0*0x384000 ||
+        alpha!=q->base+2*w*h || alpha+w*h>0xa1ef8a400ull) return false;
+    *s=(VfDu1Surface){(uint8_t *)q->base,(uint8_t *)alpha,w,h,2*w,w};
+    return true;
+}
+
+typedef struct {
     uint32_t x0;
     uint32_t y0;
     uint32_t x1; /* exclusive */

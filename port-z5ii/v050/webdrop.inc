@@ -155,7 +155,11 @@ typedef struct {
     _Atomic uint32_t photo_total_bytes;
     _Atomic uint32_t pb_key_used;
     char ap_ssid[36];
+#ifdef Z5_V060
+    char ap_psk[65];
+#else
     char ap_psk[16];
+#endif
     char url_token[16];
     char ap_client_ip[20];
     char gw_ip[20];
@@ -195,7 +199,23 @@ WdP2fMock wd_p2f_mock;
 #endif
 
 WdTelemetry wd;
+#ifdef Z5_V060
+typedef struct {
+    WdP2fEngine p2f;
+    uint8_t qr[4][QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
+} WdSession;
+static WdSession *wd_session;
+#define wd_p2f (wd_session->p2f)
+void *v060_qr_workspace(void) { return wd_session ? wd_session->qr : NULL; }
+bool v060_qr_claim(unsigned bytes) { return pool0_qr_begin(&pool0,z5_pool_remaining(),bytes); }
+void v060_qr_release(void) { pool0_qr_end(&pool0); }
+static void wd_release_session(void) {
+    if (wd_session) FN(Z5_FREE,void (*)(void *))(wd_session);
+    wd_session=NULL;
+}
+#else
 static WdP2fEngine wd_p2f;
+#endif
 static FxPortTaskScope wd_task_scope;
 static void *wd_task_stack;
 /* R266/R267 [C-4]: Explicit worker lifecycle, shutdown latch, lock-free fast-exit hint,
@@ -422,14 +442,21 @@ static void wd_load_wifi_cfg(WdWifiCfg *cfg) {
     wd_wifi_cfg_init(cfg);
     char cpath[] = "A:\\FENESTRA\\WIFI.CFG";
     cpath[0] = z5_drive;
+#ifdef Z5_V060
+    if (z5_pool_remaining()<P0_FLOOR+P0_RESERVE+4159) return;
+    void *cfg_raw=z5_general(4159,0);
+    if (!cfg_raw) return;
+    char *cfg_buf=(char *)(((uintptr_t)cfg_raw+63)&~(uintptr_t)63);
+#else
     static _Alignas(64) char cfg_buf[4096];
+#endif
     uint32_t got = 0;
     bool ok = false;
     if (wd_card_lock()) {
         uint64_t csz = 0;
         int32_t fd = wd_open_size_locked(cpath, &csz);
         if (fd >= 0) {
-            if (csz > 0 && csz < sizeof(cfg_buf)) {
+            if (csz > 0 && csz < 4096u) {
                 if (!z5_dma_read(fd, cfg_buf, (uint32_t)csz, &got) && got == (uint32_t)csz) {
                     cfg_buf[got] = '\0';
                     ok = true;
@@ -440,6 +467,9 @@ static void wd_load_wifi_cfg(WdWifiCfg *cfg) {
         wd_card_unlock();
     }
     if (ok) wd_parse_wifi_cfg(cfg_buf, (size_t)got, cfg);
+#ifdef Z5_V060
+    FN(Z5_FREE,void (*)(void *))(cfg_raw);
+#endif
     /* Allow menu cfg_mode override when user explicitly toggled mode */
     uint32_t ui_mode = atomic_load(&wd.cfg_mode);
     if (ui_mode > WD_CFG_AUTO && ui_mode <= WD_CFG_PORTAL) {
@@ -1078,7 +1108,11 @@ static void wd_invalidate_qr_snapshot(void) {
  * atomically under seqlock so GUI never observes torn or cross-session QR data! */
 static void wd_publish_qr_snapshot(uint32_t session_id, const char *ssid, const char *psk,
                                    uint32_t ip_be32, uint32_t port, const char *token) {
+#ifdef Z5_V060
+    char s1[224], s2[96];
+#else
     char s1[96], s2[96];
+#endif
     uint32_t r1 = 0u, r2 = 0u;
     uint32_t next_gen = atomic_load_explicit(&wd_qr_gen, memory_order_relaxed) + 1u;
     if (!next_gen) next_gen = 1u;
@@ -1935,6 +1969,21 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
         wd_publish_fx11();
         return true;
     }
+#ifdef Z5_V060
+    /* Only explicit WIFI.CFG credentials for the currently reported ESSID
+     * can enable the optional first QR. No secrets cross the Linux mailbox. */
+    out.ap_ssid[sizeof out.ap_ssid-1]=0;
+    wd_copy_str(wd.ap_ssid,sizeof wd.ap_ssid,out.ap_ssid);
+    memset(wd.ap_psk,0,sizeof wd.ap_psk);
+    for (unsigned i=0;wd.ap_ssid[0] && i<cfg.net_count && i<KSHM_MAX_STA_NETS;i++) {
+        unsigned j=0;
+        while (j<sizeof wd.ap_ssid && wd.ap_ssid[j] && wd.ap_ssid[j]==cfg.nets[i].ssid[j]) j++;
+        if (j<sizeof wd.ap_ssid && !wd.ap_ssid[j] && !cfg.nets[i].ssid[j]) {
+            wd_copy_str(wd.ap_psk,sizeof wd.ap_psk,cfg.nets[i].psk);
+            break;
+        }
+    }
+#endif
     atomic_store(&wd.net_mode, KSHM_NET_BORROW);
     c->transport_ready = true;
     c->active_sess_mode = KSHM_MODE_WEBDROP;
@@ -2368,6 +2417,9 @@ static void wd_worker_task(void *unused) {
     wd_publish_fx11();
     memset(&wd_task_scope, 0, sizeof wd_task_scope);
     atomic_store(&wd.task_started, 0);
+#ifdef Z5_V060
+    wd_release_session();
+#endif
     atomic_store(&wd_worker_state, 0u); /* IDLE: prior worker fully drained! */
     FN(0x40185d98, int32_t (*)(void))();
     for (;;) (void)fx_port_task_delay_ticks(1000);
@@ -2386,12 +2438,21 @@ static bool wd_ensure_worker(void) {
             return false;
         }
     }
+#ifdef Z5_V060
+    if (z5_pool_remaining()<P0_FLOOR+P0_RESERVE+sizeof *wd_session) return false;
+    wd_session=z5_general(sizeof *wd_session,0);
+    if (!wd_session) return false;
+    memset(wd_session,0,sizeof *wd_session);
+#endif
     atomic_store(&wd_worker_state, 1u);
     FxResult r = fx_port_task_start_ex(&wd_task_scope, wd_worker_task, NULL,
                                        wd_task_stack, WD_TASK_STACK,
                                        WD_TASK_PRIO, 1u, UINT32_MAX);
     if (r != FX_OK) {
         if (wd_task_scope.id < 1) memset(&wd_task_scope, 0, sizeof wd_task_scope);
+#ifdef Z5_V060
+        wd_release_session();
+#endif
         atomic_store(&wd_worker_state, 0u);
         atomic_store(&wd.last_err, WD_ERR_TASK_START);
         return false;
@@ -2641,7 +2702,11 @@ void wd_qr_ok_action(void) {
     uint32_t nm = atomic_load(&wd.net_mode);
     uint8_t s1 = (uint8_t)atomic_load_explicit(&wd_qr_s1_ready, memory_order_acquire);
     uint8_t s2 = (uint8_t)atomic_load_explicit(&wd_qr_s2_ready, memory_order_acquire);
-    if ((nm == KSHM_NET_AP || nm == KSHM_NET_AP_PORTAL) && s1 && s2) {
+    if ((nm == KSHM_NET_AP || nm == KSHM_NET_AP_PORTAL
+#ifdef Z5_V060
+        || nm == KSHM_NET_BORROW
+#endif
+        ) && s1 && s2) {
         wd_toggle_qr_stage();
     } else {
         wd_toggle_qr_overlay();
@@ -2703,17 +2768,7 @@ static void wd_shutdown_drain(void) {
     }
 }
 
-typedef struct {
-    uint32_t state, coh_rounds, coh_mode, wlan_ip, port, sessions_ok, last_err;
-    uint32_t cfg_mode, net_mode, ap_band, qr_stage, qr_overlay_on, qr_two_stage, prefer_raw;
-    uint32_t photo_src, peer_count, bytes_sent, photo_total;
-    uint32_t p2f_mode, p2f_queued, p2f_sent;
-    char pin[16];
-    char ap_ssid[36];
-    char ap_psk[16];
-    char photo_name[64];
-    char peer_alias[4][24];
-} WdView;
+#include "wd_view.h"
 
 void wd_view(WdView *out) {
     out->state         = atomic_load(&wd.state);
@@ -2730,7 +2785,11 @@ void wd_view(WdView *out) {
     out->qr_overlay_on = atomic_load(&wd.qr_overlay_on);
     uint8_t s1 = (uint8_t)atomic_load_explicit(&wd_qr_s1_ready, memory_order_acquire);
     uint8_t s2 = (uint8_t)atomic_load_explicit(&wd_qr_s2_ready, memory_order_acquire);
-    out->qr_two_stage  = ((out->net_mode == KSHM_NET_AP || out->net_mode == KSHM_NET_AP_PORTAL) && s1 && s2) ? 1u : 0u;
+    out->qr_two_stage  = ((out->net_mode == KSHM_NET_AP || out->net_mode == KSHM_NET_AP_PORTAL
+#ifdef Z5_V060
+        || out->net_mode == KSHM_NET_BORROW
+#endif
+        ) && s1 && s2) ? 1u : 0u;
     out->prefer_raw    = atomic_load(&wd.prefer_raw);
     out->photo_src     = atomic_load(&wd.photo_src);
     out->peer_count    = atomic_load(&wd.peer_count);

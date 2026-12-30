@@ -15,13 +15,21 @@ static inline const char *wave_home(bool zh,unsigned page) {
         {"AF Detection","Emulora (Spektra)","Viewfinder and Display","Wireless (WebDrop)",
          "Controls and System","Safe Mode","About",
 #ifdef Z5_DEV
+#ifdef Z5_V060
+         "System Diagnostics",
+#else
          "Dev and Diagnostics",
+#endif
 #endif
         },
         {"主体识别 (FurryKON AF)","Emulora (Spektra)","取景与画面","无线快传 (WebDrop)",
          "操控与系统","安全模式","关于",
 #ifdef Z5_DEV
+#ifdef Z5_V060
+         "系统诊断",
+#else
          "开发与测试",
+#endif
 #endif
         }
     };
@@ -32,14 +40,14 @@ static inline unsigned wave_rows(unsigned page) {
 #ifdef Z5_V060
     static const uint8_t rows[W_HOME_COUNT]={
         14, /* W_AF: slots 0..8, status, BH-02d pill, Wolf Icon pill, BHP1, Back */
-        12, /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, Halation, Grain, Date, WAV, Back */
+        9,  /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, WAV, Back */
         7,  /* W_SHOOT: Batt HUD, Focal HUD, Guides, Grid9, LongExp, FocusBox, Back */
         9,  /* W_WIRELESS: Power pill, QR, P2F pill, RAW pill, Mode, Status, Progress, Stop, Back */
-        6,  /* W_SYSTEM: QWERTY, USB-C, No-DX, HL Meter, Fn3, Back */
+        5,  /* W_SYSTEM: QWERTY, USB-C, HL Meter, Fn3, Back */
         0,  /* W_SAFE: direct W_PILL toggle on Home */
         6,  /* W_ABOUT: 5 info lines + Back */
 #ifdef Z5_DEV
-        9,  /* W_DEV: Demo, Hello, ZSP status, 5 stats + Back */
+        14, /* Pool, AF, BHP1, 2A and HUD diagnostics + Back */
 #endif
     };
 #else
@@ -62,13 +70,13 @@ static inline unsigned wave_action(unsigned page,unsigned row) {
 #ifdef Z5_V060
     static const uint8_t film[]={
         UX_ACT_PREVIEW,UX_ACT_RECIPE,UX_ACT_STRENGTH,UX_ACT_TONE,UX_ACT_WARMTH,
-        UX_ACT_PC_ENTRY,UX_ACT_HIDE,UX_ACT_HALATION,UX_ACT_GRAIN,UX_ACT_DATE,UX_ACT_WAV
+        UX_ACT_PC_ENTRY,UX_ACT_HIDE,UX_ACT_WAV
     };
     static const uint8_t shoot[]={
         UX_ACT_BATT_HUD,UX_ACT_FOCAL_HUD,UX_ACT_GUIDES,UX_ACT_GRID9,UX_ACT_LONGEXP,UX_ACT_FOCUSBOX
     };
     static const uint8_t sys[]={
-        UX_ACT_KEYS,UX_ACT_USBC,UX_ACT_NO_DX,UX_ACT_HL_METER,UX_ACT_FN3
+        UX_ACT_KEYS,UX_ACT_USBC,UX_ACT_HL_METER,UX_ACT_FN3
     };
     if (page==W_COLOR && row<sizeof film) return film[row];
     if (page==W_SHOOT && row<sizeof shoot) return shoot[row];
@@ -87,7 +95,7 @@ static inline unsigned wave_action(unsigned page,unsigned row) {
 static inline bool wave_action_is_pill(unsigned action) {
 #ifdef Z5_V060
     return action<=UX_ACT_PREVIEW || action==UX_ACT_BATT_HUD || action==UX_ACT_FOCAL_HUD ||
-           action==UX_ACT_GRID9 || action==UX_ACT_USBC || action==UX_ACT_NO_DX || action==UX_ACT_FN3;
+           action==UX_ACT_GRID9 || action==UX_ACT_USBC || action==UX_ACT_FN3;
 #else
     return action<=UX_ACT_PREVIEW || action==UX_ACT_BATT_HUD;
 #endif
@@ -97,14 +105,14 @@ static inline const char *wave_control(bool zh,unsigned action) {
     static const char *const controls[][UX_ACTIONS]={
         {"PC English Input","Hide Creative 20","Live Film Preview","Frame Guides","Film Stock",
          "Strength","Tone / Fade","Warmth","Bind Mode","Battery % HUD",
-         "Picture Control Entry","Still Halation","Still Film Grain","Date Stamp","Shutter & Wind Sound",
+         "Picture Control Entry","Shutter & Wind Sound",
          "Focal Length HUD","Native 9-Grid","Long-Exp Cursor","Focus Box Color",
-         "USB-C Playback Unlock","Disable Auto DX Crop","Highlight Metering","Fn1+Fn2 -> Fn3"},
+         "USB-C Playback Unlock","Highlight Metering","Fn1+Fn2 -> Fn3"},
         {"PC 英文输入","隐藏创意校准","实时模拟预览","构图参考线","色彩配方",
          "效果强度","影调与淡色","色温调整","应用到","取景电量 %",
-         "优化校准入口","成片高光卤晕","成片胶片颗粒","复古日期印","胶片快门过片音",
+         "优化校准入口","胶片快门过片音",
          "取景焦距显示","原厂 9 档网格","长曝光游标样式","对焦框配色",
-         "USB-C 回放解锁","关闭自动 DX 裁切","高亮测光微调","Fn1+Fn2 模拟 Fn3"}
+         "USB-C 回放解锁","高亮测光微调","Fn1+Fn2 模拟 Fn3"}
     };
 #else
     static const char *const controls[][UX_ACTIONS]={

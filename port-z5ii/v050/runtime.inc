@@ -121,6 +121,10 @@ static bool test_lookup(void) {
 #include "emulora_2a.h"
 #include "../v060/v060_runtime.h"
 static bool v060_e1_is_armed(void);
+static bool v060_e1_route(uintptr_t,uintptr_t,unsigned);
+static unsigned v060_bind(void);
+static bool v060_pc_owned(unsigned);
+static unsigned pc_original(unsigned);
 static void v060_sync_gates(void);
 static void v060_cfg_restore_all(unsigned *mode_io);
 static int  v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *v_io);
@@ -200,11 +204,21 @@ static bool configure(void) {
     return ticket();
 }
 
+#ifdef Z5_V060
+/* Only the attach thread can start a cold transaction. The normal catalogue
+ * is published by the supervisor after menu and module admission. */
+static uint64_t cold_until, shell_settle_until;
+static bool cold_expired(void) { return cold_until && now_ms()>=cold_until; }
+static bool v060_e1_pending(void);
+#endif
 struct file { int fd; };
 static bool exact(void *ptr,uint8_t *dst,unsigned n) {
     struct file *f=ptr;
     uint32_t got=0;
     while (n) {
+#ifdef Z5_V060
+        if (cold_expired()) return false;
+#endif
         if (!ticket() || z5_dma_read(f->fd,dst,n,&got) || !got || got>n || !ticket()) return false;
         dst+=got;
         n-=got;
@@ -269,12 +283,20 @@ static struct zsp_work *reserve_stage(void) {
     if (!work) { (void)pool0_idle_release(&pool0,P0_SCAN); return NULL; }
     memset(work,0,sizeof *work);
     work->data.stage=(uint8_t *)(((uintptr_t)(work+1)+63)&~(uintptr_t)63);
+#ifdef Z5_V060
+    if (!zsp_log.low)
+#endif
     atomic_store(&zsp_log.low,z5_pool_remaining());
     return work;
 }
 static void catalogue(void) {
     struct zsp_work *work=reserve_stage();
     for (unsigned slot=1;slot<=8;slot++) {
+#ifdef Z5_V060
+        /* The committed package and its predecessors have already passed
+         * load_slot() under this media generation. */
+        if (slot<=zsp_log.active) continue;
+#endif
         unsigned code=work ? load_slot(work,slot):Z_LOW;
         if (!code) {
             struct zsp_entry *e=&work->candidate.item;
@@ -444,6 +466,21 @@ static bool v050_rearm_routes(void) {
 #else
 extern unsigned v050_unpublish(void);
 #endif
+#ifdef Z5_V060
+/* Called before worker startup, while attach still owns borrowed I/O. No GUI lock.
+ * AF switch retains its own deadline and factory recovery deadline. */
+void v060_cold_slot(void) {
+    if (!ticket() || !m3_lock(true)) { zsp_log.result=Z_BUSY; return; }
+#ifdef Z5_DEV
+    if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
+#endif
+    m3_unlock(true);
+    cold_until=now_ms()+12000u;
+    if (ticket()) initial_slot();
+    if (cold_expired() && !zsp_log.active) zsp_log.result=Z_BUSY;
+    cold_until=0;
+}
+#endif
 static void flush_task(void *unused) {
     (void)unused;
     uint64_t last=now_ms(), since=0;
@@ -550,6 +587,13 @@ static void flush_task(void *unused) {
             if (result!=(unsigned)z5_drive || !owner_live()) break;
         }
         if (!started && m3_lock(true)) {
+#ifdef Z5_V060
+            if (ticket()) catalogue();
+            if (ticket()) ux_restore_cfg();
+            m3_unlock(true);
+            if (ticket()) v060_boot_mount_font();
+            shell_settle_until=now_ms()+12000u;
+#else
 #ifdef Z5_DEV
             if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
 #endif
@@ -560,12 +604,10 @@ static void flush_task(void *unused) {
 #ifdef Z5_V052
             m3_unlock(true);
             if (ticket()) initial_slot();
-#ifdef Z5_V060
-            if (ticket()) v060_boot_mount_font();
-#endif
 #else
             if (ticket()) initial_slot();
             m3_unlock(true);
+#endif
 #endif
             slim.ready_tail=z5_pool_remaining();
             started=true;
@@ -644,6 +686,12 @@ static void flush_task(void *unused) {
     /* The GUI can remain on an extension page indefinitely. Keep the
      * backing store pinned, service no VFS calls, and retry only once per
      * scheduling interval. Never restore a page while the GUI owns it. */
+#ifdef Z5_V060
+    while (v60.le_bridge.clear_pending || v60.audio_raw) {
+        if (fx_port_task_delay_ticks(2)!=FX_OK) break;
+        v060_drain();
+    }
+#endif
     while (!(slim.menu_down=v050_unpublish()))
         if (fx_port_task_delay_ticks(50)!=FX_OK) break;
     if (slim.language && slim.menu_down) Z5_LANG_INIT();

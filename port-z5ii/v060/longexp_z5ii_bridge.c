@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 #include "longexp_z5ii_bridge.h"
 
-/* 16x1 opaque-mask strip in .rodata (stride = 16 B) used with VG_BLEND_SRC (cmd+0x37=0)
+/* 16x1 opaque-mask strip in .rodata (stride = 16 B) used with VG_BLEND_SRC (cmd+0x36=1)
  * and color 0x00000000 to deterministically clear (152, 201, 872, 481) back to transparent. */
 static const uint8_t k_clear_solid16_a8[16] = {
     255u,255u,255u,255u,255u,255u,255u,255u,
@@ -51,6 +51,7 @@ void le_z5ii_make_clear_cmd(Le720VgCmd *out_cmd) {
     out_cmd->dst_rect[2] = (int16_t)(LE720_LCD_X0 + (int)LE720_W);
     out_cmd->dst_rect[3] = (int16_t)(LE720_LCD_Y0 + (int)LE720_H);
     out_cmd->color_rrggbbaa = 0x00000000u; /* Transparent clear over LiveView OSD */
+    out_cmd->flag_36 = 1u;
     out_cmd->src_over_flag = 0u;           /* VG_BLEND_SRC: replaces dst completely */
     out_cmd->buf_w = 16u;
     out_cmd->buf_h = 1u;
@@ -83,19 +84,21 @@ static bool live_vg_ok(const LeZ5iiLiveState *live) {
 
 static void emit_clear_and_invalidate(LeZ5iiBridge *b, const LeZ5iiLiveState *live) {
     if (!b->screen_dirty) return;
+    b->clear_pending=1;
     if (live_vg_ok(live) && b->ops.vg_submit) {
         Le720VgCmd clr;
         le_z5ii_make_clear_cmd(&clr);
         if (b->ops.dcache_cvac) {
             b->ops.dcache_cvac(k_clear_solid16_a8, sizeof(k_clear_solid16_a8));
         }
-        (void)b->ops.vg_submit(b->ops.ctx, &clr);
+        if (b->ops.vg_submit(b->ops.ctx, &clr) < 0) return;
         b->clears_emitted++;
-    }
+    } else return;
     if (b->ops.lv_invalidate) {
-        b->ops.lv_invalidate(b->ops.ctx, 0u);
+        if (!b->ops.lv_invalidate(b->ops.ctx, 0u)) return;
         b->lv_invalidations++;
     }
+    b->clear_pending=0;
     b->screen_dirty = 0u;
 }
 
@@ -120,6 +123,7 @@ static void finish_active_session(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
     }
     /* Clear screen BEFORE freeing transient 403,200 B double-buffer */
     emit_clear_and_invalidate(b, live);
+    if (b->clear_pending) return;
     le720_session_abort(&b->session);
     release_pool0_lock(b);
     b->cur_mode = LE720_MODE_NONE;
@@ -162,7 +166,7 @@ bool le_z5ii_on_u65_event(LeZ5iiBridge *b, const uint8_t msg[20],
                           const LeZ5iiLiveState *snap) {
     if (!b || !msg || !snap) return false;
     uint32_t next_tail = (b->ring_tail + 1u) & (LE_Z5II_RING_CAP - 1u);
-    if (next_tail == b->ring_head) {
+    if (next_tail == atomic_load_explicit(&b->ring_head,memory_order_acquire)) {
         b->ring_dropped++;
         return false;
     }
@@ -175,7 +179,7 @@ bool le_z5ii_on_u65_event(LeZ5iiBridge *b, const uint8_t msg[20],
     slot->left24ce = snap->left24ce;
     slot->lenr_en_0529 = snap->lenr_en_0529;
     slot->cap_state = snap->cap_state;
-    b->ring_tail = next_tail;
+    atomic_store_explicit(&b->ring_tail,next_tail,memory_order_release);
     return true;
 }
 
@@ -260,6 +264,7 @@ static bool start_session(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
     /* If transitioning directly from exposure to LENR (or new exposure), finish cleanly first */
     if (b->session.timer.active) {
         finish_active_session(b, live, now_ds);
+        if (b->clear_pending) return false;
     }
 
     /* Acquire Pool 0 arbiter mutex with conservative headroom before allocating 403,200 B */
@@ -332,6 +337,7 @@ static bool dispatch_cmdlist(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
             }
         }
         if (b->ops.vg_submit) {
+            b->screen_dirty=1;
             if (b->ops.vg_submit(b->ops.ctx, c) < 0) {
                 return false;
             }
@@ -345,8 +351,9 @@ static bool dispatch_cmdlist(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
 
 void le_z5ii_bridge_drain(LeZ5iiBridge *b, const LeZ5iiLiveState *live) {
     if (!b) return;
-    b->ring_head = b->ring_tail; /* Drop pending queued events */
+    atomic_store_explicit(&b->ring_head, atomic_load_explicit(&b->ring_tail,memory_order_acquire),memory_order_release); /* Drop pending queued events */
     emit_clear_and_invalidate(b, live);
+    if (b->clear_pending) return;
     le720_session_abort(&b->session);
     release_pool0_lock(b);
     b->cur_mode = LE720_MODE_NONE;
@@ -365,12 +372,12 @@ int le_z5ii_bridge_tick(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
     cmds->primary_cmd_idx = 0u;
 
     /* Hard safety gate: immediate zero-leak drain on card eject, standby, safe mode, menu/playback */
-    if (!live_safety_ok(live) || !b->enabled) {
+    if (b->clear_pending || !live_safety_ok(live) || !b->enabled) {
         if (b->session.timer.active || b->session.live_bytes != 0u || b->screen_dirty || b->pool0_held) {
             le_z5ii_bridge_drain(b, live);
             return LE720_ACT_ERASE;
         }
-        b->ring_head = b->ring_tail;
+        atomic_store_explicit(&b->ring_head, atomic_load_explicit(&b->ring_tail,memory_order_acquire),memory_order_release);
         return LE720_ACT_HIDDEN;
     }
 
@@ -378,9 +385,9 @@ int le_z5ii_bridge_tick(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
     bool had_erase = false;
 
     /* Path A: Consume U65 0x40418668 non-consuming event ring */
-    while (b->ring_head != b->ring_tail) {
+    while (!b->clear_pending && b->ring_head != atomic_load_explicit(&b->ring_tail,memory_order_acquire)) {
         LeZ5iiEventItem ev = b->ring[b->ring_head];
-        b->ring_head = (b->ring_head + 1u) & (LE_Z5II_RING_CAP - 1u);
+        atomic_store_explicit(&b->ring_head,(b->ring_head+1u)&(LE_Z5II_RING_CAP-1u),memory_order_release);
 
         uint32_t kind = read_u32_le(ev.msg);
         bool is_lenr = (ev.msg[0x0Cu] != 0u);
@@ -428,6 +435,7 @@ int le_z5ii_bridge_tick(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
         }
     }
 
+    if (b->clear_pending) return LE720_ACT_HIDDEN;
     /* Path B: +0U passive polling mode (auto-start/stop from CaptureService & GUI latch) */
     if (b->passive_poll) {
         bool cap_open = (live->cap_state == LE_Z5II_CAP_BULB_OPEN ||

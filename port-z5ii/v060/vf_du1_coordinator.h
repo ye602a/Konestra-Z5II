@@ -88,8 +88,14 @@ static inline bool vf_du1_coord_tick(VfDu1CoordState *c, const VfDu1CoordInput *
 
     /* 1. Battery % HUD (0xE8..0xEB) */
     if (in->batt_en) {
-        (void)batt_hud_paint_surface(&c->batt, &b_surf, in->batt_pct,
-                                     in->batt_external, in->batt_valid, civac, cvac);
+        /* Alternate left gutter, retaining the original pitches. The MRU
+         * records the translated base so the corresponding wipe is exact. */
+        for (unsigned dx=0; dx<=160 && dx+BATT_HUD_X+BATT_HUD_W<=surf->width; dx+=80) {
+            b_surf.yuv=surf->yuv+2*dx;
+            b_surf.alpha=surf->alpha+dx;
+            if (batt_hud_paint_surface(&c->batt,&b_surf,in->batt_pct,
+                                       in->batt_external,in->batt_valid,civac,cvac)) break;
+        }
     } else if (c->batt.mru_count > 0u) {
         batt_hud_wipe_mru_checked(&c->batt, true, &b_surf, civac, cvac);
     }

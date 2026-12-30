@@ -70,7 +70,7 @@ typedef enum {
 } Fn3ComboState;
 
 typedef struct {
-    uint32_t pending_action;   /* Consumed by Konestra UI/runtime loop (0=none, 1..4=Fn3ShortcutAction) */
+    _Atomic unsigned pending_action;   /* Consumed by Konestra UI/runtime loop (0=none, 1..4=Fn3ShortcutAction) */
     uint32_t last_action;
     uint32_t trigger_seq;      /* Monotonic count of fired virtual Fn3 triggers */
     uint32_t priority_aborts;  /* Count of chords aborted due to shutter/AF-ON/dial/menu */
@@ -81,6 +81,8 @@ typedef struct {
     const UnlocksRuntimeGate *gate;
     Fn3ComboState             state;
     bool                      priority_blocked_until_release;
+    bool abs_valid;
+    uint8_t prev_abs[20];
     Fn3Mailbox                mailbox;
 } Fn3ComboCtx;
 

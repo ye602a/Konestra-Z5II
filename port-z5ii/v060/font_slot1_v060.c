@@ -10,7 +10,7 @@ static const uint32_t k_pinned_sha256[8] = {
     0xa7a233c4u, 0xf684284du, 0xb9eaef8du, 0x4bc1c5e2u
 };
 
-static const uint32_t k_sha_k[64] = {
+const uint32_t k_sha_k[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
     0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
     0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
@@ -29,7 +29,8 @@ static const uint32_t k_sha_k[64] = {
     0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
 };
 
-static FontV060Pool  *g_active_pool = NULL;
+#include "../z5_atomic.h"
+static _Atomic(FontV060Pool *) g_active_pool;
 static FontBindMainFn g_bypass_main = NULL;
 
 static uint32_t ror32(uint32_t x, unsigned n) {
@@ -142,49 +143,6 @@ static int face_eligible(const FontV060Pool *pool, void *face) {
     return 0;
 }
 
-int font_v060_prepare(FontV060Pool *pool, void *engine, const FontV060Api *api,
-                      const uint8_t *data, size_t n, uint32_t mask) {
-    if (g_active_pool || !api || !api->bind_main) {
-        return 0;
-    }
-    g_bypass_main = api->bind_main;
-    if (!pool || (((uintptr_t)pool & 63u) != 0u) || !engine || !mask
-        || (mask & ~FONT_V060_APPROVED_MASK) != 0u
-        || !api->bind_slot || !api->open_face || !api->forget_cache
-        || !data || n != FONT_V060_PACK_BYTES) {
-        return 0;
-    }
-    if (engine_slot(engine, 1u) || engine_slot(engine, 2u) || engine_slot(engine, 3u)) {
-        return 0;
-    }
-    for (size_t i = 0; i < n; i++) {
-        pool->blob[i] = data[i];
-    }
-    for (size_t i = n; i < FONT_V060_SLOT_CAPACITY; i++) {
-        pool->blob[i] = 0u;
-    }
-    if (!font_v060_verify_sha256(pool->blob, n)) {
-        return 0;
-    }
-    pool->hdr.s.api = *api;
-    pool->hdr.s.engine = engine;
-    pool->hdr.s.mask = mask;
-    pool->hdr.s.pack_bytes = (uint32_t)n;
-    pool->hdr.s.extra_face = api->open_face(engine, 0u, pool->blob, (unsigned)n);
-    if (!pool->hdr.s.extra_face) {
-        return 0;
-    }
-    pool->hdr.s.owned_main = NULL;
-    pool->hdr.s.mounted = 0u;
-    pool->hdr.s.busy = 0u;
-    pool->hdr.s.retired = 0u;
-    pool->hdr.s.online = 1u;
-    pool->hdr.s.mount_count = 0u;
-    pool->hdr.s.detach_count = 0u;
-    g_active_pool = pool;
-    return 1;
-}
-
 int font_v060_prepare_deferred(FontV060Pool *pool, const FontV060Api *api,
                                const uint8_t *data, size_t n, uint32_t mask) {
     if (g_active_pool || !api || !api->bind_main) {
@@ -206,125 +164,78 @@ int font_v060_prepare_deferred(FontV060Pool *pool, const FontV060Api *api,
     if (!font_v060_verify_sha256(pool->blob, n)) {
         return 0;
     }
-    pool->hdr.s.api = *api;
-    pool->hdr.s.engine = NULL;
-    pool->hdr.s.extra_face = NULL;
-    pool->hdr.s.mask = mask;
-    pool->hdr.s.pack_bytes = (uint32_t)n;
-    pool->hdr.s.owned_main = NULL;
-    pool->hdr.s.mounted = 0u;
-    pool->hdr.s.busy = 0u;
-    pool->hdr.s.retired = 0u;
-    pool->hdr.s.online = 1u;
-    pool->hdr.s.mount_count = 0u;
-    pool->hdr.s.detach_count = 0u;
-    g_active_pool = pool;
+    __builtin_memset(&pool->hdr,0,sizeof pool->hdr);
+    pool->hdr.s.api=*api;
+    pool->hdr.s.mask=mask;
+    pool->hdr.s.pack_bytes=(uint32_t)n;
+    atomic_store_explicit(&g_active_pool,pool,memory_order_release);
     return 1;
 }
 
-static int detach_slot1(FontV060Pool *pool) {
-    if (!pool->hdr.s.mounted) {
-        return 1;
+/* Only the serialized native font consumer can touch lease pointers.
+ * A successful open may be referenced by its native face even after
+ * unbind. Until a destruction acknowledgement exists that HIF stays pinned. */
+static void update(FontV060Pool *pool, void *engine, void *requested) {
+    FontV060State *s=&pool->hdr.s;
+    FontLease *l=NULL;
+    for (unsigned i=0;i<4;i++) {
+        if (s->leases[i].engine==engine) { l=&s->leases[i]; break; }
+        if (!l && !s->leases[i].engine) l=&s->leases[i];
     }
-    void *eng = pool->hdr.s.engine;
-    if (engine_slot(eng, 1u) == pool->hdr.s.extra_face) {
-        if (pool->hdr.s.api.bind_slot(eng, NULL, 1u) != 0) {
-            return 0;
-        }
+    if (!l) return;
+    bool want=!s->retired && engine_slot(engine,0)==requested && face_eligible(pool,requested);
+    void *slot=engine_slot(engine,1);
+    void *cache=(uint8_t *)engine+0x4798;
+    if (l->main && (!want || l->main!=requested || slot!=l->extra)) {
+        if (slot==l->extra && (s->api.bind_slot(engine,NULL,1) || engine_slot(engine,1)==l->extra)) return;
+        s->api.forget_cache(cache,l->extra);
+        s->api.forget_cache(cache,l->main);
+        l->main=NULL;
+        z5_drop(&s->bound,1);
     }
-    if (engine_slot(eng, 1u) == pool->hdr.s.extra_face) {
-        return 0;
+    if (!want || l->main || engine_slot(engine,1) || s->retired) return;
+    if (!l->extra) {
+        void *ext=s->api.open_face(engine,0,pool->blob,s->pack_bytes);
+        if (!ext || read_u64_at(ext,8)!=(uintptr_t)engine) return;
+        l->engine=engine;
+        l->extra=ext;
     }
-    pool->hdr.s.api.forget_cache((uint8_t *)eng + 0x4798u, pool->hdr.s.extra_face);
-    pool->hdr.s.api.forget_cache((uint8_t *)eng + 0x4798u, pool->hdr.s.owned_main);
-    pool->hdr.s.mounted = 0u;
-    pool->hdr.s.owned_main = NULL;
-    pool->hdr.s.detach_count++;
-    return 1;
+    if (s->retired || engine_slot(engine,1)) return;
+    s->api.forget_cache(cache,requested);
+    if (!s->api.bind_slot(engine,l->extra,1) && engine_slot(engine,1)==l->extra) {
+        l->main=requested;
+        z5_add(&s->bound,1);
+        z5_add(&s->mount_count,1);
+    }
 }
-
-int font_v060_slot1_router(void *engine, void *requested) {
-    FontV060Pool *pool = g_active_pool;
-    if (!g_bypass_main) {
-        return 5;
+int font_v060_slot1_router(void *engine,void *requested) {
+    int rc=g_bypass_main(engine,requested);
+    FontV060Pool *pool=atomic_load_explicit(&g_active_pool,memory_order_acquire);
+    unsigned idle=0;
+    if (!rc && engine && pool && z5_compare32(&pool->hdr.s.busy,&idle,1)) {
+        update(pool,engine,requested);
+        atomic_store_explicit(&pool->hdr.s.busy,0,memory_order_release);
     }
-    if (!pool || !engine || pool->hdr.s.busy) {
-        return g_bypass_main(engine, requested);
-    }
-    if (!pool->hdr.s.engine) {
-        if (!pool->hdr.s.online || pool->hdr.s.retired) {
-            return g_bypass_main(engine, requested);
-        }
-        pool->hdr.s.busy = 1u;
-        if (!engine_slot(engine, 1u) && !engine_slot(engine, 2u) && !engine_slot(engine, 3u)) {
-            void *face = pool->hdr.s.api.open_face(engine, 0u, pool->blob, pool->hdr.s.pack_bytes);
-            if (face) {
-                pool->hdr.s.engine = engine;
-                pool->hdr.s.extra_face = face;
-            } else {
-                pool->hdr.s.online = 0u;
-            }
-        }
-        pool->hdr.s.busy = 0u;
-        if (!pool->hdr.s.engine) {
-            return g_bypass_main(engine, requested);
-        }
-    }
-    if (engine != pool->hdr.s.engine) {
-        return g_bypass_main(engine, requested);
-    }
-    pool->hdr.s.busy = 1u;
-    int rc = g_bypass_main(engine, requested);
-    int allow = (rc == 0)
-             && (pool->hdr.s.online != 0u)
-             && (engine_slot(engine, 0u) == requested)
-             && (engine_slot(engine, 2u) == NULL)
-             && (engine_slot(engine, 3u) == NULL)
-             && face_eligible(pool, requested);
-    if (pool->hdr.s.mounted
-        && (!allow || pool->hdr.s.owned_main != requested
-            || engine_slot(engine, 1u) != pool->hdr.s.extra_face)) {
-        if (!detach_slot1(pool)) {
-            pool->hdr.s.online = 0u;
-        }
-    }
-    if (allow && pool->hdr.s.online && !pool->hdr.s.mounted && engine_slot(engine, 1u) == NULL) {
-        pool->hdr.s.api.forget_cache((uint8_t *)engine + 0x4798u, requested);
-        if (pool->hdr.s.api.bind_slot(engine, pool->hdr.s.extra_face, 1u) == 0
-            && engine_slot(engine, 1u) == pool->hdr.s.extra_face) {
-            pool->hdr.s.mounted = 1u;
-            pool->hdr.s.owned_main = requested;
-            pool->hdr.s.mount_count++;
-        } else {
-            pool->hdr.s.online = 0u;
-        }
-    }
-    pool->hdr.s.busy = 0u;
     return rc;
 }
-
 int font_v060_withdraw(int drained) {
-    FontV060Pool *pool = g_active_pool;
-    if (!pool) {
-        return 1;
-    }
-    pool->hdr.s.online = 0u;
-    pool->hdr.s.retired = 1u;
-    if (!drained || pool->hdr.s.busy) {
-        return 0;
-    }
-    return detach_slot1(pool);
+    FontV060Pool *pool=g_active_pool;
+    if (!pool) return 1;
+    atomic_store_explicit(&pool->hdr.s.retired,1,memory_order_release);
+    return drained && !pool->hdr.s.busy && !pool->hdr.s.bound;
 }
-
+bool font_v060_release_unused(void) {
+    /* Only for failed publication, before any consumer acquired a lease. */
+    FontV060Pool *p=g_active_pool;
+    if (!p || p->hdr.s.busy || p->hdr.s.mount_count) return false;
+    g_active_pool=NULL;
+    return true;
+}
 int font_v060_is_online(void) {
-    return g_active_pool && g_active_pool->hdr.s.online != 0u;
+    FontV060Pool *p=g_active_pool;
+    return p && !p->hdr.s.retired;
 }
-
 uint32_t font_v060_mount_count(void) {
-    return g_active_pool ? g_active_pool->hdr.s.mount_count : 0u;
-}
-
-void font_v060_reset_for_test(void) {
-    g_active_pool = NULL;
-    g_bypass_main = NULL;
+    FontV060Pool *p=g_active_pool;
+    return p?p->hdr.s.mount_count:0;
 }

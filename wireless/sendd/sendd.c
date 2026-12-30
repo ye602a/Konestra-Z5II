@@ -448,8 +448,6 @@ static const char pin_page[] =
 
 static bool send_safari_token_page(Conn *c, const SendSource *s, const char *tok, bool is_cna) {
     char body[4096];
-    const char *ext = strrchr(s->name, '.');
-    bool is_jpg = ext && (!strcasecmp(ext, ".jpg") || !strcasecmp(ext, ".jpeg"));
     char full_url[128];
     snprintf(full_url, sizeof full_url, "http://%s:%d/?t=%s", ip, port, tok);
 
@@ -473,16 +471,7 @@ static bool send_safari_token_page(Conn *c, const SendSource *s, const char *tok
         return reply(c, 200, "text/html; charset=utf-8", body);
     }
 
-    /* Full-Res Safari Photo Page (R238 §5.3): inline full-res <img> with -webkit-touch-callout:default
-     * PLUS explicit download button for Android / NEF / HIF!
-     */
-    const char *img_block = is_jpg
-        ? "<p class=tip>长按照片 → 存储到照片<br><small>Long-press photo → Save to Photos</small></p>"
-          "<img src='/photo/full?t="
-        : "<p class=tip>原始格式文件请点击下方按钮保存<br><small>Tap below to save RAW / HEIF original</small></p>";
-    const char *img_tail = is_jpg
-        ? "' alt='Z5II Photo' style='-webkit-touch-callout:default;max-width:100%;height:auto;border-radius:12px;display:block;margin:.8rem 0'>"
-        : "";
+    /* Navigation never consumes the single-use photo stream. */
     char feed_block[768];
     if (p2f_seq > 0u) {
         snprintf(feed_block, sizeof feed_block,
@@ -505,11 +494,11 @@ static bool send_safari_token_page(Conn *c, const SendSource *s, const char *tok
         "a.btn{display:block;margin:1rem 0;border-radius:.7rem;padding:.9rem;background:#9af2cb;color:#142621;"
         "font-weight:600;text-align:center;text-decoration:none}</style>"
         "<small>KONESTRA / Z5II · %s (%llu B)</small>"
-        "%s%s%s%s"
+        "%s<p class=tip>原图已就绪 · Ready to download</p>"
         "<a class=btn href='/photo/download?t=%s' download='%s'>下载原件 · Download Original</a>"
         "</html>",
         s->name, s->name, (unsigned long long)s->size,
-        feed_block, img_block, is_jpg ? tok : "", img_tail,
+        feed_block,
         tok, s->name)) return false;
     return reply(c, 200, "text/html; charset=utf-8", body);
 }
@@ -564,7 +553,7 @@ static bool is_captive_probe(const char *path, const char *host, int *probe_kind
     return false;
 }
 
-static bool stream_photo_response(Conn *c, SendSource *s, bool inline_img) {
+static bool stream_photo_response(Conn *c, SendSource *s, bool inline_img, bool head_only) {
     char head[512];
     if (!s->check(s)) { reject(c, 410); return false; }
     const char *ext = strrchr(s->name, '.');
@@ -583,7 +572,7 @@ static bool stream_photo_response(Conn *c, SendSource *s, bool inline_img) {
                  "Connection: close\r\nCache-Control: no-store\r\n\r\n",
                  s->name, (unsigned long long)s->size);
     }
-    return ok && say(c, head) && transfer(c, s);
+    return ok && say(c, head) && (head_only || transfer(c, s));
 }
 
 /* R246 M-1: Request a fresh photo stream for Safari 2nd GET (/photo/full -> /photo/download)
@@ -626,7 +615,21 @@ static bool rewind_source(SendSource *s) {
     if (new_fd < 0) return false;
     if (l->fd >= 0) close(l->fd);
     l->fd = new_fd;
+    l->consumed=0;
     return true;
+}
+
+/* kboot accepts R only after writing the current pipe to completion.
+ * Consume the tail after a disconnected GET, without acknowledging delivery.
+ * Never block past the existing session deadline. */
+static void finish_failed_pipe(SendSource *s) {
+    Local *l=s->state;
+    if (l->path || replay_sock<0) return;
+    unsigned char b[BLOCK];
+    while (!stopped && now()<deadline && l->consumed<s->size) {
+        uint64_t left=s->size-l->consumed;
+        if (s->pull(s,b,left>BLOCK ? BLOCK:(size_t)left)<=0) break;
+    }
 }
 
 static bool web(SendSource *s, bool use_pin, bool qr) {
@@ -766,54 +769,40 @@ static bool web(SendSource *s, bool use_pin, bool qr) {
             }
         } else if (!strcmp(path, "GET /") && q.tok && url_token && !strcasecmp(q.tok, url_token)) {
             send_safari_token_page(&c, s, url_token, false);
-        } else if (!strcmp(path, "GET /photo/full") && q.tok && url_token && !strcasecmp(q.tok, url_token)) {
-            /* R253 M-1: Restore full session deadline before rewind/streaming so grace cap never truncates active GET! */
-            deadline = sess_deadline;
-            if (stream_consumed) {
-                if (replays_used >= 3 || !rewind_source(s)) {
-                    reject(&c, 410);
-                    drop(&c);
-                    return delivered_once;
-                }
-                replays_used++;
-            }
-            bool ok = stream_photo_response(&c, s, true);
-            drop(&c);
-            if (!ok) return delivered_once;
-            stream_consumed = true;
-            delivered_once = true;
-            downloads_ok++;
-            /* R246 M-1 + R248 M-1 + R253 M-1: Re-arm post-delivery grace window capped by sess_deadline. */
-            Local *loc = (Local *)s->state;
-            if ((replay_sock >= 0 || (loc && loc->path)) && replays_used < 3) {
-                if (replay_sock >= 0) {
-                    char done_b = 'D';
-                    if (write(replay_sock, &done_b, 1) != 1) { /* ignore notify error */ }
-                }
-                long long grace = now() + grace_ms;
-                deadline = (sess_deadline < grace) ? sess_deadline : grace;
+        } else if ((!strcmp(path,"GET /photo/full") || !strcmp(path,"HEAD /photo/full") ||
+                    !strcmp(path,"GET /photo/download") || !strcmp(path,"HEAD /photo/download")) &&
+                   q.tok && url_token && !strcasecmp(q.tok,url_token) &&
+                   (!peer || a.sin_addr.s_addr==endpoint(peer,0).sin_addr.s_addr)) {
+            bool inline_img=strstr(path,"/photo/full")!=NULL;
+            if (path[0]=='H') {
+                (void)stream_photo_response(&c,s,inline_img,true);
+                drop(&c);
                 continue;
             }
-            return true;
-        } else if (!strcmp(path, "GET /photo/download") && q.tok && url_token && !strcasecmp(q.tok, url_token)) {
-            /* R253 M-1: Restore full session deadline before rewind/streaming so slow download crosses grace safely! */
-            deadline = sess_deadline;
+            deadline=sess_deadline;
             if (stream_consumed) {
-                if (replays_used >= 3 || !rewind_source(s)) {
-                    reject(&c, 410);
+                if (replays_used>=3 || !rewind_source(s)) {
+                    reject(&c,410);
                     drop(&c);
-                    return delivered_once;
+                    continue;
                 }
                 replays_used++;
             }
-            bool ok = stream_photo_response(&c, s, false);
+            bool ok=stream_photo_response(&c,s,inline_img,false);
             drop(&c);
-            if (ok) downloads_ok++;
-            if (ok && replay_sock >= 0) {
-                char done_b = 'D';
-                if (write(replay_sock, &done_b, 1) != 1) { /* ignore notify error */ }
+            stream_consumed=true;
+            if (!ok) {
+                finish_failed_pipe(s);
+                continue;
             }
-            return ok || delivered_once;
+            delivered_once=true;
+            downloads_ok++;
+            if (replay_sock>=0 && write(replay_sock,"D",1)!=1) return true;
+            if (!inline_img || replays_used>=3 ||
+                (replay_sock<0 && !((Local *)s->state)->path)) return true;
+            long long grace=now()+grace_ms;
+            deadline=sess_deadline<grace ? sess_deadline:grace;
+            continue;
         } else if (peer && a.sin_addr.s_addr != endpoint(peer, 0).sin_addr.s_addr) {
             reject(&c, 403);
         } else if (*sid && owner.s_addr != a.sin_addr.s_addr) {
@@ -832,13 +821,23 @@ static bool web(SendSource *s, bool use_pin, bool qr) {
                 if (!FIT(result, "{\"info\":%s,\"sessionId\":\"%s\",\"files\":%s}", info, sid, files) ||
                     !reply(&c, 200, "application/json", result)) { drop(&c); return false; }
             }
-        } else if (!strcmp(path, "GET " API "download")) {
+        } else if (!strcmp(path, "GET " API "download") || !strcmp(path,"HEAD " API "download")) {
             if (!*sid || !q.sid || !q.id || q.pin || strcmp(q.sid, sid) || strcmp(q.id, fid)) {
                 reject(&c, 403);
             } else {
-                bool ok = stream_photo_response(&c, s, false);
-                drop(&c);
-                return ok;
+                if (path[0]=='H') {
+                    (void)stream_photo_response(&c,s,false,true);
+                } else if (stream_consumed && (replays_used>=3 || !rewind_source(s))) {
+                    reject(&c,410);
+                } else {
+                    if (stream_consumed) replays_used++;
+                    bool ok=stream_photo_response(&c,s,false,false);
+                    drop(&c);
+                    if (ok) return true;
+                    stream_consumed=true;
+                    finish_failed_pipe(s);
+                    continue;
+                }
             }
         } else {
             reject(&c, 404);

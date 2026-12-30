@@ -151,11 +151,32 @@ static void wipe_hspan(const VfDu1Surface *s, uint32_t x0, uint32_t x1, uint32_t
     }
 }
 
+#if defined(__aarch64__)
+/* Aligned 2-pixel pairs never straddle a 64-byte DU1 line. One barrier
+ * per plane pair per column, instead of two barriers per scanline. */
+static void cache_column(const VfDu1Surface *s, uint32_t x, uint32_t y0,
+                         uint32_t y1, bool invalidate) {
+    if ((x&1u) || x+1>=s->width || y1>s->height) return;
+    for (uint32_t y=y0;y<y1;y++) {
+        uint8_t *a=s->alpha+(size_t)y*s->alpha_stride+x;
+        uint8_t *p=s->yuv+(size_t)y*s->yuv_stride+x*2;
+        if (invalidate) __asm__ volatile("dc civac,%0\ndc civac,%1"::"r"(a),"r"(p):"memory");
+        else __asm__ volatile("dc cvac,%0\ndc cvac,%1"::"r"(a),"r"(p):"memory");
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+#endif
+
 /* Wipe a 2px vertical pair column at even px across [y0, y1) (ONLY 0xE4..0xE7). */
 static void wipe_vcol_pair(const VfDu1Surface *s, uint32_t px, uint32_t y0, uint32_t y1,
                            VfCacheOp dcache_civac, VfCacheOp dcache_cvac) {
     if ((px & 1u) != 0u || px + 1u >= s->width) return;
     if (y1 > s->height) y1 = s->height;
+#if defined(__aarch64__)
+    if (dcache_civac) cache_column(s,px,y0,y1,true);
+    bool flush=dcache_cvac!=NULL;
+    dcache_civac=dcache_cvac=NULL;
+#endif
     for (uint32_t py = y0; py < y1; py++) {
         uint8_t *arow = s->alpha + (size_t)py * s->alpha_stride + px;
         uint8_t *yrow = s->yuv + (size_t)py * s->yuv_stride + (size_t)px * 2u;
@@ -175,6 +196,9 @@ static void wipe_vcol_pair(const VfDu1Surface *s, uint32_t px, uint32_t y0, uint
             }
         }
     }
+#if defined(__aarch64__)
+    if (flush) cache_column(s,px,y0,y1,false);
+#endif
 }
 
 static void wipe_slot_spans(const VfGuideMruSlot *slot,
@@ -300,14 +324,28 @@ bool vf_guides_paint_surface(VfGuidesState *st, const VfDu1Surface *s,
         }
     } else if (crop.x0 > active->x0 && crop.x1 >= 2u) {
         /* Narrow aspect (4:3, 1:1): dual-contrast 2px YUYV-pair vertical bars + horizontal corner ticks */
+        VfCacheOp before=dcache_civac,after=dcache_cvac;
+#if defined(__aarch64__)
+        if (before) {
+            cache_column(s,crop.x0,crop.y0,crop.y1,true);
+            cache_column(s,crop.x1-2,crop.y0,crop.y1,true);
+        }
+        before=after=NULL;
+#endif
         for (uint32_t py = crop.y0; py < crop.y1; py++) {
             /* Left bar: outer shadow at x0, warm-white core at x0+1 */
             paint_pair_checked(st, s, crop.x0, py, y_sh, VF_ALPHA_GUIDE_SHADOW,
-                               y_core, VF_ALPHA_GUIDE_CORE, dcache_civac, dcache_cvac);
+                               y_core, VF_ALPHA_GUIDE_CORE, before, after);
             /* Right bar: warm-white core at x1-2, outer shadow at x1-1 */
             paint_pair_checked(st, s, crop.x1 - 2u, py, y_core, VF_ALPHA_GUIDE_CORE,
-                               y_sh, VF_ALPHA_GUIDE_SHADOW, dcache_civac, dcache_cvac);
+                               y_sh, VF_ALPHA_GUIDE_SHADOW, before, after);
         }
+#if defined(__aarch64__)
+        if (dcache_cvac) {
+            cache_column(s,crop.x0,crop.y0,crop.y1,false);
+            cache_column(s,crop.x1-2,crop.y0,crop.y1,false);
+        }
+#endif
         /* Subtle 14px inward horizontal corner ticks at top & bottom of crop frame */
         uint32_t lx1 = (crop.x0 + clen < crop.x1) ? (crop.x0 + clen) : crop.x1;
         uint32_t rx0 = (crop.x1 > crop.x0 + clen) ? (crop.x1 - clen) : crop.x0;

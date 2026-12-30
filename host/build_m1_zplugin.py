@@ -422,14 +422,21 @@ def main():
         _require(manifest.get("experimental_no_go") is True and manifest.get("hardware_target") is False
                  and manifest.get("m5a") == m5a_build.metadata(), "M5-A gate or input drift")
     files = {}
+    rc2=args.profile in v050.v060.UNITS
+    if rc2:
+        for sample in ("FENESTRA/hello.wlm","FENESTRA/demo.wlm"):
+            _require(sample not in manifest["files"] and not (args.build/sample).exists(),
+                     "unexpected sample: " + sample)
     for name in ("qemu/recipe.json", "qemu/loader.fragment", "FENESTRA/BOOT.BIN",
-                 "FENESTRA/PORTS/P_D6280B.BIN", "FENESTRA/hello.wlm"):
+                 "FENESTRA/PORTS/P_D6280B.BIN", *(("FENESTRA/hello.wlm",) if not rc2 else ())):
         data = (args.build/name).read_bytes()
         _require(manifest["files"][name] == {"bytes": len(data), "sha256": sha256_hex(data)},
                  "manifest mismatch: " + name)
         files[name] = data
     if args.profile in (*v050.UNITS, "m2-base", "m2-dynamic", "m2-full", "m4-furrykon", "m5a-furrykon"):
         for name in ("FENESTRA/demo.wlm", "FENESTRA/fk754.wlm"):
+            if rc2 and name.endswith("demo.wlm"):
+                continue
             if name.endswith("fk754.wlm") and name not in manifest["files"]:
                 continue
             data = (args.build/name).read_bytes()

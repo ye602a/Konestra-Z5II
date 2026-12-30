@@ -6,17 +6,7 @@
 #ifdef Z5_V060
 #include "../v060/v060_runtime.h"
 #endif
-typedef struct {
-    uint32_t state, coh_rounds, coh_mode, wlan_ip, port, sessions_ok, last_err;
-    uint32_t cfg_mode, net_mode, ap_band, qr_stage, qr_overlay_on, qr_two_stage, prefer_raw;
-    uint32_t photo_src, peer_count, bytes_sent, photo_total;
-    uint32_t p2f_mode, p2f_queued, p2f_sent;
-    char pin[16];
-    char ap_ssid[36];
-    char ap_psk[16];
-    char photo_name[64];
-    char peer_alias[4][24];
-} WdView;
+#include "wd_view.h"
 extern void wd_view(WdView *out);
 extern void wd_request_toggle(void);
 extern void wd_request_stop(void);
@@ -76,9 +66,6 @@ static void v060_snapshot_state(V060State *st) {
     st->emu_tone_idx=(uint8_t)v.tone;
     st->emu_warmth_idx=(uint8_t)v.warmth;
     st->emu_pc_entry_idx=ec->pc_entry;
-    st->emu_halation_idx=ec->halation;
-    st->emu_grain_idx=ec->grain;
-    st->emu_date_idx=ec->date_style;
     st->emu_wav_idx=ec->wav_mode;
     st->shoot_batt_hud=(mode&UX_BATT_HUD)!=0u;
     st->shoot_focal_hud=(mode&UX_FOCAL_HUD)!=0u;
@@ -93,21 +80,14 @@ static void v060_snapshot_state(V060State *st) {
     st->wd_mode_idx=(uint8_t)(wv.cfg_mode>2 ? 2:wv.cfg_mode);
     st->sys_qwerty=(mode&UX_KEYS)!=0u;
     st->sys_usbc_unlock=uc->usb_c_unlock!=0u;
-    st->sys_no_dx_crop=uc->disable_auto_dx!=0u;
     st->sys_hl_meter_idx=v060_hl_sixths_to_idx(uc->hl_extra_sixths);
     st->sys_fn3=uc->fn3_action!=0u;
 }
 static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOptions v,const char *name) {
     static const char *const pc_entry[][3]={
         {"Dedicated","C1-C9","Neutral"},{"独立入口","C1-C9","自然"}};
-    static const char *const halation[][4]={
-        {"Off","Subtle","Medium","Strong"},{"关","轻微","标准","强烈"}};
-    static const char *const grain[][4]={
-        {"Off","Fine","Medium","Coarse"},{"关","细腻","标准","粗粒"}};
-    static const char *const date_s[][3]={
-        {"Off","'YY MM DD","YYYY.MM.DD"},{"关","'YY MM DD","YYYY.MM.DD"}};
-    static const char *const wav_s[][3]={
-        {"Off","Mechanical","Film Wind"},{"关","机械快门","过片马达"}};
+    static const char *const wav_s[][9]={
+        {"Off","01","02","03","04","05","06","07","08"},{"关","01","02","03","04","05","06","07","08"}};
     static const char *const guides[][5]={
         {"Off","2.39:1","65:24","4:3","1:1"},{"关","2.39:1","65:24","4:3","1:1"}};
     static const char *const longexp[][5]={
@@ -122,10 +102,7 @@ static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOpti
     const V060ExtraCfg *ec=v060_extra_cfg();
     switch (action) {
     case UX_ACT_PC_ENTRY: return pc_entry[zh][ec->pc_entry%3u];
-    case UX_ACT_HALATION: return halation[zh][ec->halation%4u];
-    case UX_ACT_GRAIN:    return grain[zh][ec->grain%4u];
-    case UX_ACT_DATE:     return date_s[zh][ec->date_style%3u];
-    case UX_ACT_WAV:      return wav_s[zh][ec->wav_mode%3u];
+    case UX_ACT_WAV:      return wav_s[zh][ec->wav_mode%9u];
     case UX_ACT_GUIDES:   return guides[zh][ec->guides%5u];
     case UX_ACT_LONGEXP:  return longexp[zh][ec->longexp%5u];
     case UX_ACT_FOCUSBOX: return fbox[zh][uc->focus_box_color%3u];
@@ -254,7 +231,6 @@ static void wave_widgets(FxNativePage *page) {
                 else if (action==UX_ACT_FOCAL_HUD) wave_row(page,i,!!(mode&UX_FOCAL_HUD));
                 else if (action==UX_ACT_GRID9) wave_row(page,i,ec->grid9!=0u);
                 else if (action==UX_ACT_USBC) wave_row(page,i,uc->usb_c_unlock!=0u);
-                else if (action==UX_ACT_NO_DX) wave_row(page,i,uc->disable_auto_dx!=0u);
                 else if (action==UX_ACT_FN3) wave_row(page,i,uc->fn3_action!=0u);
 #endif
                 else if (action<=UX_ACT_PREVIEW) wave_row(page,i,(mode>>action)&1);
@@ -360,7 +336,7 @@ static void home_labels(void) {
     else if (ec->longexp) label(LABEL_SHOOT_VAL,zh ? "长曝":"LongExp");
     else label(LABEL_SHOOT_VAL,v060_value_text(zh,UX_ACT_FOCUSBOX,mode,em_unpack(ux_options()),NULL));
     /* Home W_SYSTEM live summary */
-    unsigned sy_cnt=!!(mode&UX_KEYS)+!!uc->usb_c_unlock+!!uc->disable_auto_dx+
+    unsigned sy_cnt=!!(mode&UX_KEYS)+!!uc->usb_c_unlock+
                     !!uc->hl_extra_sixths+!!uc->fn3_action;
     if (!sy_cnt) label(LABEL_SYS_VAL,zh ? "默认":"Default");
     else if (sy_cnt>1) {
@@ -370,7 +346,6 @@ static void home_labels(void) {
         label(LABEL_SYS_VAL,buf);
     } else if (mode&UX_KEYS) label(LABEL_SYS_VAL,"QWERTY");
     else if (uc->usb_c_unlock) label(LABEL_SYS_VAL,"USB-C");
-    else if (uc->disable_auto_dx) label(LABEL_SYS_VAL,"FX/DX");
     else if (uc->hl_extra_sixths) label(LABEL_SYS_VAL,v060_value_text(zh,UX_ACT_HL_METER,mode,em_unpack(ux_options()),NULL));
     else label(LABEL_SYS_VAL,"Fn3");
 #endif
@@ -439,6 +414,11 @@ static void wireless_labels(bool zh) {
     }
     /* Row 6: Progress / P2F line */
     if (wv.photo_name[0]) {
+#ifdef Z5_V060
+        if (!v060_font_online())
+            for (unsigned i=0;i<sizeof wv.photo_name && wv.photo_name[i];i++)
+                if (wv.photo_name[i]=='_') wv.photo_name[i]='-';
+#endif
         unsigned n=append(text,0,wv.photo_name);
         if (wv.bytes_sent) {
             n=append(text,n," ");
@@ -532,6 +512,41 @@ static void af_labels(bool zh) {
 #endif
 }
 #ifdef Z5_DEV
+#ifdef Z5_V060
+extern void v060_diagnostics(unsigned *);
+static void dev_labels(bool zh) {
+    (void)zh;
+    static const char *const title[]={"Pool 0 ","AF slot / result ","AF low / options ",
+        "BHP1 E / P / H ","2A calls ","Neutral OK ","Overrides ","Last mask ","Native ctrl ",
+        "LV OK / page ","L1 OK / error ","Format / LV app ","Collisions / paints "};
+    static const unsigned offset[]={0,1,3,5,8,9,10,11,12,13,15,17,19,21};
+    unsigned value[21]={z5_pool_remaining()},diag[12];
+    v060_diagnostics(diag);
+    memcpy(value+1,diag,4*sizeof(unsigned));
+    memcpy(value+13,diag+4,8*sizeof(unsigned));
+    BhWire wire;
+    bool bh=bh_read(&af_probe,&wire);
+    if (bh) {
+        value[5]=wire.counts[BHP_ENTRY];
+        value[6]=wire.counts[BHP_PUBLISH];
+        value[7]=wire.counts[BHP_HOLD];
+    }
+    ux_preview_stats(value+8);
+    for (unsigned i=0;i<13;i++) {
+        char text[TITLE_MAX];
+        unsigned n=append(text,0,title[i]);
+        for (unsigned j=offset[i];j<offset[i+1];j++) {
+            if (j>offset[i]) n=append(text,n," / ");
+            if (i==7 || i==8) {
+                n=append(text,n,"0x");
+                for (unsigned k=8;k;k--) text[n++]="0123456789ABCDEF"[(value[j]>>(4*(k-1)))&15];
+                text[n]=0;
+            } else n=number(text,n,value[j]);
+        }
+        label(LABEL_ROW+i,i==3 && !bh ? "BHP1 Wait":text);
+    }
+}
+#else
 static unsigned wave_app(unsigned row) {
     for (unsigned i=0;i<app_count;i++) {
         const char *id=z5_packages[apps[i].index].id;
@@ -601,6 +616,7 @@ static FxResult dev_activate(unsigned row) {
     }
     return FX_EMPTY;
 }
+#endif
 #endif
 static void settings_labels(void) {
     bool zh=chinese();
@@ -681,10 +697,14 @@ static void wave_activate(unsigned row) {
         return;
     }
 #ifdef Z5_DEV
+#ifdef Z5_V060
+    if (wave_page==W_DEV) { wave_notify(); return; }
+#else
     if (wave_page==W_DEV && row<2) {
         z5_ui->last_route=dev_activate(row);
         return;
     }
+#endif
 #endif
     unsigned action=wave_action(wave_page,row);
     if (action!=W_BACK) {

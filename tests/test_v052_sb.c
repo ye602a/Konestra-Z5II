@@ -229,6 +229,19 @@ int main(int argc, char **argv) {
     unsigned off_coeff_f  = find_opcode(pay, s05c_len, 0xA200, 0xFEFF);
     unsigned off_coeff_m  = find_opcode(pay, s05c_len, 0xA000, 0xFEFF);
 
+    unsigned leaky=find_opcode(pay,s05c_len,0x4400,0xFFFF);
+    CHECK(leaky+16u<=s05c_len);
+    if (leaky+16u<=s05c_len) for (unsigned i=0;i<7;i++) {
+        memcpy(file_buf, orig_zsb1, s05c_size);
+        file_buf[256+leaky+2+2*i]^=1;
+        rehash_zsb1(s05c_len);
+        CHECK(run_read(s05c_size,false)==Z_GRAPH);
+    }
+    memcpy(file_buf,orig_zsb1,s05c_size);
+    wr16(file_buf+256+off_coeff_m+4,0xffff);
+    rehash_zsb1(s05c_len);
+    CHECK(run_read(s05c_size,false)==Z_GRAPH);
+
     // 6a. Bad layout_flag, odd length, too short, too long, size mismatch
     memcpy(file_buf, orig_zsb1, s05c_size);
     file_buf[23] = 0; rehash_zsb1(s05c_len);
@@ -330,7 +343,7 @@ int main(int argc, char **argv) {
     wr32(file_buf + 252, zsp_crc(file_buf, 252));
     CHECK(run_read(s05c_size, false) == Z_SHA);
 
-    puts("PASS Straight-Barrel ZSB1/Z8M1(flags=1) validator + 19 negative fault injections + ZSP2 coexistence");
+    puts("PASS Straight-Barrel ZSB1/Z8M1(flags=1) validator + 27 negative fault injections + ZSP2 coexistence");
 
     // 7. Live NC PCNNP header +0x20/+0x28 patching & Stock rollback test
     test_nc_header_lifecycle(orig_zsb1 + 256, s05c_len, s05a_copy, s05a_len);

@@ -1,28 +1,8 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
  *
- * Konestra Z5II v0.6.0 — E2 In-Camera Still Physical Post-Processing
- * (Halation + Luminance-Responsive Grain + Optional Vintage Date Stamp, 100% Pure RAW Preserved)
- * + 32-Slot Demand-Loaded EMULORA/<name>.2A Catalog & Pool 0 Arbiter
- *
- * Target: Nikon Z5II C 1.20 (C 1.20 ROM verified)
- * NOR Units: +2U (U231 + U245), ZERO overlap with 67_ 16U, U29 = 0 B.
- *   - U231: 0x40E7BED0 (STGJPEGA/B main JPEG encode dispatch, pre-image 0x97FF4514)
- *           0x40E7EAE0 (File header builder, pre-image 0x97E157B9)
- *           0x40E70CA0 (File write + EXIF mark, pre-image 0x97E18F4A)
- *   - U245: 0x40F5F4B8 (Still capture pre-clear source capture, pre-image 0x97FCE07B)
- *           0x40F5D060 (Release mode clear intercept, pre-image 0xB9000BBF)
- *
- * Real Camera RTC Date Source (C 1.20 ROM verified at 0x406DB044 & 0x40F484BC):
- *   - meta = *(request + 0x710)
- *   - meta + 0x2528: [uint16 year, uint8 month, day, hour, minute, second]
- *   - 100% synchronized with EXIF DateTimeOriginal; zero extra RTC syscalls or NOR units.
- *
- * Pool 0 RAM Budget:
- *   - Idle Pool 0 delta: 0 B heap (32-slot demand catalog saves ~10.1 KiB vs 65_ 16-slot static!)
- *   - Active single-shot scratch: 119,104 B (116.3 KiB <= 128 KiB), placed either in private
- *     IMB slab tail (0 B Pool 0!) OR arbitrated via Pool0 P0_EMULORA_POST (128 KiB, mutually
- *     exclusive with P0_SWAP/P0_SCOPE/P0_WIRELESS, enforcing >= 7.50 MiB P0_FLOOR).
- *   - Automatic zero-block bypass on burst/HSFC+/PixelShift/Video/RAW-only/low-batt/low-RAM.
+ * Offline E2 processing and catalog tests only. RC2 does not link this
+ * library or install any post-processing hooks. Its reserved configuration
+ * bytes are retained for forward compatibility.
  */
 #ifndef KONESTRA_EMULORA_E2_POST_H
 #define KONESTRA_EMULORA_E2_POST_H
@@ -61,10 +41,6 @@ enum {
 _Static_assert(EM_E2_WORKER_PRIO > EM_E2_WTDG_PRIO, "SMP workers must yield to watchdogs");
 _Static_assert(EM_E2_WORK_BYTES == 119104, "Bounded 116.3 KiB halation scratch");
 _Static_assert(EM_E2_WORK_BYTES <= EM_E2_POOL0_SCRATCH, "Scratch fits inside 128 KiB arbiter");
-
-/* Control page slots in 0x401FF000 (disjoint from 67_ & E1) */
-#define EM_V60_CTRL_SLOT_E2_POST   0x7F0u
-#define EM_V60_CTRL_SLOT_E2_GATE   0x7F8u
 
 /* P0-verified meta capture timestamp offsets (0x406DB044 & 0x40F484BC) */
 #define EM_E2_META_RTC_OFFSET_PRI  0x2528u
