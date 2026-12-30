@@ -6,6 +6,7 @@
  * V60_MODE == 2: AF ZSP2 (V4.1_B) -> early S05_C request durably deferred
  * V60_MODE == 7: cold S05_C -> steady-state S01 request deferred -> Hot-Eject
  * V60_MODE == 3: Cold-reboot verification after Z_DEFERRED saved AF.CFG (slot 1)
+ * V60_MODE == 8: real Pool 0 pressure during AF cold start, no result injection
  * V60_MODE == 4: Dev cold-boot + Chinese CJK (no eject; UI survey only)
  */
 #include <stdint.h>
@@ -75,12 +76,19 @@ void fixture(void) {
             /* Supply 85% battery reader (QEMU has no I2C battery) keeping floor=11 intact */
             *(volatile uintptr_t *)(guard + POWER_DELTA + 8) = (uintptr_t)battery_stub;
 
-#if V60_MODE == 1 || V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6
+#if V60_MODE == 1 || V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6 || V60_MODE == 8
+#if V60_MODE == 8
+            uintptr_t pad=*(const volatile uintptr_t *)(alias+0x920);
+            if (pad) {
+                ((void (*)(uintptr_t))0x40d316cc)(pad);
+                *(volatile unsigned *)(alias+0x918)=1;
+            }
+#endif
             /* Switch stock language property to Simplified Chinese (26 -> language 8) */
             unsigned lang_ok = ((unsigned (*)(unsigned, unsigned))0x403f8d48)(0x02001b00, 26);
             if (lang_ok == 1) ((void (*)(void))0x403fb0e4)();
             atomic_store(mail + 1, lang_ok);
-#if V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6
+#if V60_MODE == 4 || V60_MODE == 5 || V60_MODE == 6 || V60_MODE == 8
             const volatile unsigned *log=(const volatile unsigned *)(guard+AF_LOG);
             uintptr_t owner=*(const volatile uintptr_t *)(control+0x780);
             const volatile unsigned *diag=(const volatile unsigned *)(owner+0x3880);

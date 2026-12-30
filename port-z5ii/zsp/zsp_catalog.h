@@ -14,7 +14,7 @@ enum zsp_result {
     Z_OK, Z_ABSENT, Z_IO, Z_SIZE, Z_FORMAT, Z_CRC, Z_SHA, Z_TEXT, Z_POLICY,
     Z_RANK, Z_TOP, Z_PNG, Z_GRAPH, Z_FP16, Z_DUP, Z_CONFIG, Z_CONFLICT,
     Z_BUSY, Z_DENIED, Z_STALE, Z_LOW, Z_CANCELED, Z_RESTORED, Z_ISOLATED,
-    Z_VOLATILE, Z_NOOP, Z_DEFERRED
+    Z_VOLATILE, Z_NOOP, Z_DEFERRED, Z_BOOT_LOW_MEM
 };
 struct zsp_span { uint16_t repeat, mutable_words, fixed_words; };
 extern const struct zsp_span zsp_geometry[36];

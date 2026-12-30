@@ -50,7 +50,21 @@ void initial_rx(void) {
  * worker-exit fixture. Give the absent accelerator its boot IRQs on the
  * first file-open after observer publication. Replay the exact prologue. */
 static __attribute__((used,noinline)) void early_rx(void) {
-    if (((volatile unsigned *)PAGE)[1]==34 && PAGE[5] && PAGE[0x780/8]) initial_rx();
+    if (((volatile unsigned *)PAGE)[1]!=34 || !PAGE[5] || !PAGE[0x780/8]) return;
+#ifdef V060_LOW_BOOT
+    /* Negative control only. Take a real allocation, never patch the
+     * allocator or its free-byte counter. The exit fixture releases it. */
+    if (!DATA[0]) {
+        const volatile uintptr_t *pool=*(const volatile uintptr_t *volatile *)0xa033664e0ull;
+        if (pool && pool[2]>9453184 && pool[2]<0xb00000) {
+            DATA[4]=(unsigned)pool[2];
+            uintptr_t ptr=((uintptr_t (*)(unsigned,unsigned))0x40d3168c)(DATA[4]-9102368,0);
+            *(volatile uintptr_t *)(PAGE[5]+0x920)=ptr;
+            DATA[5]=(unsigned)pool[2];
+        }
+    }
+#endif
+    initial_rx();
 }
 __asm__(".text\n.global card_open_rx\n"
     "card_open_rx:\n"

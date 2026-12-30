@@ -26,6 +26,59 @@ def require(cond: bool, msg: str) -> None:
         raise AssertionError(msg)
 
 
+def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
+    # Published RC2 fingerprints. A matching count alone does not prove +0U.
+    pinned = {
+        "v060-release": "2719b82ad4d8513817fe171eea74e358645a59402626a1e4e6860bc0deb26652",
+        "v060-dev": "066317c22b4e9855c0b6599930067ad9bd006814c21a11eae5b48f6af87d18ca",
+    }
+    require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
+    manifest = json.loads((root / "manifest.json").read_bytes())
+    require(manifest.get("candidate") == "RC3" and manifest["experimental_no_go"] and
+            not manifest["hardware_target"], "RC3 candidate and hardware gate")
+    port = (root / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
+    # The legacy card denylist must still name both sample files.
+    require(not any(x.name.lower() in ("demo.wlm", "hello.wlm")
+                    for x in (root / "FENESTRA").rglob("*")), "sample packaged")
+    for word in ("FurryKON AF", "(Spektra)", "WebDrop", "胶片模拟", "胶片快门", "快门音",
+                 "Shutter & Wind Sound", "SOUNDS", ".WAV", "屏幕测试", "Hello 测试"):
+        require(all(word.encode(enc) not in port for enc in ("utf-8", "utf-16le")),
+                f"{profile} retired text present: {word}")
+    for word in ("主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
+                 "Wireless Transfer", "立即停止", "Stop Transfer", "内存不足 未应用",
+                 "Low RAM / Stock AF", "已保存 重启生效"):
+        require(word.encode() in port, f"{profile} missing {word}")
+    for word in ("Emulora 物理胶片", "Emulora Film"):
+        require(word.encode("utf-16le") in port, f"{profile} missing {word}")
+    # Inspect the linked code. The existing RAM validators already use AT.
+    # Only the new paired R/W sequences count. Require the same VA register,
+    # no load/store inside either sample, and exact PAR/DAIF restoration.
+    code = [x for x, in struct.iter_unpack("<I", port)]
+    endpoints = []
+    for i in range(12, len(code)-7):
+        if code[i] & ~31 != 0xd5087800 or code[i+3] != code[i] + 0x20:
+            continue
+        regs = [x & 31 for x in code[i-3:i+8]]
+        require([x & ~31 for x in code[i-3:i+8]] == [
+            0xd53b4220, 0xd5034fc0, 0xd5387400, 0xd5087800, 0xd5033fc0, 0xd5387400,
+            0xd5087820, 0xd5033fc0, 0xd5387400, 0xd5187400, 0xd51b4220],
+            "unexpected AT instruction sequence")
+        require(regs[0] == regs[10] and regs[2] == regs[9] and
+                len({regs[k] for k in (0, 2, 3, 5, 8)}) == 5, "AT register alias")
+        # LLVM 21 emits MOVZ/MOVK for these fixed, unmapped-by-us VAs.
+        va = 0
+        for x in code[i-12:i-3]:
+            if x & 31 != regs[3] or x & 0xff800000 not in (0xd2800000, 0xf2800000):
+                continue
+            shift = 16*((x >> 21) & 3)
+            va = 0 if x & 0xff800000 == 0xd2800000 else va & ~(65535 << shift)
+            va |= ((x >> 5) & 65535) << shift
+        endpoints.append(va)
+    require(endpoints == ([0xa162d4000, 0xa165ff000] if profile == "v060-dev" else []),
+            f"{profile} unexpected AT endpoints {endpoints}")
+    print(f"  [OK] {profile} RC2 NOR identical, RC3 product names, no audio, AT={list(map(hex,endpoints))}")
+
+
 def check_lr_veneer(eg: bytes, u31: bytes) -> None:
     from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
     from unicorn import arm64_const as a64
@@ -218,6 +271,7 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         zpath = bdir / f"{prof}.zplugin"
         require(zpath.is_file(), f"missing {zpath}")
         raw = zpath.read_bytes()
+        check_rc3_sd(prof, bdir, raw)
         replayed, info = zp.replay_saplugin_v6(raw, eg)
         require(info["touched_phys_nor_units"] == expected_units,
                 f"{prof} replayed NOR units mismatch: {info['touched_phys_nor_units']}")
@@ -379,16 +433,30 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
             "2fb26f8087eb08153a349d596db78249a7a233c4f684284db9eaef8d4bc1c5e2",
             "FONT_V060.HIF SHA-256 mismatch")
     u47_cps = parse_hif01_cmap(font_bytes)
+    require(set(map(ord, "物理片内存不足未应用")) <= f2_cps and ord("胶") in u47_cps,
+            "F2 status and U47 title glyphs")
+    require(set(map(ord, "Emulora FilmAT RWFF/0123456789ABCDE!-")) <= f2_cps,
+            "stock-safe title / diagnostic characters")
     require(0x5f in u47_cps, "U47 must cover filename underscore")
     require(len(u47_cps) == 120, f"expected 120 U47 glyphs, got {len(u47_cps)}")
     require(len(f2_cps & u47_cps) == 0, "U47 must have 0 overlap with stock F2")
 
+    help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
+    notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
+    require(len(notes) == 52, "bilingual help list incomplete")
+    for name, zh, en in notes:
+        for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
+            missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
+            require(not missing_chars, f"unrenderable help {name}: {missing_chars}")
+            require(len(text.split("\\n")) <= 8, f"too many lines in {name}")
     labels=(ROOT / "port-z5ii" / "m2_menu.c").read_text(encoding="utf-8")
     fallback=labels.split("static const char *stock_font_label",1)[1].split("if (s &&",1)[0]
     for text in re.findall(r',"([^"]+)"\}',fallback):
         missing_f2={ch for ch in text if ord(ch)>=128 and ord(ch) not in f2_cps}
         require(not missing_f2,f"F2 fallback missing {missing_f2} in {text}")
     pairs=dict(re.findall(r'\{"([^"]+)","([^"]+)"\}',fallback))
+    for label in ("Subject Detection", "QWERTY"):
+        require(label in pairs and set(map(ord,pairs[label])) <= f2_cps, f"F2 {label}")
     for ui in ("v060/v060_menu_ui.c","v050/wave_menu.h","v050/wave_pages.inc"):
         src=strip_comments((ROOT/"port-z5ii"/ui).read_text(encoding="utf-8"))
         for label in c_str_re.findall(src):

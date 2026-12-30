@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Konestra-Z5II v0.6.0 unified 23U RC2 builder."""
+"""Konestra-Z5II v0.6.0 unified 23U RC3 builder (RC2 NOR + SD changes)."""
 from pathlib import Path
 import shutil
 import struct
@@ -73,7 +73,6 @@ STOCK_SYMS = {
 V060_C_SOURCES = (
     "v060_menu_ui.c",
     "emulora_e1_pc.c",
-    "emulora_e3_audio.c",
     "unlocks_cfg.c",
     "usb_c_unlock.c",
     "focus_box_color.c",

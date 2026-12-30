@@ -12,7 +12,11 @@ enum { W_AF, W_COLOR, W_SHOOT, W_WIRELESS, W_SYSTEM, W_SAFE, W_ABOUT,
        W_HOME_COUNT, W_BACK=255 };
 static inline const char *wave_home(bool zh,unsigned page) {
     static const char *const names[][W_HOME_COUNT]={
+#ifdef Z5_V060
+        {"Subject Detection","Emulora (SpektraFilm)","Viewfinder and Display","Wireless Transfer",
+#else
         {"AF Detection","Emulora (Spektra)","Viewfinder and Display","Wireless (WebDrop)",
+#endif
          "Controls and System","Safe Mode","About",
 #ifdef Z5_DEV
 #ifdef Z5_V060
@@ -22,7 +26,11 @@ static inline const char *wave_home(bool zh,unsigned page) {
 #endif
 #endif
         },
+#ifdef Z5_V060
+        {"主体识别","Emulora (SpektraFilm)","取景与画面","无线快传",
+#else
         {"主体识别 (FurryKON AF)","Emulora (Spektra)","取景与画面","无线快传 (WebDrop)",
+#endif
          "操控与系统","安全模式","关于",
 #ifdef Z5_DEV
 #ifdef Z5_V060
@@ -40,14 +48,14 @@ static inline unsigned wave_rows(unsigned page) {
 #ifdef Z5_V060
     static const uint8_t rows[W_HOME_COUNT]={
         14, /* W_AF: slots 0..8, status, BH-02d pill, Wolf Icon pill, BHP1, Back */
-        9,  /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, WAV, Back */
+        8,  /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, Back */
         7,  /* W_SHOOT: Batt HUD, Focal HUD, Guides, Grid9, LongExp, FocusBox, Back */
         9,  /* W_WIRELESS: Power pill, QR, P2F pill, RAW pill, Mode, Status, Progress, Stop, Back */
         5,  /* W_SYSTEM: QWERTY, USB-C, HL Meter, Fn3, Back */
         0,  /* W_SAFE: direct W_PILL toggle on Home */
         6,  /* W_ABOUT: 5 info lines + Back */
 #ifdef Z5_DEV
-        14, /* Pool, AF, BHP1, 2A and HUD diagnostics + Back */
+        15, /* Pool, AF, BHP1, 2A, HUD, AT probe + Back */
 #endif
     };
 #else
@@ -70,7 +78,7 @@ static inline unsigned wave_action(unsigned page,unsigned row) {
 #ifdef Z5_V060
     static const uint8_t film[]={
         UX_ACT_PREVIEW,UX_ACT_RECIPE,UX_ACT_STRENGTH,UX_ACT_TONE,UX_ACT_WARMTH,
-        UX_ACT_PC_ENTRY,UX_ACT_HIDE,UX_ACT_WAV
+        UX_ACT_PC_ENTRY,UX_ACT_HIDE
     };
     static const uint8_t shoot[]={
         UX_ACT_BATT_HUD,UX_ACT_FOCAL_HUD,UX_ACT_GUIDES,UX_ACT_GRID9,UX_ACT_LONGEXP,UX_ACT_FOCUSBOX
@@ -105,12 +113,12 @@ static inline const char *wave_control(bool zh,unsigned action) {
     static const char *const controls[][UX_ACTIONS]={
         {"PC English Input","Hide Creative 20","Live Film Preview","Frame Guides","Film Stock",
          "Strength","Tone / Fade","Warmth","Bind Mode","Battery % HUD",
-         "Picture Control Entry","Shutter & Wind Sound",
+         "Picture Control Entry",
          "Focal Length HUD","Native 9-Grid","Long-Exp Cursor","Focus Box Color",
          "USB-C Playback Unlock","Highlight Metering","Fn1+Fn2 -> Fn3"},
-        {"PC 英文输入","隐藏创意校准","实时模拟预览","构图参考线","色彩配方",
+        {"PC 英文输入","隐藏创意校准","实时色彩预览","构图参考线","色彩配方",
          "效果强度","影调与淡色","色温调整","应用到","取景电量 %",
-         "优化校准入口","胶片快门过片音",
+         "优化校准入口",
          "取景焦距显示","原厂 9 档网格","长曝光游标样式","对焦框配色",
          "USB-C 回放解锁","高亮测光微调","Fn1+Fn2 模拟 Fn3"}
     };
@@ -148,9 +156,9 @@ static inline const char *wave_value(bool zh,unsigned action,unsigned mode,
 static inline const char *wave_readonly(bool zh,unsigned page,unsigned row) {
     static const char *const about[][5]={
 #ifdef Z5_V060
-        {"Konestra Z5II v0.6.0","Fenestra Open Camera Base","FurryKON / Emulora (Spektra)",
+        {"Konestra Z5II v0.6.0","Fenestra Open Camera Base","Emulora (SpektraFilm)",
          "Open Source Non-Profit","github.com/ye602a/Konestra-Z5II"},
-        {"Konestra Z5II v0.6.0","Fenestra 开放相机扩展","FurryKON / Emulora (Spektra)",
+        {"Konestra Z5II v0.6.0","Fenestra 开放相机扩展","Emulora (SpektraFilm)",
          "开源项目 / 共享共建","github.com/ye602a/Konestra-Z5II"}
 #else
         {"Konestra Z5II v0.5.3 M1","Fenestra Open Camera Base","FurryKON / Emulora (Spektra)",

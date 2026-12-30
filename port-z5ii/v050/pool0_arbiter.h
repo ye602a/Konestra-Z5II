@@ -102,7 +102,14 @@ static inline void pool0_restore(Pool0 *p,const Pool0Ops *ops) {
     p->parked=false;
     atomic_store(&p->owner,resume ? P0_SCOPE:0);
 }
+#ifdef Z5_V060
+/* Report memory pressure at the failed admission, not by sampling again
+ * after release. A busy owner or a stale epoch is never a RAM failure. */
+static inline void *pool0_try_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch,bool *low) {
+    if (low) *low=false;
+#else
 static inline void *pool0_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch) {
+#endif
     unsigned prev=atomic_load(&p->owner);
     if ((prev && prev!=P0_SCOPE) || !ops->live(ops->ctx,epoch) ||
         !pool0_claim(p,prev,P0_TRANSITION)) return 0;
@@ -113,13 +120,25 @@ static inline void *pool0_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch) {
     p->parked=prev==P0_SCOPE;
     p->epoch=epoch;
     void *block=0;
-    if (ops->live(ops->ctx,epoch) && ops->remaining(ops->ctx)>=P0_FLOOR+P0_MODEL+P0_RESERVE
 #ifdef Z5_V060
-        +1u
-#endif
-        )
+    if (ops->live(ops->ctx,epoch)) {
+        unsigned available=ops->remaining(ops->ctx);
+        if (available>P0_FLOOR+P0_MODEL+P0_RESERVE)
+            block=ops->allocate(ops->ctx,P0_MODEL);
+        if (!block && low) *low=true;
+    }
+    if (block && ops->remaining(ops->ctx)<P0_FLOOR) {
+        if (low) *low=true;
+        ops->release(ops->ctx,block);
+        pool0_restore(p,ops);
+        return 0;
+    }
+    if (!block || !ops->live(ops->ctx,epoch)) {
+#else
+    if (ops->live(ops->ctx,epoch) && ops->remaining(ops->ctx)>=P0_FLOOR+P0_MODEL+P0_RESERVE)
         block=ops->allocate(ops->ctx,P0_MODEL);
     if (!block || ops->remaining(ops->ctx)<P0_FLOOR || !ops->live(ops->ctx,epoch)) {
+#endif
         if (block) ops->release(ops->ctx,block);
         pool0_restore(p,ops);
         return 0;
@@ -128,6 +147,11 @@ static inline void *pool0_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch) {
     atomic_store(&p->owner,P0_SWAP);
     return block;
 }
+#ifdef Z5_V060
+static inline void *pool0_begin(Pool0 *p,const Pool0Ops *ops,unsigned epoch) {
+    return pool0_try_begin(p,ops,epoch,0);
+}
+#endif
 static inline bool pool0_end(Pool0 *p,const Pool0Ops *ops,void *block) {
     if (!block || !pool0_claim(p,P0_SWAP,P0_TRANSITION)) return false;
     if (p->staging!=block) { atomic_store(&p->owner,P0_SWAP); return false; }

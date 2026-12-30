@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Real P0+LI z5ii-qemu Cold-Boot E2E & 960x640 LCD Screenshot Suite for Konestra-Z5II v0.6.0.
 
-Runs 8 real P0+LI QEMU trials:
+Runs ten P0+LI QEMU boots (including the 3-boot AF sequence):
   1. v060-release `ui-help-eject`:
      - Chinese UI + 120-glyph U47 Slot 1 font pack + 32-slot EMULORA/*.2A + ZSP2 & ZSB1 cards
      - Navigates Home -> AF -> Emulora -> Viewfinder -> Controls via real MCU keys
      - Toggles real native W_PILL switches (writes UX.CFG v2 32B & V060.CFG 20B)
      - Fires genuine Nikon 0x02DC '?' event -> opens real Nikon Page 7 [?] Help Popup
-     - Captures crisp 960x640 LCD PNGs into build/qemu_shots_rc2/
+     - Captures crisp 960x640 LCD PNGs into build/qemu_shots_rc3/
      - Fires Hot Card Eject (SysC 27) WHILE Page 7 is open -> proves v050_dormant() SLOT(7) guard
      - Closes Page 7 -> exits to LiveView root 1590 -> proves complete rollback & 0 slots left
   2/7. v060-release `af-zsb1-deferred`:
@@ -21,7 +21,8 @@ Runs 8 real P0+LI QEMU trials:
        U47 mounted, 0 faults, captures dev Home screenshot.
   5. Dedicated Morning row, Q tables and return from Emulora.
   6. Nine native photo grid rows, preview, selection and SD persistence.
-  8. Dev without the optional HIF, showing F2-safe replacements.
+  8. Real temporary allocation before first AF admission. Verify stock, status 27 and unchanged SD.
+  Also repeat Dev and native Picture Control without the optional HIF.
 """
 from __future__ import annotations
 
@@ -56,7 +57,7 @@ from build import ensure, sha
 from PIL import Image
 
 FLOOR = 7864320
-SHOT_DIR = ROOT / "build" / "qemu_shots_rc2"
+SHOT_DIR = ROOT / "build" / "qemu_shots_rc3"
 
 V60_CTRL_SLOTS = (0x7A0, 0x7A8, 0x7B0, 0x7B8, 0x7E0, 0x7E8)
 
@@ -126,7 +127,10 @@ class V060Trial(zsp.Trial):
         self.shot_prefix = shot_prefix
         self.no_hif = "FENESTRA/FONT_V060.HIF" not in files
         self.initial_rx = 0
-        self.summary: dict = {}
+        self.summary: dict = {"guest_inputs": {k: sha(b) for k,b in files.items()
+                                             if k in (card.FRAG,card.RECIPE,card.BOOT,card.PORT)
+                                             or k.endswith((".HIF",".2A"))}}
+        print("  [SD-PORT]",self.summary["guest_inputs"][card.PORT],flush=True)
 
     def stage(self, images, manifest):
         m2_base.Display.stage(self, images, manifest)
@@ -145,6 +149,7 @@ class V060Trial(zsp.Trial):
                 "clang-21", "--target=aarch64-none-elf", "-Oz", "-Wall", "-Werror",
                 "-ffreestanding", "-mgeneral-regs-only", "-nostdlib", "-fuse-ld=lld",
                 "-I", str(ROOT / "port-z5ii"), "-DM5_BUILD=0x05200001u", "-DV060_ATTACH_RX",
+                *(["-DV060_LOW_BOOT"] if self.v60_mode==8 else []),
                 "-Wl,--defsym=card_open_continue=0x402e6a08",
                 f"-Wl,-Ttext={entry:#x},--defsym=rx_continue=0x40c9a5e8,-e,initial_rx",
                 str(src), "-o", str(elf),
@@ -239,8 +244,8 @@ class V060Trial(zsp.Trial):
         ensure(self.key(q, stats, ""), "MCU startup")
         dev = self.args.profile == "v060-dev"
         home, child = stock.MAIN, stock.HELLO
-        # Child row counts for v0.6.0: AF=14, Emulora=9, Viewfinder=7, Wireless=9, Controls=5, Safe=0, About=6, Dev=14
-        pages = (14, 9, 7, 9, 5, 0, 6, 14)
+        # Child row counts for v0.6.0: AF=14, Emulora=8, Viewfinder=7, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
+        pages = (14, 8, 7, 9, 5, 0, 6, 15)
         state = {}
 
         def tap(key: str):
@@ -310,7 +315,7 @@ class V060Trial(zsp.Trial):
         p0_free = pool(q)
         ensure(p0_free >= FLOOR, f"Pool 0 below 7.50 MiB floor: {p0_free}")
 
-        # Verify all six RC2 control-page slots armed
+        # Verify all six inherited control-page slots.
         ctrl_v60 = {hex(off): hex(menu.ptr(q.words(boot.CTRL + off, 2))) for off in V60_CTRL_SLOTS}
         print(f"  [BOOT] {self.args.profile} mode={self.v60_mode} pool0_free={p0_free} ({p0_free/1048576:.2f} MiB)", flush=True)
         print(f"  [CTRL] v060 slots={ctrl_v60}", flush=True)
@@ -319,17 +324,23 @@ class V060Trial(zsp.Trial):
             ensure(bool(menu.ptr(q.words(boot.CTRL + off, 2))) == expected,
                    f"v060 ctrl slot {off:#x} wrong state (expected active={expected})")
         print("  [WLM]",{k:st["port"][k] for k in ("phase","seen","prepared","inspected","entries")},flush=True)
-        if self.v60_mode in (1,2,3,4,7):
+        if self.v60_mode in (1,2,3,4,7,8):
             diag=self.port+self.meta["subjects"]["diag"]
             print("  [IPU-RX]",q.words(boot.CTRL+0x900,4),flush=True)
-            print("  [COLD-AF] active/result/low",q.words(diag,8),flush=True)
+            log=q.words(diag,8)
+            print("  [COLD-AF]",log,flush=True)
+            self.summary["cold_af"]=log
+            if self.v60_mode in (1,4):
+                ensure((log[1],log[3],log[5])==(1,0,1),
+                       f"S01 cold start requires active=1 result=0 publishes=1, got {log}")
+                ensure(log[7]>=FLOOR+262144,f"S01 low-water below margin {log}")
         if self.v60_mode in (1,4):
             print("  [WLM-RESULT]",[(s["stage"],s["status"],s["app_phase"],s["result"]) for s in st.get("sessions",[])],flush=True)
             ensure(all(st["port"][k]==0 for k in ("seen","prepared","inspected")), "sample WLM autostart")
             self.summary["wlm_mask"]=st["port"]["prepared"]
         pools=q.words(self.port+self.meta["pools_offset"],8)
         print("  [PORT-POOL] boot/min/free",pools[0],pools[2],pools[7],flush=True)
-        if self.v60_mode in (2,3,4,7):
+        if self.v60_mode in (1,2,3,4,7,8):
             ensure(pools[2]>=FLOOR+262144,f"sampled PORT low-water below margin {pools}")
         self.summary["port_pool_samples"]=pools
         self.summary["pool0_boot_free"] = p0_free
@@ -345,9 +356,34 @@ class V060Trial(zsp.Trial):
             self._run_af_deferred_reboot(q, stats)
         elif self.v60_mode == 4:
             self._run_dev_cold(q, stats)
+        elif self.v60_mode == 8:
+            self._run_low_boot(q,stats,diag)
         elif self.v60_mode in (5,6):
             self._run_native(q,stats)
         return []
+
+    def _run_low_boot(self,q,stats,diag):
+        # The disposable guest held a real Pool 0 allocation during attach.
+        # Inspect production AF and SD state, never write an AF log/result.
+        end=time.monotonic()+12
+        while time.monotonic()<end and q.words(boot.CTRL+0x7c0,1)!=[1]:
+            time.sleep(.1)
+        before,during,released=q.words(boot.CTRL+0x910,3)
+        log=q.words(diag,8)
+        print("  [LOW-BOOT]",before,during,released,log,flush=True)
+        ensure(before>9453184 and FLOOR<during<=9453184 and released==1,"pressure fixture")
+        ensure(log[:7]==[1,0,0,27,0,0,0],f"expected stock, no save or publish: {log}")
+        self.summary["pressure"]=[before,during,released]
+        _,view,move=self._nav_helpers(q,stats)
+        for step in self.plan[:11]:
+            view(step.name,step.key,step.page,step.row)
+        view("stock-after-low-boot","right",stock.HELLO,0,0)
+        time.sleep(.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"24_low_stock.png",self.folder,"low_stock")
+        move(stock.HELLO,9,0)
+        time.sleep(.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"25_low_status.png",self.folder,"low_status")
+        ensure(q.words(diag,7)==log[:7],"stock result overwritten after menu publication")
 
     def _run_ui_help_eject(self, q, stats):
         # Wait briefly for Chinese language activation in fixture
@@ -369,15 +405,28 @@ class V060Trial(zsp.Trial):
         view("enter-af", "right", stock.HELLO, 0, 0)
         time.sleep(0.4)
         save_960x640(self.scanout, self.live, SHOT_DIR / "02_v060_af_zh.png", self.folder, "af")
+        move(stock.HELLO,9,0)
+        time.sleep(0.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"22_af_status.png",self.folder,"af_status")
         view("leave-af", "left", stock.MAIN, 0)
 
-        # Enter W_COLOR (Emulora, category 1) -> toggle W_PILL row 0 (实时模拟预览) ON -> capture
+        # Enter W_COLOR (Emulora, category 1) -> toggle W_PILL row 0 (实时色彩预览) ON -> capture
         move(stock.MAIN, 1)
         view("enter-emulora", "right", stock.HELLO, 0, 1)
         tap("ok")  # toggle Live Film Preview W_PILL ON
         time.sleep(0.7)
         save_960x640(self.scanout, self.live, SHOT_DIR / "03_v060_emulora_zh.png", self.folder, "emulora")
+        move(stock.HELLO, 7, 1)
+        time.sleep(0.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"21_emulora_back.png",self.folder,"film_back")
+        # Verify the longest supplied stock also fits the live Home summary.
+        move(stock.HELLO,1,1)
+        for _ in range(2):
+            tap("ok")
+            time.sleep(.6)
         view("leave-emulora", "left", stock.MAIN, 1)
+        time.sleep(.5)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"27_home_film.png",self.folder,"home_film")
 
         # Enter W_SHOOT (Viewfinder, category 2) -> toggle Battery % HUD W_PILL ON + Guides 2.39:1 -> capture
         move(stock.MAIN, 2)
@@ -397,8 +446,16 @@ class V060Trial(zsp.Trial):
         view("enter-webdrop","right",stock.HELLO,0,3)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"17_webdrop.png",self.folder,"webdrop")
+        move(stock.HELLO,7,3)
+        time.sleep(.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"28_wireless_stop.png",self.folder,"wireless_stop")
         view("leave-webdrop","left",stock.MAIN,3)
 
+        move(stock.MAIN,6)
+        view("enter-about","right",stock.HELLO,0,6)
+        time.sleep(.4)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"23_about.png",self.folder,"about")
+        view("leave-about","left",stock.MAIN,6)
         # Enter W_SYSTEM (Controls & Unlocks, category 4)
         move(stock.MAIN, 4)
         view("enter-controls", "right", stock.HELLO, 0, 4)
@@ -588,16 +645,18 @@ class V060Trial(zsp.Trial):
         ensure(state["rows"][i]==0x2994,"Picture Control row not found")
         state=press("ok")
         ensure(state["id"]==0x53,"Picture Control page not reached")
-        shot("08_photo_pc")
+        if not self.no_hif:
+            shot("08_photo_pc")
         ensure(controls[0x53][3]==0x2b4f and controls[0x132][4]==0x2efd,"Morning not moved")
         for _ in range(9):
             i=state["selected"]+state["first"]
             if i==3: break
             state=press("up" if i>3 else "down")
-        shot("09_photo_pc_morning")
+        shot("26_f2_pc_film" if self.no_hif else "09_photo_pc_morning")
         state=press("right")
         ensure(state["id"]==stock.HELLO,"Morning did not enter Emulora")
-        shot("10_pc_emulora")
+        if not self.no_hif:
+            shot("10_pc_emulora")
         state=press("left")
         ensure(state["id"]==0x53,"Emulora did not return to native parent")
         ensure(len(controls[0x1cc])==len(controls[0x21f])==9,"Grid9 not installed")
@@ -639,7 +698,7 @@ class V060Trial(zsp.Trial):
         view("diagnostics","right",stock.HELLO,0,7)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"14_dev_diag.png",self.folder,"diag")
-        move(stock.HELLO,12,7)
+        move(stock.HELLO,13,7)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"15_dev_hud.png",self.folder,"hud")
         telemetry=q.words(boot.CTRL+0x650,4)
@@ -651,8 +710,9 @@ class V060Trial(zsp.Trial):
 def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict]:
     root = ROOT / "build" / profile
     manifest = json.loads((root / "manifest.json").read_bytes())
+    ensure(manifest.get("candidate")=="RC3" and manifest["experimental_no_go"], "RC3 build required")
     keys = (card.FRAG, card.RECIPE, card.BOOT, card.PORT)
-    ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in RC2")
+    ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in RC3")
     files = {k: (root / k).read_bytes() for k in keys}
     files["FENESTRA/FONT_V060.HIF"] = (root / "FENESTRA/FONT_V060.HIF").read_bytes()
     # Chinese LANG.CFG
@@ -671,17 +731,26 @@ def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict
             p = subject_dir / rel
             if p.is_file():
                 files[rel] = p.read_bytes()
+    for key in keys:
+        ensure(sha(files[key]) == manifest["files"][key]["sha256"],f"stale {key}")
+    sd=json.loads((root / "sd-assets.json").read_bytes())
+    for key,entry in sd["files"].items():
+        if "FENESTRA/"+key in files:
+            ensure(sha(files["FENESTRA/"+key])==entry["sha256"],f"stale staged {key}")
     return manifest, files
 
 
 def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, reuse_disk=None):
     print(f"\n================ QEMU E2E: {profile} / {name} (mode={mode}) ================", flush=True)
     manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None)
-    if name=="dev-stock-font":
+    if name in ("dev-stock-font","native-stock-font"):
         del files["FENESTRA/FONT_V060.HIF"]
+    def with_crc(payload):
+        return payload+struct.pack("<I",zlib.crc32(payload)&0xffffffff)
+    if mode==1:
+        # RC2 media with the old audio selector at 8 and a nondefault entry.
+        files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sIB3xB3x",b"KV60",1,2,8))
     if mode in (4,5,6):
-        def with_crc(payload):
-            return payload+struct.pack("<I",zlib.crc32(payload)&0xffffffff)
         files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,96 if mode==4 else 4))
         files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",1,mode==4,mode!=4,0))
     run_args = argparse.Namespace(
@@ -723,6 +792,9 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         ensure("UX.CFG" in fen_files and len(fen_files["UX.CFG"]) == 32, f"missing 32B UX.CFG v2: {list(fen_files)}")
         ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1 and fen_files["UX.CFG"][15]==0, "UX.CFG v2 usb_c_unlock mismatch")
         ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
+        ex=fen_files["V060.CFG"]
+        ensure(ex[8]==2 and ex[12]==0 and ex[13:16]==bytes((1,0,1)) and
+               struct.unpack_from("<I",ex,16)[0]==zlib.crc32(ex[:16]),"retired audio byte or CFG drift")
         trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
         trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])
     if mode==6:
@@ -730,6 +802,10 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         print("  [GRID9] SD selection",cfg.hex(),flush=True)
         ensure(len(cfg)==16 and struct.unpack_from("<II",cfg)==(1,8) and
                zlib.crc32(cfg[:12])==struct.unpack_from("<I",cfg,12)[0],"GRID9 persistence")
+    if mode==8:
+        cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
+        ensure(cfg==files["FURRYKON/AF.CFG"] and cfg,"cold failure modified AF.CFG")
+        trial.summary["af_cfg"]=cfg.hex()
     if mode in (2,7):
         cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
         want=2 if mode==2 else 1
@@ -748,7 +824,7 @@ def main() -> int:
     for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
         cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
     cli.add_argument("--cfexpress",action="store_true")
-    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont"), default="all")
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2"), default="all")
     args = cli.parse_args()
     for req in ("p0", "li", "qemu", "lab", "subject_dir"):
         ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
@@ -765,8 +841,12 @@ def main() -> int:
 
     if args.only in ("all","native"):
         results["v060_native"],_=run_one(args,"v060-release",5,"native",False)
+    if args.only in ("all","native-f2"):
+        results["v060_native_f2"],_=run_one(args,"v060-release",5,"native-stock-font",False)
     if args.only in ("all","grid"):
         results["v060_grid"],_=run_one(args,"v060-release",6,"grid",False)
+    if args.only in ("all","low"):
+        results["v060_low"],_=run_one(args,"v060-release",8,"low-boot",True)
     if args.only in ("all","nofont"):
         results["v060_dev_f2"],_=run_one(args,"v060-dev",4,"dev-stock-font",True)
     out_json = SHOT_DIR / f"v060_qemu_e2e_{args.only}_summary.json"

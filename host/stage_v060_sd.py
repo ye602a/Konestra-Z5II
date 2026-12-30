@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Validate and stage local RC2 assets after build.py, wireless and .2A packing.
+"""Validate and stage local RC3 assets after build.py, wireless and .2A packing.
 
 Use only local build products. Leave separately supplied models, sounds and
 user configuration alone. Record staged assets separately from the builder
@@ -46,10 +46,11 @@ def stage(profile, files):
     out = BUILD / profile
     root = out / "FENESTRA"
     manifest = json.loads((out / "manifest.json").read_bytes())
-    if manifest["m1_profile"] != profile or not manifest["experimental_no_go"]:
+    if (manifest["m1_profile"] != profile or not manifest["experimental_no_go"]
+            or manifest.get("candidate") != "RC3"):
         raise ValueError("unexpected profile or acceptance status")
     if any(p.name.lower() in ("demo.wlm", "hello.wlm") for p in root.rglob("*")):
-        raise ValueError("remove sample modules before staging RC2")
+        raise ValueError("remove sample modules before staging RC3")
     catalog = {}
     for name in ("BOOT.BIN", "PORTS/P_D6280B.BIN"):
         catalog[name] = info((root / name).read_bytes())
@@ -62,7 +63,7 @@ def stage(profile, files):
         if path.read_bytes() != blob:
             raise OSError("readback failed for " + name)
         catalog[name] = info(blob)
-    result = dict(profile=profile, build_tag=manifest["build_tag"], hardware_target=False,
+    result = dict(profile=profile, candidate=manifest["candidate"], build_tag=manifest["build_tag"], hardware_target=False,
                   files=catalog, plugin=info((out / (profile + ".zplugin")).read_bytes()))
     (out / "sd-assets.json").write_bytes((json.dumps(result, indent=2, sort_keys=True) + "\n").encode())
     print(profile, len(catalog), "files verified", result["plugin"]["sha256"])

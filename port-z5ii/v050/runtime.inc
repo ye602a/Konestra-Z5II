@@ -477,7 +477,7 @@ void v060_cold_slot(void) {
     m3_unlock(true);
     cold_until=now_ms()+12000u;
     if (ticket()) initial_slot();
-    if (cold_expired() && !zsp_log.active) zsp_log.result=Z_BUSY;
+    if (cold_expired() && !zsp_log.active && !zsp_log.result) zsp_log.result=Z_BUSY;
     cold_until=0;
 }
 #endif
@@ -687,7 +687,7 @@ static void flush_task(void *unused) {
      * backing store pinned, service no VFS calls, and retry only once per
      * scheduling interval. Never restore a page while the GUI owns it. */
 #ifdef Z5_V060
-    while (v60.le_bridge.clear_pending || v60.audio_raw) {
+    while (v60.le_bridge.clear_pending) {
         if (fx_port_task_delay_ticks(2)!=FX_OK) break;
         v060_drain();
     }

@@ -232,7 +232,9 @@ void z5_input_consumed(unsigned i) {
 #ifdef Z5_V060
 static const char *stock_font_label(const char *s) {
     static const char *const replacements[][2]={
-        {"兽装专属图标","专属图标"},{"胶片快门过片音","快门音"},
+        /* F2 has uppercase J but no lowercase j, Q or Y. */
+        {"Subject Detection","SUBJECT DETECTION"},{"QWERTY","PC"},
+        {"兽装专属图标","专属图标"},
         {"原厂 9 档网格","9 种网格"},{"长曝光游标样式","长曝光显示"},
         {"2B 暗房","2B 暗色"},{"2C 暗房","2C 暗色"},
         {"原厂红","红色"},{"高亮青","蓝绿色"},{"原厂 0","默认 0"},
@@ -312,9 +314,6 @@ static bool installed; /* protected by the native GUI mutex */
 static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 #ifdef Z5_V050
     if ((unsigned)id<N) {
-#ifdef Z5_V060
-
-#endif
         ((void (*)(int32_t,int32_t,const uint16_t **,uint32_t *))0x401f8048)(language,id,p,n);
         return;
     }

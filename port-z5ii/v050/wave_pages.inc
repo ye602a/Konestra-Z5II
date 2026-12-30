@@ -66,7 +66,6 @@ static void v060_snapshot_state(V060State *st) {
     st->emu_tone_idx=(uint8_t)v.tone;
     st->emu_warmth_idx=(uint8_t)v.warmth;
     st->emu_pc_entry_idx=ec->pc_entry;
-    st->emu_wav_idx=ec->wav_mode;
     st->shoot_batt_hud=(mode&UX_BATT_HUD)!=0u;
     st->shoot_focal_hud=(mode&UX_FOCAL_HUD)!=0u;
     st->shoot_guides_idx=ec->guides;
@@ -86,8 +85,6 @@ static void v060_snapshot_state(V060State *st) {
 static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOptions v,const char *name) {
     static const char *const pc_entry[][3]={
         {"Dedicated","C1-C9","Neutral"},{"独立入口","C1-C9","自然"}};
-    static const char *const wav_s[][9]={
-        {"Off","01","02","03","04","05","06","07","08"},{"关","01","02","03","04","05","06","07","08"}};
     static const char *const guides[][5]={
         {"Off","2.39:1","65:24","4:3","1:1"},{"关","2.39:1","65:24","4:3","1:1"}};
     static const char *const longexp[][5]={
@@ -102,7 +99,6 @@ static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOpti
     const V060ExtraCfg *ec=v060_extra_cfg();
     switch (action) {
     case UX_ACT_PC_ENTRY: return pc_entry[zh][ec->pc_entry%3u];
-    case UX_ACT_WAV:      return wav_s[zh][ec->wav_mode%9u];
     case UX_ACT_GUIDES:   return guides[zh][ec->guides%5u];
     case UX_ACT_LONGEXP:  return longexp[zh][ec->longexp%5u];
     case UX_ACT_FOCUSBOX: return fbox[zh][uc->focus_box_color%3u];
@@ -306,6 +302,28 @@ static void home_labels(void) {
     /* Home W_COLOR live summary */
     const char *name=ux_recipe_name(true);
     bool film_on=(ux_mode()&UX_LUT) && em_unpack(ux_options()).step<5;
+#ifdef Z5_V060
+    /* The longer SpektraFilm label leaves eleven Latin cells at right.
+     * Preserve the full stock name on its own settings row. */
+    char compact[12];
+    if (film_on && name) {
+        unsigned n=0;
+        while (n<sizeof compact && name[n]) n++;
+        if (n==sizeof compact) {
+            n=0;
+            for (;*name;name++) {
+                if (*name==' ') continue;
+                if (n==sizeof compact-1) {
+                    memcpy(compact+n-3,"...",3);
+                    break;
+                }
+                compact[n++]=*name;
+            }
+            compact[n]=0;
+            name=compact;
+        }
+    }
+#endif
     label(LABEL_FILM,film_on && name ? name:(zh ? "关":"Off"));
     /* Home W_WIRELESS live summary */
     WdView wv;
@@ -355,8 +373,12 @@ static void wireless_labels(bool zh) {
     wd_view(&wv);
     char text[TITLE_MAX];
     bool serving=(wv.state==5 || wv.state==12);
-    /* Row 0: WebDrop Power W_PILL */
+    /* Row 0: transfer service power */
+#ifdef Z5_V060
+    label(LABEL_ROW+0,zh ? "无线快传":"Wireless Transfer");
+#else
     label(LABEL_ROW+0,zh ? "无线快传":"WebDrop");
+#endif
     /* Row 1: QR Modal Trigger W_VALUE */
     label(LABEL_ROW+1,zh ? "扫码传输":"Transfer Code");
     if (serving) {
@@ -436,8 +458,12 @@ static void wireless_labels(bool zh) {
         label(LABEL_ROW+6,wv.pin[0] ? wv.pin:(zh ? "无传输任务":"No active transfer"));
     }
     /* Row 7: Stop action */
+#ifdef Z5_V060
+    label(LABEL_ROW+7,zh ? "立即停止":"Stop Transfer");
+#else
     label(LABEL_ROW+7,wd_state_is_running(wv.state) ? (zh ? "立即停止":"Stop WebDrop")
                                                     : (zh ? "待机":"Standby"));
+#endif
 }
 #else
 static void home_labels(void) {
@@ -476,6 +502,9 @@ static void af_labels(bool zh) {
     const char *status;
     if (atomic_load(&zsp_log.revoked)) status=zh ? "已停用":"Disabled";
     else if (atomic_load(&zsp_log.request)) status=zh ? "切换中 按此更新":"Switching / OK to update";
+#ifdef Z5_V060
+    else if (code==Z_BOOT_LOW_MEM) status=zh ? "内存不足 未应用":"Low RAM / Stock AF";
+#endif
     else if (code==Z_DEFERRED) status=zh ? "已保存 重启生效":"Saved / Restart to apply";
     else if (code==Z_BUSY) status=zh ? "退回取景再试":"Return to live view and retry";
     else if (code==Z_VOLATILE) status=zh ? "本次有效 未保存":"Active / Not saved";
@@ -495,10 +524,11 @@ static void af_labels(bool zh) {
 #endif
     label(LABEL_ROW+9,status);
 #ifdef Z5_V052
-    label(LABEL_ROW+10,"FurryKON BH-02d");
 #ifdef Z5_V060
+    label(LABEL_ROW+10,"BH-02d");
     label(LABEL_ROW+11,zh ? "兽装专属图标":"Wolf Icon");
 #else
+    label(LABEL_ROW+10,"FurryKON BH-02d");
     label(LABEL_ROW+11,"Wolf Icon");
 #endif
     BhWire w;
@@ -513,6 +543,7 @@ static void af_labels(bool zh) {
 }
 #ifdef Z5_DEV
 #ifdef Z5_V060
+#include "../v060/at_probe.h"
 extern void v060_diagnostics(unsigned *);
 static void dev_labels(bool zh) {
     (void)zh;
@@ -545,6 +576,12 @@ static void dev_labels(bool zh) {
         }
         label(LABEL_ROW+i,i==3 && !bh ? "BHP1 Wait":text);
     }
+    _Static_assert(TITLE_MAX>=33,"AT row capacity");
+    char at[TITLE_MAX]="AT ";
+    unsigned n=3+v060_par_text(at+3,v060_translate(UINT64_C(0xa162d4000)));
+    at[n++]=' ';
+    v060_par_text(at+n,v060_translate(UINT64_C(0xa165ff000)));
+    label(LABEL_ROW+13,at);
 }
 #else
 static unsigned wave_app(unsigned row) {

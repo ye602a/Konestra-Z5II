@@ -8,11 +8,12 @@
 #include <stdbool.h>
 
 #include "../port-z5ii/v050/pool0_arbiter.h"
+#include "../port-z5ii/v060/at_probe.h"
+#include "../port-z5ii/zsp/zsp_catalog.h"
 #include "../port-z5ii/v060/v060_layout.h"
 #include "../port-z5ii/v060/v060_menu_ui.h"
 #include "../port-z5ii/v060/emulora_e1_pc.h"
 #include "../port-z5ii/v060/emulora_e2_post.h"
-#include "../port-z5ii/v060/emulora_e3_audio.h"
 #include "../port-z5ii/v060/unlocks_cfg.h"
 #include "../port-z5ii/v060/usb_c_unlock.h"
 #include "../port-z5ii/v060/focus_box_color.h"
@@ -32,6 +33,55 @@ static int g_failures = 0;
     } \
 } while (0)
 
+typedef struct { unsigned bytes, attempts, freed; bool fail; } MockPool;
+static bool pool_live(void *ctx,unsigned epoch) { (void)ctx; return epoch==1; }
+static unsigned pool_remaining(void *ctx) { return ((MockPool *)ctx)->bytes; }
+static void *pool_alloc(void *ctx,unsigned bytes) {
+    MockPool *m=ctx;
+    ++m->attempts;
+    if (m->fail) return NULL;
+    m->bytes-=bytes;
+    return m;
+}
+static void pool_free(void *ctx,void *block) {
+    MockPool *m=ctx;
+    CHECK(m==block,"AF releases its own allocation");
+    ++m->freed;
+    m->bytes+=P0_MODEL;
+}
+static void test_boot_pressure(void) {
+    CHECK(Z_BOOT_LOW_MEM==27 && Z_DEFERRED==26 && P0_FLOOR==7864320,"stable AF status ABI");
+    const unsigned lows[]={9102352,9158096,9453184};
+    Pool0 p={0};
+    MockPool m={0};
+    Pool0Ops ops={.ctx=&m,.live=pool_live,.remaining=pool_remaining,
+                  .allocate=pool_alloc,.release=pool_free};
+    bool low=false;
+    for (unsigned i=0;i<sizeof lows/sizeof *lows;i++) {
+        m.bytes=lows[i];
+        CHECK(!pool0_try_begin(&p,&ops,1,&low) && low && !m.attempts && p.owner==P0_IDLE,
+              "low admission at both R285 samples and exact boundary");
+    }
+    CHECK(!pool0_try_begin(&p,&ops,0,&low) && !low,"stale generation is not low RAM");
+    CHECK(pool0_idle_use(&p,P0_SCAN) && !pool0_try_begin(&p,&ops,1,&low) && !low &&
+          pool0_idle_release(&p,P0_SCAN),"busy owner is not low RAM");
+    m.bytes=9453185;
+    m.fail=true;
+    CHECK(!pool0_try_begin(&p,&ops,1,&low) && low && p.owner==P0_IDLE,"fragmented allocation refused");
+    m.fail=false;
+    void *block=pool0_try_begin(&p,&ops,1,&low);
+    CHECK(block && !low && m.bytes==P0_FLOOR+129 && pool0_end(&p,&ops,block) &&
+          m.freed==1 && m.bytes==9453185,"first admissible byte");
+}
+static void test_at_row(void) {
+    char s[15];
+    const uint64_t hi=UINT64_C(0xff00fffffffff000), a=UINT64_C(0xff000006162d4000);
+    CHECK(v060_par_text(s,(V060Par){a,a})==11 && !strcmp(s,"RWFF/6162D4"),"AT RW page");
+    CHECK(v060_par_text(s,(V060Par){hi,1})==14 && !strcmp(s,"R-FF/FFFFFFFFF"),"AT 48-bit PA");
+    CHECK(v060_par_text(s,(V060Par){1,a})==11 && !strcmp(s,"-WFF/6162D4"),"AT W only");
+    CHECK(v060_par_text(s,(V060Par){9,27})==8 && !strcmp(s,"--F04/0D"),"AT fault codes");
+    CHECK(v060_par_text(s,(V060Par){a,hi})==3 && !strcmp(s,"RW!"),"AT inconsistent");
+}
 static void test_pool0_arbiter(void) {
     Pool0 p0 = {0};
     const unsigned rich = P0_FLOOR + P0_LONGEXP_BYTES + P0_RESERVE + 65536u;
@@ -79,6 +129,20 @@ static uint32_t g_mock_cond_ret = 1u;
 static uint32_t mock_stock_cond(void) { return g_mock_cond_ret; }
 
 static void test_menu_ui_and_help(void) {
+    const V060RowSpec *home=v060_home_rows(), *wd=v060_page_rows(V060_W_WIRELESS);
+    CHECK(!strcmp(home[V060_W_AF].label_zh,"主体识别") &&
+          !strcmp(home[V060_W_AF].label_en,"Subject Detection"),"generic subject selector");
+    CHECK(!strcmp(home[V060_W_COLOR].label_zh,"Emulora (SpektraFilm)") &&
+          !strcmp(home[V060_W_COLOR].label_en,home[V060_W_COLOR].label_zh),"film name");
+    CHECK(!strcmp(home[V060_W_WIRELESS].label_en,"Wireless Transfer") &&
+          !strcmp(wd[0].label_zh,"无线快传") && !strcmp(wd[0].label_en,"Wireless Transfer") &&
+          !strcmp(wd[7].label_zh,"立即停止") && !strcmp(wd[7].label_en,"Stop Transfer"),"transfer names");
+    CHECK(v060_page_row_count(V060_W_COLOR)==8 &&
+          v060_page_rows(V060_W_COLOR)[7].help_id==V060_H_BACK,"E3 removed, Back is last");
+    V060State st={0};
+    CHECK(v060_page_row_count(V060_W_DEV)==15 && v060_row_is_gray(V060_W_DEV,13,&st) &&
+          v060_page_rows(V060_W_DEV)[13].help_id==V060_H_DEV_AT &&
+          !v060_row_is_gray(V060_W_DEV,14,&st),"read-only AT row then Back");
     CHECK(V060_HELP_COUNT == 52, "exact 52 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
@@ -131,7 +195,7 @@ static void test_menu_ui_and_help(void) {
     CHECK(v060_row_id_skips_global_gray_table(0x7fa0u), "private row id skips global gray table");
 }
 
-static void test_emulora_e1_e2_e3(void) {
+static void test_emulora_e1_e2(void) {
     EmE1Context e1={.armed=1,.session=1};
     uint8_t rec[E1_BYTES]="MORNING";
     uint64_t desc=0x43f73050;
@@ -228,45 +292,6 @@ static void test_emulora_e1_e2_e3(void) {
     CHECK(em_e2_catalog_add(&cat, "01_Velvia100.2A", blob2a, sizeof blob2a) && cat.count == 1u,
           "E2 32-slot .2A catalog add");
 
-    /* E3: +0U Audio engine preserves AF/UI beep slots 8/9 and prevents AUDIOAPL deadlock */
-    EmE3C120Ram ram;
-    memset(&ram, 0, sizeof ram);
-    ram.af_beep_slot8_guard = 0xA1C317980ULL;
-    ram.ui_beep_slot9_guard = 0xA1C319800ULL;
-    ram.audioapl_state = 1u; /* safe active state (bit 0 set -> wait! 0x31 has bit 0!) */
-    CHECK(em_e3_is_apl_deadlock_state(0x00u), "AUDIOAPL state 0 is deadlock");
-    CHECK(em_e3_is_apl_deadlock_state(0x04u), "AUDIOAPL state 4 is deadlock");
-    CHECK(!em_e3_is_apl_deadlock_state(0x01u), "AUDIOAPL state 1 is safe");
-    CHECK(!em_e3_pool0_can_hold_pcm(7864320u, 4096u, true), "E3 protects Pool 0 floor");
-    EmE3AudioEngine e3;
-    for (unsigned i=0;i<8;i++) ram.slots[i].pcm_ptr=0x1000+64*i;
-    CHECK(em_e3_init(&e3, &ram, NULL, NULL), "E3 init");
-    static const uint8_t wav[48]={
-        'R','I','F','F',40,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,
-        0x80,0xbb,0,0,0,0xee,2,0,4,0,16,0,'d','a','t','a',4,0,0,0,1,0,1,0};
-    _Alignas(64) uint8_t pcm[64];
-    for (unsigned i=0;i<8;i++) {
-        char name[]="01_Test.WAV";
-        name[1]=(char)('8'-i);
-        CHECK(em_e3_catalog_add(&e3,name,wav,sizeof wav,pcm,sizeof pcm),"eight WAV slots");
-    }
-    CHECK(e3.catalog_count==8 && e3.catalog[0].filename[1]=='1',"WAV sort");
-    CHECK(em_e3_load_active_pcm(&e3,7,(uintptr_t)pcm,4,9000000,true),"E3 slot 8 load");
-    e3.enabled=1;
-    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_ARMED,"E3 active");
-    for (unsigned i=0;i<8;i++) CHECK(ram.slots[i].pcm_ptr==(uintptr_t)pcm,"E3 DMA");
-    ram.prop_2100_cont=1;
-    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_BYPASSED && !e3.slots_redirected,"E3 burst bypass");
-    ram.prop_2100_cont=0;
-    CHECK(em_e3_tick(&e3,&ram)==EM_E3_ST_ARMED,"E3 resume");
-    ram.shtsnd_d8_lock=1;
-    CHECK(!em_e3_hot_eject_revert(&e3,&ram,false) && e3.slots_redirected &&
-          !ram.prop_220a_en,"pin during D8 DMA");
-    ram.shtsnd_d8_lock=0;
-    CHECK(em_e3_hot_eject_revert(&e3,&ram,false) && !e3.active_pcm_addr,"D8 drained");
-    for (unsigned i=0;i<8;i++) CHECK(ram.slots[i].pcm_ptr==0x1000+64*i,"E3 restore");
-    CHECK(em_e3_resolve_sound_ptr(&ram, 8u) == ram.af_beep_slot8_guard, "AF beep slot 8 untouched");
-    CHECK(em_e3_resolve_sound_ptr(&ram, 9u) == ram.ui_beep_slot9_guard, "UI beep slot 9 untouched");
 }
 
 static uint32_t s_usb_mode = Z5II_USB_MODE_MTP_PTP;
@@ -618,9 +643,11 @@ static void test_viewfinder_longexp_grid9_font(void) {
 }
 
 int main(void) {
+    test_boot_pressure();
+    test_at_row();
     test_pool0_arbiter();
     test_menu_ui_and_help();
-    test_emulora_e1_e2_e3();
+    test_emulora_e1_e2();
     test_community_unlocks();
     test_viewfinder_longexp_grid9_font();
     if (g_failures == 0) {

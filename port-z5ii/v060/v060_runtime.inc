@@ -3,7 +3,6 @@
 
 #include "../v060/v060_runtime.h"
 #include "../v060/emulora_e1_pc.h"
-#include "../v060/emulora_e3_audio.h"
 #include "../v060/usb_c_unlock.h"
 #include "../v060/focus_box_color.h"
 #include "../v060/hl_metering.h"
@@ -25,7 +24,6 @@ typedef struct {
     Fn3ComboCtx        fn3;
 
     EmE1Context        e1;
-    EmE3AudioEngine    e3;
 
     VfDu1CoordState    du1;
     LeZ5iiBridge       le_bridge;
@@ -34,8 +32,6 @@ typedef struct {
     _Atomic unsigned   packed[2], dirty[2];
     uintptr_t          pc[2];
     uint8_t            baseline[2][E1_BYTES];
-    void              *audio_raw;
-    unsigned           sound_request;
 
     void              *font_raw_alloc;
     FontV060Pool      *font_pool;
@@ -70,7 +66,7 @@ static void v060_extra_defaults(V060ExtraCfg *c) {
 static bool v060_extra_valid(const V060ExtraCfg *c) {
     return c && c->magic == V060_EXTRA_MAGIC && c->version == V060_EXTRA_VERSION &&
            c->pc_entry <= 2u && c->halation <= 3u && c->grain <= 3u &&
-           c->date_style <= 2u && c->wav_mode <= 8u && c->guides <= 4u &&
+           c->date_style <= 2u && c->reserved_audio <= 8u && c->guides <= 4u &&
            c->grid9 <= 1u && c->longexp <= 4u;
 }
 
@@ -104,6 +100,8 @@ static void v060_cfg_restore_all(unsigned *mode_io) {
     if (ticket() && !load(NULL, guard, ex_path, (uint8_t *)&ex, sizeof ex, &n) &&
         n == sizeof ex && v060_extra_valid(&ex) &&
         ex.crc32 == unlocks_crc32(&ex, sizeof ex - 4u)) {
+        /* Accept RC2 selections without restoring a sound or rewriting the card. */
+        ex.reserved_audio = 0;
         v60.extra_cfg = ex;
     }
 }
@@ -162,9 +160,6 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
         v60_pending_extra.pc_entry = (uint8_t)((v60_pending_extra.pc_entry + 1u) % 3u);
         v_io->bind = (v60_pending_extra.pc_entry == 1u) ? 1u : 0u;
         return 2;
-    case UX_ACT_WAV:
-        v60_pending_extra.wav_mode = (uint8_t)((v60_pending_extra.wav_mode + 1u) % 9u);
-        return 2;
     case UX_ACT_GUIDES:
         v60_pending_extra.guides = (uint8_t)((v60_pending_extra.guides + 1u) % 5u);
         return 2;
@@ -204,18 +199,13 @@ bool v060_font_online(void)                { return atomic_load(&v60.font_online
 uint32_t v060_font_mounts(void)            { return font_v060_mount_count(); }
 
 bool v060_e1_text_utf16(int32_t language, int32_t id, const uint16_t **p, uint32_t *n) {
-    static const uint16_t k_zh_u137[] = u"Emulora 胶片模拟";
-    static const uint16_t k_zh_f2[]   = u"Emulora 模拟";
+    static const uint16_t k_zh[] = u"Emulora 物理胶片";
     static const uint16_t k_en[]      = u"Emulora Film";
     if (id != (int32_t)V060_E1_LABEL || !v060_e1_is_armed()) return false;
-    if (language == 8) {
-        if (v060_font_online()) {
-            if (p) *p = k_zh_u137;
-            if (n) *n = (uint32_t)(sizeof(k_zh_u137) - 2u);
-        } else {
-            if (p) *p = k_zh_f2;
-            if (n) *n = (uint32_t)(sizeof(k_zh_f2) - 2u);
-        }
+    /* Stock F2 lacks 胶. The English title is also safe before U47 mounts. */
+    if (language == 8 && v060_font_online()) {
+        if (p) *p = k_zh;
+        if (n) *n = (uint32_t)(sizeof(k_zh) - 2u);
     } else {
         if (p) *p = k_en;
         if (n) *n = (uint32_t)(sizeof(k_en) - 2u);
@@ -632,7 +622,6 @@ static void v060_supervisor_tick(void) {
         z5_add(W(0x688),255);
     }
     v060_native_tick();
-    v060_audio_tick(false);
     /* 1. Consume Fn1+Fn2 virtual Fn3 shortcut action */
     uint32_t fn3_act = fn3_combo_consume_action(&v60.fn3);
     if (fn3_act == FN3_ACTION_EMULORA_PREVIEW) {
@@ -672,7 +661,6 @@ static void v060_drain(void) {
     live.vg_active=*(const volatile uint32_t *)(uintptr_t)LE_Z5II_RAM_VG_ACTIVE;
     live.vg_ctx=*(const volatile uint64_t *)(uintptr_t)LE_Z5II_RAM_VG_CTX;
     le_z5ii_bridge_drain(&v60.le_bridge,&live);
-    v060_audio_tick(true);
     v60_gui_lock();
     focus_box_restore(&v60.fbox);
     v60_gui_unlock();

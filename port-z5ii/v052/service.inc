@@ -139,13 +139,16 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
         return E7_BUSY;
     }
 #endif
+#ifdef Z5_V060
+    bool low=false;
+    void *stage=pool0_try_begin(&pool0,&af_ops,accepted,&low);
+#else
     void *stage=pool0_begin(&pool0,&af_ops,accepted);
+#endif
     if (!stage) {
         af_parked=0;
 #ifdef Z5_V060
-        if (atomic_load(&pool0.owner)==P0_IDLE &&
-            z5_pool_remaining()<=P0_FLOOR+P0_MODEL+P0_RESERVE)
-            t->token=Z_DEFERRED;
+        if (low && ticket()) t->token=cold_until ? Z_BOOT_LOW_MEM:Z_DEFERRED;
 #endif
         return E7_BUSY;
     }
@@ -154,6 +157,9 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
     unsigned tail=z5_pool_remaining();
     zsp_log.low=tail;
     if (tail<=P0_FLOOR || ((uintptr_t)stage&7) || !m3_lock(true)) {
+#ifdef Z5_V060
+        if (tail<=P0_FLOOR) t->token=cold_until ? Z_BOOT_LOW_MEM:Z_DEFERRED;
+#endif
         af_release(ctx,t);
         return E7_BUSY;
     }
@@ -428,7 +434,7 @@ static void af_request(unsigned request) {
         /* Preserve the selected slot and policy under Pool 0 pressure so
          * the next cold boot applies it cleanly before LiveView/U47 allocates. */
         if (m3_lock(true)) {
-            if (!save_selection(slot,options)) rc=Z_VOLATILE;
+            if (!save_selection(slot,options)) rc=Z_IO;
             m3_unlock(true);
         } else rc=Z_BUSY;
     }

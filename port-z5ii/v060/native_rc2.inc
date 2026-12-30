@@ -139,7 +139,6 @@ static uint32_t v060_g9_u82_title(V060NativePage *p,uint32_t id) {
 }
 
 #include "pc_pages.inc"
-#include "audio_rc2.inc"
 
 static void v060_native_tick(void) {
     v060_save_grid();

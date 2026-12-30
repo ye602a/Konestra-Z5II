@@ -20,7 +20,7 @@ typedef struct {
     uint8_t  halation;   /* 0=Off, 1=Subtle, 2=Medium, 3=Strong */
     uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
     uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
-    uint8_t  wav_mode;   /* 0=Off, 1..8=SD WAV catalog */
+    uint8_t  reserved_audio; /* RC2 byte 12 accepted, always saved as zero */
     uint8_t  guides;     /* 0=Off, 1=2.39:1, 2=65:24, 3=4:3, 4=1:1 */
     uint8_t  grid9;      /* 0=Off, 1=On */
     uint8_t  longexp;    /* 0=Off, 1=2B Dark, 2=2B Astro, 3=2C Dark, 4=2C Astro */

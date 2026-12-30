@@ -91,7 +91,6 @@ typedef struct {
     uint8_t emu_tone_idx;       /* 0..3 */
     uint8_t emu_warmth_idx;     /* 0..4 */
     uint8_t emu_pc_entry_idx;   /* 0..2: Dedicated / C1-C9 / Neutral */
-    uint8_t emu_wav_idx;        /* 0..8: Off / WAV slot */
 
     bool shoot_batt_hud;
     bool shoot_focal_hud;

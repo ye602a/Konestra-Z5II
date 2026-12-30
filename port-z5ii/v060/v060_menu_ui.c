@@ -49,8 +49,6 @@ static const char *const k_val_pc_entry_en[] = { "Dedicated", "C1-C9", "Neutral"
 
 
 
-static const char *const k_val_wav_zh[] = { "关", "01","02","03","04","05","06","07","08" };
-static const char *const k_val_wav_en[] = { "Off", "01","02","03","04","05","06","07","08" };
 
 static const char *const k_val_guides_zh[] = { "关", "2.39:1", "65:24", "4:3", "1:1" };
 static const char *const k_val_guides_en[] = { "Off", "2.39:1", "65:24", "4:3", "1:1" };
@@ -80,17 +78,17 @@ static const char *const k_val_hl_meter_en[] = {
  * 3. Complete v0.6.0 Default Menu IA Tables
  * ============================================================================ */
 static const V060RowSpec k_home_rows[V060_HOME_COUNT] = {
-    { "主体识别 (FurryKON AF)", "AF Detection",           V060_KIND_LINK,       V060_H_HOME_AF,       0, NULL, NULL },
-    { "Emulora (Spektra)",      "Emulora (Spektra)",      V060_KIND_LINK,       V060_H_HOME_COLOR,    0, NULL, NULL },
+    { "主体识别", "Subject Detection",           V060_KIND_LINK,       V060_H_HOME_AF,       0, NULL, NULL },
+    { "Emulora (SpektraFilm)",      "Emulora (SpektraFilm)",      V060_KIND_LINK,       V060_H_HOME_COLOR,    0, NULL, NULL },
     { "取景与画面",              "Viewfinder and Display", V060_KIND_LINK,       V060_H_HOME_SHOOT,    0, NULL, NULL },
-    { "无线快传 (WebDrop)",      "Wireless (WebDrop)",     V060_KIND_LINK,       V060_H_HOME_WIRELESS, 0, NULL, NULL },
+    { "无线快传",      "Wireless Transfer",     V060_KIND_LINK,       V060_H_HOME_WIRELESS, 0, NULL, NULL },
     { "操控与系统",              "Controls and System",    V060_KIND_LINK,       V060_H_HOME_SYSTEM,   0, NULL, NULL },
     { "安全模式",                "Safe Mode",              V060_KIND_PILL,       V060_H_HOME_SAFE,     0, NULL, NULL },
     { "关于",                    "About",                  V060_KIND_LINK_PLAIN, V060_H_HOME_ABOUT,    0, NULL, NULL },
     { "系统诊断",              "System Diagnostics",    V060_KIND_LINK_PLAIN, V060_H_HOME_DEV,      0, NULL, NULL },
 };
 
-/* Subpage 0: FurryKON AF (14 rows) */
+/* Subpage 0: Subject Detection (14 rows) */
 static const V060RowSpec k_af_rows[] = {
     { "0 默认飞机",         "0 Default Airplane", V060_KIND_RADIO,  V060_H_AF_SLOT0,     0, NULL, NULL },
     { "1 槽位 1",           "1 Slot 1",           V060_KIND_RADIO,  V060_H_AF_SLOT_PACK, 0, NULL, NULL },
@@ -102,22 +100,21 @@ static const V060RowSpec k_af_rows[] = {
     { "7 槽位 7",           "7 Slot 7",           V060_KIND_RADIO,  V060_H_AF_SLOT_PACK, 0, NULL, NULL },
     { "8 槽位 8",           "8 Slot 8",           V060_KIND_RADIO,  V060_H_AF_SLOT_PACK, 0, NULL, NULL },
     { "当前主体 0",         "Current AF 0",       V060_KIND_INFO,   V060_H_AF_STATUS,    0, NULL, NULL },
-    { "FurryKON BH-02d",    "FurryKON BH-02d",    V060_KIND_PILL,   V060_H_AF_BH02D,     0, NULL, NULL },
+    { "BH-02d",    "BH-02d",    V060_KIND_PILL,   V060_H_AF_BH02D,     0, NULL, NULL },
     { "兽装专属图标",        "Wolf Icon",          V060_KIND_PILL,   V060_H_AF_ICON,      0, NULL, NULL },
     { "BHP1 待机",          "BHP1 Wait",          V060_KIND_INFO,   V060_H_AF_BHP1,      0, NULL, NULL },
     { "返回上级",           "Back",               V060_KIND_ACTION, V060_H_BACK,         0, NULL, NULL },
 };
 
-/* Subpage 1: Full Emulora / Spektra (9 rows) */
+/* Subpage 1: Full Emulora / SpektraFilm (8 rows) */
 static const V060RowSpec k_color_rows[] = {
-    { "实时模拟预览",   "Live Film Preview",     V060_KIND_PILL,   V060_H_COLOR_PREVIEW,  0, NULL, NULL },
+    { "实时色彩预览",   "Live Film Preview",     V060_KIND_PILL,   V060_H_COLOR_PREVIEW,  0, NULL, NULL },
     { "色彩配方",       "Film Stock",            V060_KIND_VALUE,  V060_H_COLOR_STOCK,    0, NULL, NULL },
     { "效果强度",       "Strength",              V060_KIND_VALUE,  V060_H_COLOR_STRENGTH, 6, k_val_strength, k_val_strength },
     { "影调与淡色",     "Tone / Fade",           V060_KIND_VALUE,  V060_H_COLOR_TONE,     4, k_val_tone_zh, k_val_tone_en },
     { "色温调整",       "Warmth",                V060_KIND_VALUE,  V060_H_COLOR_WARMTH,   5, k_val_warmth_zh, k_val_warmth_en },
     { "优化校准入口",   "Picture Control Entry", V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY, 3, k_val_pc_entry_zh, k_val_pc_entry_en },
     { "隐藏创意校准",   "Hide Creative 20",      V060_KIND_PILL,   V060_H_COLOR_HIDE_C20, 0, NULL, NULL },
-    { "胶片快门过片音", "Shutter & Wind Sound",  V060_KIND_VALUE,  V060_H_COLOR_WAV,      9, k_val_wav_zh, k_val_wav_en },
     { "返回上级",       "Back",                  V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
 
@@ -132,16 +129,16 @@ static const V060RowSpec k_shoot_rows[] = {
     { "返回上级",       "Back",              V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
 
-/* Subpage 3: Wireless WebDrop (9 rows) */
+/* Subpage 3: Wireless Transfer (9 rows) */
 static const V060RowSpec k_wireless_rows[] = {
-    { "无线快传",       "WebDrop",             V060_KIND_PILL,   V060_H_WD_POWER,    0, NULL, NULL },
+    { "无线快传",       "Wireless Transfer",             V060_KIND_PILL,   V060_H_WD_POWER,    0, NULL, NULL },
     { "扫码传输",       "Transfer Code",       V060_KIND_VALUE,  V060_H_WD_QR,       5, k_val_wd_qr_zh, k_val_wd_qr_en },
     { "保护即飞",       "Protect-to-Fly",      V060_KIND_PILL,   V060_H_WD_P2F,      0, NULL, NULL },
     { "优先 RAW",       "Prefer RAW",          V060_KIND_PILL,   V060_H_WD_RAW,      0, NULL, NULL },
     { "连接模式",       "Mode",                V060_KIND_VALUE,  V060_H_WD_MODE,     3, k_val_wd_mode_zh, k_val_wd_mode_en },
     { "请先打开网络 Wi-Fi", "Enable Nikon Wi-Fi first", V060_KIND_INFO, V060_H_WD_STATUS, 0, NULL, NULL },
     { "无传输任务",     "No active transfer",  V060_KIND_INFO,   V060_H_WD_PROGRESS, 0, NULL, NULL },
-    { "立即停止",       "Stop WebDrop",        V060_KIND_ACTION, V060_H_WD_STOP,     0, NULL, NULL },
+    { "立即停止",       "Stop Transfer",        V060_KIND_ACTION, V060_H_WD_STOP,     0, NULL, NULL },
     { "返回上级",       "Back",                V060_KIND_ACTION, V060_H_BACK,        0, NULL, NULL },
 };
 
@@ -158,13 +155,13 @@ static const V060RowSpec k_system_rows[] = {
 static const V060RowSpec k_about_rows[] = {
     { "Konestra Z5II v0.6.0",         "Konestra Z5II v0.6.0",         V060_KIND_INFO,   V060_H_ABOUT_VER,     0, NULL, NULL },
     { "Fenestra 开放相机扩展",         "Fenestra Open Camera Base",    V060_KIND_INFO,   V060_H_ABOUT_BASE,    0, NULL, NULL },
-    { "FurryKON / Emulora (Spektra)", "FurryKON / Emulora (Spektra)", V060_KIND_INFO,   V060_H_ABOUT_MODULES, 0, NULL, NULL },
+    { "Emulora (SpektraFilm)", "Emulora (SpektraFilm)", V060_KIND_INFO,   V060_H_ABOUT_MODULES, 0, NULL, NULL },
     { "开源项目 / 共享共建",           "Open Source Non-Profit",       V060_KIND_INFO,   V060_H_ABOUT_LICENSE, 0, NULL, NULL },
     { "github.com/ye602a/Konestra-Z5II", "github.com/ye602a/Konestra-Z5II", V060_KIND_INFO, V060_H_ABOUT_REPO, 0, NULL, NULL },
     { "返回上级",                     "Back",                         V060_KIND_ACTION, V060_H_BACK,          0, NULL, NULL },
 };
 
-/* Subpage 6: System Diagnostics (14 rows, Dev build only) */
+/* Subpage 6: System Diagnostics (15 rows, Dev build only) */
 static const V060RowSpec k_dev_rows[] = {
     { "Pool 0", "Pool 0", V060_KIND_INFO, V060_H_DEV_POOL, 0, NULL, NULL },
     { "AF slot / result", "AF slot / result", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
@@ -179,6 +176,7 @@ static const V060RowSpec k_dev_rows[] = {
     { "L1 OK / error", "L1 OK / error", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "Format / LV app", "Format / LV app", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "Collisions / paints", "Collisions / paints", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
+    { "AT", "AT", V060_KIND_INFO, V060_H_DEV_AT, 0, NULL, NULL },
     { "返回上级",         "Back",                V060_KIND_ACTION, V060_H_BACK,      0, NULL, NULL },
 };
 
@@ -262,7 +260,6 @@ static const V060RowTiny k_tiny_color[] = {
     { V060_KIND_VALUE,  V060_H_COLOR_WARMTH },
     { V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY },
     { V060_KIND_PILL,   V060_H_COLOR_HIDE_C20 },
-    { V060_KIND_VALUE,  V060_H_COLOR_WAV },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 static const V060RowTiny k_tiny_shoot[] = {
@@ -314,6 +311,7 @@ static const V060RowTiny k_tiny_dev[] = {
     { V060_KIND_INFO, V060_H_DEV_HUD },
     { V060_KIND_INFO, V060_H_DEV_HUD },
     { V060_KIND_INFO, V060_H_DEV_HUD },
+    { V060_KIND_INFO, V060_H_DEV_AT },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 #define ARR_LEN(a) ((unsigned)(sizeof(a) / sizeof((a)[0])))
@@ -460,7 +458,7 @@ bool v060_row_is_gray(unsigned page_id, unsigned row_idx, const V060State *st) {
         return false;
     }
     if (page_id == V060_W_ABOUT) return row_idx < 5u;
-    if (page_id == V060_W_DEV) return row_idx < 13u;
+    if (page_id == V060_W_DEV) return row_idx < 14u;
     return false;
 }
 
