@@ -7,7 +7,145 @@ from m1_arm64 import X0, PC, SP, LR, require, pack
 import v051
 
 
+def native_rows(u,sym,ddr,wr,rd,call):
+    """Exercise the linked Port and unmodified P0 widget setters together."""
+    arena=0xa04a00000
+    page=arena+0x1000
+    desc,rows=page+96,page+500
+    objects,children=arena+0x3000,arena+0x4000
+    wr(page+72,arena,"Q")
+    wr(page+80,desc,"Q")
+    wr(desc+16,rows,"Q")
+    wr(arena+8,objects,"Q")
+    wr(arena+16,children,"Q")
+    wr(arena+4,2,"H")
+    calls=[]
+    def trace(uc,site,size,unused):
+        calls.append((site,*(uc.reg_read(X0+i) for i in range(3))))
+    hooks=[u.hook_add(UC_HOOK_CODE,trace,None,s,s) for s in
+           (0x4051d61c,0x40402fc0,0x40402fe0,0x403ba900)]
+    pill,value,link,radio=0x20901001,0x101008,0x101048,0x101000
+    home=8 if "ux_preview_stats" in sym else 7
+    pages=[
+        (home,home,{0:link,1:link,3:link,5:pill}),
+        (0,14,{**dict.fromkeys(range(9),radio),10:pill,11:pill}),
+        (1,8,{0:pill,6:pill,**dict.fromkeys(range(1,6),value)}),
+        (2,3,{0:value,1:pill}),
+        (3,9,{0:pill,1:value,2:pill,3:pill,4:value}),
+        (4,2,{0:pill}),
+    ]
+    expected_calls=0
+    for category,n,kinds in pages:
+        u.mem_write(rows,bytes(44*n))
+        wr(desc+32,n,"H")
+        call(ddr+sym["wave_descriptors"],page,category)
+        for i in range(n):
+            row=rows+44*i
+            kind=kinds.get(i,0)
+            require(rd(row+16)==kind and rd(row+20)==(0x1259 if kind==pill else 0),
+                    f"descriptor {category=} {i=} {kind=:x}")
+            if not kind:continue
+            obj=arena+0x5000+i*0x800
+            child,icon=obj+0x200,obj+0x400
+            u.mem_write(obj,bytes(0x600))
+            wr(row+24,0x7fa0+i)
+            wr(objects+8*(2+i),obj,"Q")
+            wr(children+72*i,child,"Q")
+            wr(child,0x4b19)
+            wr(child+0x120,icon,"Q")
+            wr(icon,0x4b3e)
+            for state in (0,1,0):
+                arg=state if kind in (pill,radio) else 3015+i+state
+                call(ddr+sym["wave_row"],page,i,arg)
+                if kind==pill:
+                    expected_calls+=1
+                    require(calls[-1][:3]==(0x4051d61c,child,state) and
+                            rd(icon+8)==(0x1259 if state else 0x125b),"switch")
+                elif kind==radio:
+                    expected_calls+=1
+                    require(calls[-1]==(0x403ba900,page,0x7fa0+i,state) and
+                            rd(obj+0x128,"B")==state,"AF checkmark")
+                else:
+                    expected_calls+=2
+                    require(calls[-2]==(0x40402fc0,child,2,arg) and
+                            calls[-1][:3]==(0x40402fe0,child,2) and
+                            rd(child+8)==arg and rd(child+12)==rd(child+24)==2,"right value")
+    count=len(calls)
+    wr(page+72,0,"Q")
+    call(ddr+sym["wave_row"],page,0,1)
+    require(len(calls)==count==expected_calls,"retired page accessed a widget")
+    for hook in hooks:u.hook_del(hook)
+    print(f"P0 native rows: {expected_calls} verified widget calls across Home/AF/Emulora/Shoot/Wireless/System")
+
+
+def menu_retirement(u,sym,ddr,ctrl,wr,rd,call,data):
+    """Use original Setup in RAM, a dormant GUI and the linked text bank."""
+    before=bytes(u.mem_read(ddr,0x80000))
+    control=bytes(u.mem_read(ctrl,0x800))
+    root=0xa028f9fc0
+    setup,home,child=[root+96*k for k in (663,1458,1588)]
+    data(setup,96)
+    data(0xa028cdbc0,64)
+    data(0xa0282251c,4)
+    original=bytes(u.mem_read(0xa028cdbc0,64))
+    wr(0xa0341ae20,root,"Q")
+    roots=struct.pack("<4Q",0x438777c0,0x4319f36d,0x431f84f0,0x4388ce38)
+    u.mem_write(0xa03058ef0,roots)
+    pool=0xa17100000
+    u.mem_map(pool,0x100000)
+    u.mem_write(0xa033664e0,struct.pack("<3Q",pool,0xa00000,pool))
+    wr(pool+16,0xa00000,"Q")
+    next_block=pool+4096
+    current=0
+    def service(uc,site,size,unused):
+        nonlocal next_block
+        if site==0x40d3168c:
+            out=next_block
+            next_block+=(uc.reg_read(X0)+15)&~15
+            require(next_block<pool+0x100000,"menu allocation bound")
+        else:
+            out=current if site==0x403e6fcc else 0
+        uc.reg_write(X0,out)
+        uc.reg_write(PC,uc.reg_read(LR))
+    hooks=[u.hook_add(UC_HOOK_CODE,service,None,s,s) for s in
+           (0x40d3168c,0x40d31238,0x40d311e4,0x403e6fcc)]
+    call(ddr+sym["z5_menu_init"],ctrl+0x600)
+    rc=call(ddr+sym["z5_menu_publish"])
+    arena_bytes=rd(ctrl+0x618)
+    require(rc==0 and rd(ctrl+0x604)==5 and 0<arena_bytes<250000 and
+            rd(ctrl+0x680,"Q")==ddr+sym["text"] and
+            rd(setup+80,"Q")==pool+4096 and rd(home+80,"Q") and rd(child+80,"Q") and
+            u.mem_read(0xa03058ef0,32)!=roots,f"native menu publication {rc=:x} {arena_bytes=}")
+    loans=[]
+    def borrowed(uc,site,size,unused):
+        if uc.reg_read(X0+1):
+            loans.append((uc.reg_read(X0),uc.reg_read(X0+1)))
+    hooks.append(u.hook_add(UC_HOOK_CODE,borrowed,None,ddr+sym["z5_loan"],ddr+sym["z5_loan"]))
+    # FX_NATIVE_ROWS=34: LABEL_MAIN=3015, LABEL_FILM=3015+12+34+34+8=3103, LABEL_AF_VAL=3104, LABEL_WD_VAL=3105
+    for ident in (3015,3103,3104,3105):
+        call(ddr+sym["text"],16,ident,pool+32,pool+40)
+        require(rd(pool+40)>0 and pool<=rd(pool+32,"Q")<next_block,f"private text loan {ident}")
+    require(len(loans)==4 and all(rd(a,"Q")==v for a,v in loans),"title and right-cell leases")
+    current=child
+    call(ddr+sym["ux_retire"])
+    require(not call(ddr+sym["v050_unpublish"]) and rd(child+80,"Q"),"freed visible child")
+    current=0
+    require(call(ddr+sym["v050_unpublish"])==1 and rd(setup+80,"Q")==0xa028cdbc0 and
+            u.mem_read(0xa028cdbc0,64)==original and u.mem_read(0xa03058ef0,32)==roots and
+            not rd(ctrl+0x680,"Q") and not any(u.mem_read(home,96)+u.mem_read(child,96)),
+            "dangling Setup, page, text root or callback")
+    require(all(not rd(a,"Q") for a,_ in loans),"dangling title or right-value loan")
+    call(ddr+sym["text"],16,3103,pool+32,pool+40)
+    require(not rd(pool+40) and not rd(rd(pool+32,"Q"),"H"),"held right-value callback")
+    for hook in hooks:u.hook_del(hook)
+    u.mem_unmap(pool,0x100000)
+    u.mem_write(ddr,before)
+    u.mem_write(ctrl,control)
+    print(f"P0 Setup clone (arena_bytes={arena_bytes} < 250000), active child deferral, 4 loans and held callback OK")
+
+
 def exercise(u,stock,sym,ddr,stack,ctrl,ret):
+    has_em="em" in sym
     u.mem_map(0xa02000000,0x3000000)
     def wr(a,val,t="I"):
         u.mem_write(a,struct.pack("<"+t,val))
@@ -26,7 +164,7 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
         u.reg_write(SP,stack)
         u.reg_write(LR,lr)
         try:
-            u.emu_start(site,end,count=180000)
+            u.emu_start(site,end,count=3000000 if ("z5_menu_publish" in sym and site==ddr+sym["z5_menu_publish"]) else 180000)
         except Exception as exc:
             raise ValueError(f"{site:#x} failed at PC {u.reg_read(PC):#x} LR {u.reg_read(LR):#x}") from exc
         require(u.reg_read(PC)==end and u.reg_read(SP)==stack,f"ABI at {site:#x}")
@@ -34,6 +172,8 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
     ux=ddr+sym["ux"]
     route=ddr+sym["ux_route"]
     wr(ctrl+28,3)
+    if has_em:
+        menu_retirement(u,sym,ddr,ctrl,wr,rd,call,data)
     wr(ctrl+0x768,route,"Q")
     wr(ctrl+0x770,route,"Q")
     v051.check(stock)
@@ -210,6 +350,8 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
     require(not rd(model_slot,"Q") and all(rd(model+16*i+11,"B") for i in range(49)),
             "late callback republished after terminal detach")
     print("U60 two 49-row models, 4 panel descriptors, 053/132/330, 60 Creative selections -> Standard")
+    if has_em:
+        native_rows(u,sym,ddr,wr,rd,call)
     # Native double correction follows B418. The stock pass replaces the
     # complete 32-byte scratch record at the start of each draw.
     v,g=0xa0338c650,0xa034607d4
@@ -270,10 +412,17 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
     u.mem_write(f+0x3f0,rom(0x43f728fc,80))
     wr(dev+8,shadow,"Q")
     wr(m+0x1e8,1,"H")
-    # 12 M1, 384 H and 7 RGB bytes differ. Leave control unchanged.
-    custom=struct.pack("<397H",1,*([257]*6+[0]*3+[257]*192+[0]*58+[1]*7+[0]*130))
+    if has_em:
+        custom=struct.pack("<397H",1,*([257]*6+[0]*3+[257]*192+list(range(65))*3))
+    else:
+        custom=struct.pack("<397H",1,*([257]*6+[0]*3+[257]*192+[0]*58+[1]*7+[0]*130))
     u.mem_write(ux+64,custom)
     wr(ux+12,1)
+    em=ddr+sym["em"] if has_em else 0
+    def published(e):
+        if not has_em: return ux+64
+        state=em+12764+812*e
+        return ux+0x1914-794*(2-e) if rd(state)&1 else state+16
     def diff(a,b):
         return sum(x!=y for x,y in zip(a,b,strict=True))
     # Unicorn has no C120 WB aliases. Replace only the hardware
@@ -353,13 +502,14 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
         wr(s+16,8)
         wr(v+4,8)
         on=frame(4,True)
-        require(rd(y+0x318,"Q")==ux+64 and rd(ux+28+4*engine)==1,"preview ON")
+        require(rd(y+0x318,"Q")==published(engine) and rd(ux+28+4*engine)==1,"preview ON")
         wr(ctrl+0x770,0,"Q")
         weak=frame(0,False)
         wr(ctrl+0x770,route,"Q")
         off=frame(0,False)
         delta=[diff(ref,img) for img in (on,weak,off)]
-        require(delta==[403,391,0] and rd(ux+28+4*engine)==0 and rd(ux+44+4*engine)==1,
+        want_delta=[588,576,0] if has_em else [403,391,0]
+        require(delta==want_delta and rd(ux+28+4*engine)==0 and rd(ux+44+4*engine)==1,
                 f"preview residual {delta}")
         require(frame(4,True)==on,"second ON")
         wr(ctrl+4,4)
@@ -445,7 +595,7 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
             reason(latched)
             require(u.mem_read(alias+4088,64)==rom(0x43f728fc,64),"alias input mutated")
             if valid:
-                require(rd(y+0x390,"Q")==ux+84,"alias publish")
+                require(rd(y+0x390,"Q")==published(engine)+20,"alias publish")
                 frame(0,True)
                 latched=0
             require(rd(y+0x390,"Q")==alias+4088,"alias fallback")
@@ -557,7 +707,7 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
         count=rd(ux+36+engine*4)
         direct=frame(4,True)
         require(masks[0]&16 and rd(ux+36+engine*4)==count+1,"direct ON")
-        require(frame(4,False)==direct and not masks[0]&16 and rd(y+0x318,"Q")==ux+64 and
+        require(frame(4,False)==direct and not masks[0]&16 and rd(y+0x318,"Q")==published(engine) and
                 not any(rd(y+o,"Q") for o in offsets[1:]) and rd(ux+36+engine*4)==count+1 and
                 u.mem_read(ram,0x7000)==prior,"direct selector or explicit matrix")
         frame(0,False)
@@ -708,6 +858,66 @@ def exercise(u,stock,sym,ddr,stack,ctrl,ret):
             reason(1<<bit)
             require(dispatch(4,0)&16 and rd(restores)==count+2 and payload()==baseline,"sticky OFF")
             reason(2)
+        if has_em:
+            other=bytes(u.mem_read(em+12764+812*(1-engine),812))
+            def sample(mark):
+                table=bytes(u.mem_read(published(engine),794))
+                require(table[20:]==payload() and table[:20]==u.mem_read(native,20),mark)
+                for i in range(3):
+                    curve=struct.unpack_from("<65H",table,404+i*130)
+                    require(all(a<b for a,b in zip(curve,curve[1:])) and curve[-1]<=4095,mark)
+                    require(not rd(image[6+i]+130,"H"),"RGB alignment pad")
+                return table
+            def reset(reason_txt):
+                before=rd(restores)
+                require(dispatch(4)&16 and not rd(dirty) and rd(restores)==before+1 and
+                        payload()==baseline and all(rd(y+o,"Q")==native+d for o,d in zip(offsets,flat,strict=True))
+                        and u.mem_read(native,20)==u.mem_read(jm+0x1e8,20),reason_txt)
+                require(not dispatch(4)&16 and rd(restores)==before+1 and payload()==baseline,"repeat "+reason_txt)
+            wr(em+4,3)
+            for i in range(2):
+                lut=struct.pack("<397H",0,*([0]*9+[1023-i]*192+[k*(50+i) for k in range(65)]*3))
+                u.mem_write(em+852+i*794,lut)
+            wr(em,1)
+            require(dispatch(3)&16,"second recipe")
+            plain=sample("second recipe")
+            bank=published(engine)
+            wr(em,2)
+            require(dispatch(4)&16 and published(engine)!=bank and sample("third recipe")!=plain and
+                    u.mem_read(bank,794)==plain,"double buffered recipe switch")
+            wr(em,1|(2<<4))
+            require(dispatch(4)&16,"60 percent")
+            blended=sample("60 percent")
+            require(blended!=plain and struct.unpack_from("<H",blended,20)[0]==0,"signed blend")
+            wr(em,rd(em)|(1<<7))
+            require(dispatch(4)&16,"fade")
+            faded=sample("fade")
+            require(faded[404:]!=blended[404:],"tone unchanged")
+            wr(em,rd(em)|(2<<9))
+            require(dispatch(4)&16,"warmth")
+            warm=sample("warmth")
+            require(warm[404:534]!=faded[404:534] and warm[534:664]==faded[534:664] and
+                    warm[664:]!=faded[664:],"warmth channels")
+            wr(em,5<<4)
+            reset("0 percent")
+            wr(em,1|(1<<12))
+            for i in range(9):
+                wr(em+8+i,3 if i%2 else 0,"B")
+                wr(f+0x4f0,0xa0495412c+0x248*i,"Q")
+                require(dispatch(3)&16 and rd(dirty),"custom C"+str(i+1))
+                require(sample("custom slot")[20:]==u.mem_read(em+852+(i%2)*794+20,774),"slot recipe")
+            wr(f+0x4f0,0,"Q")
+            reset("curve-less fallback")
+            wr(f+0x4f0,0xa04954130,"Q")
+            require(not dispatch(3)&16 and not rd(dirty) and payload()==baseline,"misaligned C")
+            wr(f+0x4f0,0,"Q")
+            wr(em,0)
+            require(dispatch(3)&16 and rd(dirty),"Neutral re-arm")
+            wr(ctrl+4,4)
+            reset("hot eject")
+            wr(ctrl+4,0)
+            require(u.mem_read(em+12764+812*(1-engine),812)==other,"cross-engine write")
+            print("Emulora engine",engine,"3 recipes, 60% fade warmth, C1..C9, 0%/ambiguous/eject residual 0/794")
         wr(select,0)
         wr(ptr_slot,0,"Q")
         print("U228 partial exit type/desc/curve/tuned/video/dual/pair/M/T, one restore and sticky mask x9")

@@ -325,10 +325,13 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
             defines.append("Z5_WAVE1=1")
         if dev:
             defines.append("Z5_DEV=1")
+            if unified and os.environ.get("Z5_WD_QEMU_LOOPBACK") == "1":
+                defines.append("Z5_WD_QEMU_LOOPBACK=1")
         sources = [s for s in sources if Path(s).stem not in
                    ("m2_full", "z5_icon_host", "z5_icon_override", "m2_guard_v2")]
         if unified:
             v050.v052.prepare(out, sources, defines)
+            sources.append(PORT/"v050/qr_min.c")
         sources += [out/"sd_full.c", out/"format_only.c", PORT/"zsp/zsp_catalog.c", PORT/"zsp/zsp_geometry.c"]
     if m4:
         defines.extend(("Z5_M4=1", "ZSP_PORT=1", "FK_SD_ENABLE_754_WRITE=1"))
@@ -416,6 +419,15 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                 if wave:
                     meta["slim"].update({k:syms[k][0] for k in
                         ("ux","ux_route","ux_request","ux_gui_attach","ux_gui_detach","ux_apply_scene","ux_retire","ux_load_lut")})
+                    if unified:
+                        for extra_sym in ("em","wave_row","wave_descriptors","z5_menu_init","v050_unpublish",
+                                          "wd","wd_request_toggle","wd_request_stop","wd_cycle_cfg_mode",
+                                          "wd_toggle_prefer_raw","wd_toggle_qr_stage","wd_request_switch_ap",
+                                          "wd_request_push_peer","wd_toggle_qr_overlay","wd_qr_ok_action",
+                                          "wd_clear_qr_overlay","z5_present_qr","wd_cycle_p2f_mode",
+                                          "wd_toggle_p2f_pill","wd_p2f_mock","batt_hud"):
+                            if extra_sym in syms:
+                                meta["slim"][extra_sym]=syms[extra_sym][0]
                     if dev:
                         meta["slim"]["ux_preview_stats"]=syms["ux_preview_stats"][0]
                 ensure(not any(k.startswith("z5_vnvm") for k in syms) and
@@ -617,6 +629,14 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             frag, recipe = None, dict(profile=m1, build_tag="m1-164b5e99")
         else:
             frag, recipe = boot_fragment(tmp, p, eg, m1)
+        if m1 in v050.v052.UNITS:
+            # Keep NOR loader.fragment identical to 66_ (BOOT.BIN < 112 KiB),
+            # while giving SD-resident BOOT.BIN a 256 KiB single contiguous read
+            # buffer for the unified ~205 KiB P_D6280B.BIN Port.
+            payload = sdk / "src/card_payload.c"
+            psrc = payload.read_text()
+            ensure(psrc.count("INITIAL_BUF_CAP=112u*1024u") == 1, "v052 BOOT read cap patch")
+            payload.write_text(psrc.replace("INITIAL_BUF_CAP=112u*1024u", "INITIAL_BUF_CAP=256u*1024u"))
         mods = modules_build(tmp, sdk, base)
         if light:
             # Verify the frozen v2 module first. The v3 variant uses the

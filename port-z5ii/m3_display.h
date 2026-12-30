@@ -31,4 +31,13 @@ uint32_t z5_scene_gui_draw(void *event);
 bool z5_scene_focused(unsigned index,const FxUiFocus *focus);
 unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene);
 void z5_scene_fallback(unsigned index,unsigned commands);
+#ifdef Z5_V052
+#include "v050/qr_min.h"
+#include "v050/qr_modal_ui.h"
+/* FPW Atelier Darkroom QR + Live Info Modal (632x422 visible panel, +0U, 0 B Pool 0 heap).
+ * Locks to exact scrolled visible viewport via 0x4034c668, draws matte #0D0D0E backdrop,
+ * AA-OFF crisp QR on left + Google Sans Flex / SourceHanSansSC-Medium info panel on right.
+ */
+unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info);
+#endif
 #endif

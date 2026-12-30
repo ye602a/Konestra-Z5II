@@ -288,4 +288,318 @@ unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) 
     z5_add(&LOG(SEQ),1);
     return err;
 }
+#ifdef Z5_V052
+#define Z5_QR_MODAL_IMPL 1
+#include "v050/qr_modal_ui.h"
+/* =========================================================================
+ * Route 1 Round 3 (R265 [P1-3]): FPW Atelier Darkroom QR + Live Info Modal (+0U, 0 B Pool 0!)
+ *  - Locks to exact visible menu viewport [vx0, vy0, vx1, vy1] via 0x4034c668 so scrolling
+ *    NEVER crops the QR under the header bar or leaks menu rows underneath.
+ *  - Draws matte #0D0D0E darkroom backdrop, AA-OFF sharp RLE QR on left, and real
+ *    Google Sans Flex + 2-bit SourceHanSansSC-Medium typography strips via sABGR8888 (193u)
+ *    using a single reusable static BSS strip buffer (0 B Pool 0 heap).
+ * ========================================================================= */
+static const QrMinMatrix *qr_active_matrix;
+static const WdQrCardInfo *qr_active_info;
+static QrMinRect qr_rle_buf[QR_MIN_MAX_RECTS];
+static uint8_t qr_strip_rgba[QRM_STRIP_W * QRM_STRIP_H * 4u];
+static _Atomic unsigned qr_gate;
+
+typedef struct {
+    FxNativeDisplay *d;
+    int ox, oy;
+    int vw, vh;
+    uint32_t path;
+    uint32_t paint_black;
+    uint32_t old_paint;
+    unsigned err;
+} QrVgCtx;
+
+static void qr_vg_fill_rect(void *vctx, int x, int y, int w, int h, uint32_t rgba_be) {
+    QrVgCtx *c = (QrVgCtx *)vctx;
+    int rx = c->ox + x;
+    int ry = c->oy + y;
+    int x1 = rx + w, y1 = ry + h;
+    if (rx < 0) rx = 0;
+    if (ry < 0) ry = 0;
+    if (x1 > (int)c->d->width) x1 = (int)c->d->width;
+    if (y1 > (int)c->d->height) y1 = (int)c->d->height;
+    if (x1 <= rx || y1 <= ry) return;
+    unsigned col[4];
+    FN(native_rgba_float_conversion, void (*)(unsigned, void *))(rgba_be, col);
+    FN(vgSetfv, void (*)(unsigned, unsigned, const void *))(0x1121, 4, col);
+    FN(vgClear, void (*)(unsigned, unsigned, unsigned, unsigned))(
+        (unsigned)rx, (unsigned)((int)c->d->height - y1),
+        (unsigned)(x1 - rx), (unsigned)(y1 - ry));
+}
+
+static void qr_vg_draw_qr(void *vctx, int x, int y, int sz, const QrMinMatrix *m) {
+    QrVgCtx *c = (QrVgCtx *)vctx;
+    int bx = c->ox + x;
+    int by = c->oy + y;
+    int16_t scale = 0;
+    QrMinRect qz = {0, 0, 0, 0};
+    unsigned nrects = (sz >= 80 && bx >= 0 && by >= 0 &&
+                       bx + sz <= (int)c->d->width && by + sz <= (int)c->d->height)
+        ? qr_min_rle_rects_tight(m, (int16_t)bx, (int16_t)by, (int16_t)sz,
+                                 QRM_QR_QUIET_MOD,
+                                 qr_rle_buf, QR_MIN_MAX_RECTS, &scale, &qz)
+        : 0u;
+    if (nrects == 0u || qz.x < 0 || qz.y < 0 ||
+        (int)qz.x + (int)qz.w > (int)c->d->width ||
+        (int)qz.y + (int)qz.h > (int)c->d->height) {
+        c->err = 12u;
+        return;
+    }
+    qr_vg_fill_rect(vctx, qz.x - c->ox, qz.y - c->oy, qz.w, qz.h, QRM_QR_MAT_RGBA);
+
+    if (!c->path || !c->paint_black) { c->err = 13u; return; }
+    FN(vgSetPaint, void (*)(uint32_t, uint32_t))(c->paint_black, 2u);
+    uint32_t batch = 0u;
+    for (unsigned i = 0; i < nrects; i++) {
+        uint32_t left   = (uint32_t)qr_rle_buf[i].x;
+        uint32_t right  = (uint32_t)((int)qr_rle_buf[i].x + (int)qr_rle_buf[i].w);
+        uint32_t top    = (uint32_t)((int)c->d->height - (int)qr_rle_buf[i].y);
+        uint32_t bottom = (uint32_t)((int)c->d->height - ((int)qr_rle_buf[i].y + (int)qr_rle_buf[i].h));
+        const uint32_t vertices[8] = {
+            coordinate(left),  coordinate(bottom),
+            coordinate(right), coordinate(bottom),
+            coordinate(right), coordinate(top),
+            coordinate(left),  coordinate(top),
+        };
+        const uint8_t commands[5] = {2u, 4u, 4u, 4u, 0u};
+        memcpy(c->d->coordinates + batch * 8u, vertices, sizeof(vertices));
+        memcpy(c->d->segments + batch * 5u, commands, sizeof(commands));
+        if (++batch == 128u) {
+            flush_path(c->d, c->path, batch);
+            batch = 0u;
+        }
+    }
+    if (batch) flush_path(c->d, c->path, batch);
+    FN(vgSetPaint, void (*)(uint32_t, uint32_t))(c->old_paint, 2u);
+}
+
+static void qr_vg_blit_strip(void *vctx, int x, int y, unsigned w, unsigned h, const uint8_t *rgba_topdown) {
+    QrVgCtx *c = (QrVgCtx *)vctx;
+    int rx = c->ox + x;
+    int ry = c->oy + y;
+    if (w == 0u || h == 0u || rx < 0 || ry < 0 ||
+        rx + (int)w > (int)c->d->width || ry + (int)h > (int)c->d->height) return;
+    uint32_t img = FN(vgCreateImage, uint32_t (*)(uint32_t, int32_t, int32_t, uint32_t))
+        (193u, (int32_t)w, (int32_t)h, 1u);
+    if (!img) {
+        c->err |= FN(vgGetError, unsigned (*)(void))();
+        return;
+    }
+    uint32_t stride = w * 4u;
+    FN(vgImageSubData, void (*)(uint32_t, const void *, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t))
+        (img, rgba_topdown + (size_t)(h - 1u) * stride, -(int32_t)stride,
+         193u, 0, 0, (int32_t)w, (int32_t)h);
+    uint32_t left = (uint32_t)rx;
+    uint32_t bottom = (uint32_t)((int)c->d->height - (ry + (int)h));
+    uint32_t prev_m[9], im_m[9] = {
+        0x3f800000u, 0u, 0u,
+        0u, 0x3f800000u, 0u,
+        coordinate(left), coordinate(bottom), 0x3f800000u
+    };
+    FN(vgSeti, void (*)(unsigned, unsigned))(0x1100u, 0x1401u);
+    FN(vgGetMatrix, void (*)(void *))(prev_m);
+    FN(vgLoadMatrix, void (*)(const void *))(im_m);
+    FN(vgDrawImage, void (*)(uint32_t))(img);
+    FN(vgLoadMatrix, void (*)(const void *))(prev_m);
+    FN(vgSeti, void (*)(unsigned, unsigned))(0x1100u, 0x1400u);
+    FN(vgDestroyImage, void (*)(uint32_t))(img);
+}
+
+static void paint_qr(FxNativeDisplay *d) {
+    const QrMinMatrix *m = qr_active_matrix;
+    const WdQrCardInfo *info = qr_active_info;
+    if (!m) { d->error = 1; return; }
+    const unsigned *t = (const unsigned *)((const uint8_t *)d->surface + 0x108);
+    unsigned kind = LOG(KIND), device = LOG(DEVICE), target = LOG(TARGET);
+    FN(native_graphics_acquire, void (*)(void))();
+    const uint8_t *record = ((const uint8_t *(*)(unsigned, unsigned, unsigned))0x403491d0)
+        (kind, device, target);
+    if (t[0] != kind || t[1] != device || t[2] != target ||
+        !record || !*(const uintptr_t *)(record + 0x28) ||
+        !((unsigned (*)(unsigned, unsigned, unsigned, unsigned))0x4034a04c)(kind, device, target, 1)) {
+        d->error = 1;
+        FN(native_graphics_release, void (*)(void))();
+        return;
+    }
+    unsigned before = FN(vgGetError, unsigned (*)(void))();
+    z5_or(&LOG(VG_BEFORE), before);
+    if (!before) {
+        int16_t vis[4] = {0, 0, 0, 0};
+        bool has_vis = (FN(native_graphics_backing_rectangle, uint32_t (*)(uint32_t, uint32_t, uint32_t, void *))
+                            (device, kind, target, vis) & 1u) != 0u;
+        QrmRect vrect;
+        if (!qrm_intersect_viewport((int)d->width, (int)d->height, has_vis, vis, &vrect)) {
+            d->error = 15u;
+            FN(native_graphics_release, void (*)(void))();
+            return;
+        }
+        bool full_modal = (info != NULL) && (vrect.w >= QRM_VIS_W) && (vrect.h >= QRM_VIS_H);
+        int ox = vrect.x;
+        int oy = vrect.y;
+        int vw = vrect.w;
+        int vh = vrect.h;
+        if (full_modal) {
+            ox = vrect.x + (vrect.w - QRM_VIS_W) / 2;
+            oy = vrect.y + (vrect.h - QRM_VIS_H) / 2;
+            vw = QRM_VIS_W;
+            vh = QRM_VIS_H;
+        }
+
+        const unsigned keys[]   = {0x1131, 0x1100, 0x1101, 0x1102, 0x1103, 0x1104, 0x1105, 0x1130, 0x1170};
+        const unsigned values[] = {0,      0x1400, 0x1901, 1,      0x1200, 0x2001, 0x1f00, 0,      0};
+        enum { QSTATES = sizeof keys / sizeof *keys };
+        unsigned saved[QSTATES], matrix[9], clear[4], black[4];
+        const unsigned unit[] = {0x3f800000u, 0, 0, 0, 0x3f800000u, 0, 0, 0, 0x3f800000u};
+        for (unsigned i = 0; i < QSTATES; i++) {
+            saved[i] = FN(vgGeti, unsigned (*)(unsigned))(keys[i]);
+            FN(vgSeti, void (*)(unsigned, unsigned))(keys[i], values[i]);
+        }
+        FN(vgGetMatrix, void (*)(void *))(matrix);
+        FN(vgLoadMatrix, void (*)(const void *))(unit);
+        FN(vgGetfv, void (*)(unsigned, unsigned, void *))(0x1121, 4, clear);
+
+        QrVgCtx ctx;
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.d = d;
+        ctx.ox = ox;
+        ctx.oy = oy;
+        ctx.vw = vw;
+        ctx.vh = vh;
+        ctx.path = fx_native_vg_create_path(z5_display.vgCreatePath);
+        ctx.paint_black = FN(vgCreatePaint, uint32_t (*)(void))();
+        if (ctx.paint_black) {
+            FN(native_rgba_float_conversion, void (*)(unsigned, void *))(0x000000FFu, black);
+            FN(vgSetParameteri, void (*)(uint32_t, uint32_t, int32_t))(ctx.paint_black, 0x1A00u, 0x1B00);
+            FN(vgSetParameterfv, void (*)(uint32_t, uint32_t, int32_t, const void *))(ctx.paint_black, 0x1A01u, 4, black);
+            ctx.old_paint = FN(vgGetPaint, uint32_t (*)(uint32_t))(2u);
+        }
+
+        if (full_modal) {
+            const QrmBackend bk = { qr_vg_fill_rect, qr_vg_blit_strip, qr_vg_draw_qr };
+            qrm_render_card(&bk, &ctx, m, info, qr_strip_rgba);
+        } else {
+            int sz = (vw < vh ? vw : vh) - 16;
+            if (sz > 278) sz = 278;
+            qr_vg_fill_rect(&ctx, 0, 0, vw, vh, 0x0D0D0EFFu);
+            if (sz >= 80) qr_vg_draw_qr(&ctx, (vw - sz) / 2, (vh - sz) / 2, sz, m);
+        }
+        d->error |= ctx.err;
+
+        if (ctx.paint_black) FN(vgDestroyPaint, void (*)(uint32_t))(ctx.paint_black);
+        if (ctx.path)        FN(vgDestroyPath, void (*)(uint32_t))(ctx.path);
+
+        FN(vgSetfv, void (*)(unsigned, unsigned, const void *))(0x1121, 4, clear);
+        FN(vgLoadMatrix, void (*)(const void *))(matrix);
+        for (unsigned i = QSTATES; i--;)
+            FN(vgSeti, void (*)(unsigned, unsigned))(keys[i], saved[i]);
+        d->error |= FN(vgGetError, unsigned (*)(void))();
+        z5_or(&LOG(VG_AFTER), d->error);
+    } else {
+        d->error = before;
+    }
+    FN(native_graphics_release, void (*)(void))();
+}
+
+static unsigned callback_qr(void *obj, void *progress) {
+    (void)progress;
+    FxNativeDisplay *d = &display;
+    if (z5_aborted()) return 1;
+    if (obj != d->object || !z5_take(&qr_gate, 0)) return 1;
+    if (!z5_pin(&LOG(READERS))) return 1;
+    FxNativePage *p = leaf();
+    if (p && p == d->page && p->content == (uintptr_t)d->surface) {
+        paint_qr(d);
+        z5_add(&LOG(DRAWS), 1);
+        LOG(QUADS) = d->rectangles;
+    } else {
+        d->error = 1;
+    }
+    z5_drop(&LOG(READERS), 1);
+    return !d->error;
+}
+
+static unsigned draw_qr_locked(FxNativeDisplay *d) {
+    if (z5_aborted()) return 1;
+    FxNativePage *page = leaf();
+    if (page != (FxNativePage *)(uintptr_t)(ZUI_ROOT + ZUI_HELLO * sizeof(*page)) ||
+        page->identity >> 16 != ZUI_HELLO || !mapped(page->descriptor, 64) || fx_native_page_modal(page))
+        return 1;
+    if (!mapped(page->content, 0x118)) return 2;
+    void *surface = (void *)page->content;
+    uintptr_t *root = surface;
+    const unsigned *t = (const unsigned *)((const uint8_t *)surface + 0x108);
+    LOG(KIND) = t[0]; LOG(DEVICE) = t[1]; LOG(TARGET) = t[2];
+    bool legal = t[0] == 1 && z5_scene_device(t[1]) && t[2] <= 4;
+    if (legal) {
+        unsigned dim = ((unsigned (*)(unsigned, unsigned, unsigned))0x4034c0a0)(t[1], t[0], t[2]);
+        LOG(WIDTH) = d->width = dim & 65535;
+        LOG(HEIGHT) = d->height = dim >> 16;
+    }
+    if (root[0x48 / 8] != z5_display.gui_draw_body || root[0xb0 / 8] != z5_display.gui_extended_draw_body)
+        return 3;
+    d->page = page;
+    d->surface = surface;
+    if (!legal || t[2] < 1 || t[2] > 3 ||
+        t[2] != FN(native_global_target, unsigned (*)(unsigned))(2)) return 5;
+    int before = count(surface);
+    if (before < 1 || before >= 64 || find(surface)) return 6;
+    uint16_t viewport[4] = {0, 0, (uint16_t)d->width, (uint16_t)d->height};
+    memset(d->object, 0, sizeof d->object);
+    memcpy(d->object + 0x10, viewport, sizeof viewport);
+    unsigned id = OBJECT_ID;
+    memcpy(d->object, &id, 4);
+    memcpy(d->object + 0x40, &surface, 8);
+    FN(gui_base_initialize, void (*)(void *))(d->object);
+    uintptr_t cb = (uintptr_t)callback_qr;
+    memcpy(d->object + 0x48, &cb, 8);
+    d->object[0x28] = d->object[0x2a] = d->object[0x3c] = 1;
+    fxi_native_display_bind(d);
+    d->error = d->rectangles = 0;
+    unsigned calls = LOG(DRAWS);
+    unsigned inserted = FN(gui_object_insert, unsigned (*)(void *, void *))(surface, d->object);
+    bool valid = inserted && find(surface) == d->object && count(surface) == before + 1;
+    if (valid) {
+        z5_add(&LOG(LINKED), 1);
+        atomic_store(&qr_gate, 1u);
+        FN(native_object_dispatch, unsigned (*)(void *, void *, void *))(d->object, NULL, NULL);
+        atomic_store(&qr_gate, 0u);
+    }
+    if (find(surface) == d->object)
+        (void)FN(gui_object_remove, unsigned (*)(void *, void *))(surface, d->object);
+    if (find(surface) || count(surface) != before) return 9;
+    if (!valid) return 8;
+    z5_add(&LOG(REMOVED), 1);
+    return d->error || LOG(DRAWS) != calls + 1 ? 10 : 0;
+}
+
+unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info) {
+    if (z5_aborted()) return 1;
+    if (!qr || qr->size < 21u || qr->size > QR_MIN_MAX_SIZE || LOG(ERROR) == 9) return 9;
+    z5_add(&LOG(TRIES), 1);
+    qr_active_matrix = qr;
+    qr_active_info = info;
+    z5_add(&LOG(SEQ), 1);
+    LOG(ERROR) = LOG(KIND) = LOG(DEVICE) = LOG(TARGET) = LOG(WIDTH) = LOG(HEIGHT) = 0;
+    FN(native_mutex_acquire, void (*)(uintptr_t))(GUI_LOCK);
+    unsigned err = z5_aborted() ? 1u : draw_qr_locked(&display);
+    FN(native_mutex_release, void (*)(uintptr_t))(GUI_LOCK);
+    qr_active_matrix = NULL;
+    qr_active_info = NULL;
+    if (!err && !z5_aborted()) {
+        FN(native_menu_compositor_submit, void (*)(uintptr_t, unsigned, unsigned))
+            (z5_display.native_menu_progress, 3, 7);
+        z5_add(&LOG(PRESENTED), 1);
+    } else if (err) {
+        LOG(ERROR) = err;
+    }
+    z5_add(&LOG(SEQ), 1);
+    return err;
+}
+#endif
 #endif

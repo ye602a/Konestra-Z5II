@@ -31,7 +31,14 @@ enum {
 #endif
     LABEL_ROW=LABEL_FIRST+Z5_MODULES,
     ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
-#ifdef Z5_WAVE1
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    LABEL_VALUE=LABEL_ROW+FX_NATIVE_ROWS,
+    LABEL_HOME=LABEL_VALUE+FX_NATIVE_ROWS,
+    LABEL_FILM=LABEL_HOME+8,
+    LABEL_AF_VAL=LABEL_FILM+1,
+    LABEL_WD_VAL=LABEL_AF_VAL+1,
+    LABEL_END=LABEL_WD_VAL+1,
+#elif defined(Z5_WAVE1)
     LABEL_HOME=LABEL_ROW+FX_NATIVE_ROWS, LABEL_END=LABEL_HOME+7,
 #else
     LABEL_END=LABEL_ROW+FX_NATIVE_ROWS,
@@ -314,6 +321,15 @@ static unsigned number(char *dst,unsigned pos,unsigned value) {
 #ifdef Z5_WAVE1
 #include "v050/wave_menu.h"
 static void home_labels(void);
+#ifdef Z5_V052
+static void wave_widgets(FxNativePage *page);
+static uint32_t wave_scene_or_repaint(void *);
+extern void wd_clear_qr_overlay(void);
+extern void wd_gui_paint_qr_if_active(void);
+extern void wd_gui_check_qr_repaint(void);
+extern bool wd_qr_is_active(void);
+extern bool z5_scene_has_queued(void);
+#endif
 static void refresh_power(void) { home_labels(); }
 #else
 static void refresh_power(void) {
@@ -388,6 +404,9 @@ static uint32_t opened(void *p) {
     if (!gui_task(p==SLOT(ZUI_MAIN))) return 1;
 #endif
     refresh_power();
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    wave_widgets(p);
+#endif
     if (p==SLOT(ZUI_MAIN)) ++z5_ui->main_open;
     if (p==SLOT(ZUI_HELLO)) ++z5_ui->hello_open;
     return 1;
@@ -405,11 +424,20 @@ static void release_rows(void) {
         const uint16_t *old=z5_loan(&ui->loan[i],NULL);
         if (old) z5_slim_text_release(ui->slots[i].dynamic,old);
     }
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    for (unsigned i=LABEL_VALUE-N;i<LABEL_VALUE-N+FX_NATIVE_ROWS;++i) {
+        const uint16_t *old=z5_loan(&ui->loan[i],NULL);
+        if (old) z5_slim_text_release(ui->slots[i].dynamic,old);
+    }
+#endif
 }
 #endif
 static uint32_t closed(void *p) {
 #ifdef Z5_M3_SD
     if (!z5_ui_owner()) return 1;
+#endif
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    if (p==SLOT(ZUI_HELLO)) wd_clear_qr_overlay();
 #endif
 #ifdef Z5_M2_FULL
     if (p==SLOT(ZUI_HELLO)) release_rows();
@@ -434,6 +462,9 @@ static uint32_t enter_main(void *p) {
 }
 static uint32_t go_back(void *p) {
     (void)p;
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    wd_clear_qr_overlay();
+#endif
     if (!stopped() && app_count) blur(&apps[ui->selected]);
     ++z5_ui->back;
     return 1;
@@ -466,6 +497,10 @@ static void navigation(FxNativeMenu *m,unsigned back,bool child) {
         FxNativeEvent *events=m->handlers[row];
         if (child) {
 #ifdef Z5_M3_SD
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+            events[n+2]=events[n];
+            events[n+1]=(FxNativeEvent){Z5_SCENE_EVENT,(uintptr_t)wave_scene_or_repaint,0,ZUI_MENU_STAY_SELECTOR};
+#else
             if (ui->scene
 #ifndef Z5_WAVE1
                 && !ui->settings
@@ -474,8 +509,11 @@ static void navigation(FxNativeMenu *m,unsigned back,bool child) {
                 events[n+2]=events[n];
                 events[n+1]=(FxNativeEvent){Z5_SCENE_EVENT,(uintptr_t)z5_scene_gui_draw,0,ZUI_MENU_STAY_SELECTOR};
             } else
-#endif
             events[n+1]=events[n];
+#endif
+#else
+            events[n+1]=events[n];
+#endif
             events[n]=(FxNativeEvent){677,(uintptr_t)released,0,ZUI_MENU_STAY_SELECTOR};
         }
         for (unsigned i=0;i<n;++i) {
@@ -728,7 +766,14 @@ static FxResult child_page(unsigned index) {
     entries[rows-1]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
     memset(&ui->child,0,sizeof ui->child);
     FxResult r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_HOME+index,entries,rows,callbacks);
+#ifdef Z5_V052
+    if (r==FX_OK) {
+        wave_descriptors(&ui->child,index);
+        navigation(&ui->child,ZUI_MAIN,true);
+    }
+#else
     if (r==FX_OK) navigation(&ui->child,ZUI_MAIN,true);
+#endif
     return r;
 #else
 #ifdef Z5_M3_SD
@@ -943,11 +988,25 @@ static void refresh_row(void *row,unsigned i) {
 static uint32_t wave_safe_released(void *arg) {
     (void)arg;
     if (!z5_ui_owner()) return 1;
+#ifndef Z5_V052
     for (unsigned i=0;i<40 && (m3_settings_status()&M3_PENDING) && !stopped();i++)
         CALL(Z5_TASK_DELAY,int32_t,uint32_t)(5);
+#endif
     FxNativePage *page=SLOT(ZUI_MAIN);
     if (stopped() || !page->content || page->descriptor!=(uintptr_t)&ui->main.descriptor) return 1;
     home_labels();
+#ifdef Z5_V052
+    wave_widgets(page);
+    for (unsigned j=0;j<W_HOME_COUNT;j++) {
+        void *row=CALL(ZUI_GUI_FIND_ROW,void *,uint32_t,void *)(ID_MODULE+j,(void *)page->content);
+        if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW) {
+            refresh_row(row,LABEL_HOME+j-LABEL_ROW);
+            CALL(ZUI_GUI_MARK_DIRTY,void,void *,uint32_t)(row,1);
+        }
+    }
+    CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
+    CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);
+#else
     ui->main.rows[W_SAFE].word[2]=v050_slider(!!(m3_settings_status()&M3_SAFE));
     void *row=CALL(ZUI_GUI_FIND_ROW,void *,uint32_t,void *)(ID_MODULE+W_SAFE,(void *)page->content);
     if (row && READ((uintptr_t)row+0x48)==ZUI_ROW_DRAW) {
@@ -956,8 +1015,31 @@ static uint32_t wave_safe_released(void *arg) {
         CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
         CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);
     }
+#endif
     return 1;
 }
+#ifdef Z5_V052
+/* Unified Z5_SCENE_EVENT dispatcher for all Wave pages: serves demo.wlm scene
+ * frames, W_WIRELESS QR auto-flip modal repaints, and native widget refreshes
+ * without starving any consumer. */
+static uint32_t wave_scene_or_repaint(void *arg) {
+    if (stopped() || !z5_ui_owner()) return 1;
+    FxNativePage *page=CALL(ZUI_GUI_CURRENT_PAGE,FxNativePage *,void)();
+    if (page==SLOT(ZUI_MAIN)) return wave_safe_released(arg);
+    if (page==SLOT(ZUI_HELLO)) {
+#ifdef Z5_DEV
+        if (ui->scene && wave_page==W_DEV && z5_scene_has_queued())
+            return z5_scene_gui_draw(arg);
+#endif
+        if (wave_page==W_WIRELESS && wd_qr_is_active()) {
+            wd_gui_check_qr_repaint();
+            return 1;
+        }
+        return released(arg);
+    }
+    return 1;
+}
+#endif
 #endif
 static uint32_t released(void *arg) {
     (void)arg;
@@ -965,12 +1047,14 @@ static uint32_t released(void *arg) {
 #ifdef Z5_M3_SD
     if (!z5_ui_owner()) return 1;
     if (ui->settings) {
+#if !defined(Z5_WAVE1) || !defined(Z5_V052)
         /* Allow one 100-tick flush interval. Never wait for a card lock. */
         for (unsigned i=0;i<40 && (m3_settings_status()&M3_PENDING);++i)
             CALL(Z5_TASK_DELAY,int32_t,uint32_t)(5);
 #ifdef Z5_WAVE1
         for (unsigned i=0;i<40 && ux_pending() && !stopped();i++)
             CALL(Z5_TASK_DELAY,int32_t,uint32_t)(5);
+#endif
 #endif
         if (stopped()) return 1;
         settings_labels();
@@ -1008,10 +1092,18 @@ static uint32_t released(void *arg) {
         }
     }
 #ifdef Z5_WAVE1
-    if (ui->settings) ux_gui_refresh();
+    if (ui->settings) {
+#ifdef Z5_V052
+        wave_widgets(page);
+#endif
+        ux_gui_refresh();
+    }
 #endif
     CALL(ZUI_REDRAW_PAGE,void,FxNativePage *)(page);
     CALL(ZUI_GUI_COMPOSITOR_SUBMIT,void,void *,uint32_t,uint32_t)((void *)ZUI_GUI_COMPOSITOR_CTX,3,7);
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+    if (ui->settings && wave_page==W_WIRELESS) wd_gui_paint_qr_if_active();
+#endif
 #ifdef Z5_M3_SD
     if (ui->settings) return 1;
 #endif
@@ -1064,7 +1156,11 @@ static FxResult build_pages(void) {
 #endif
     ui->terminal=n;
 #ifdef Z5_WAVE1
+#ifdef Z5_V052
+    _Static_assert(W_HOME_COUNT<=8 && LABEL_END-N<=Z5_SLOTS,"Wave text budget");
+#else
     _Static_assert(W_HOME_COUNT<=7 && LABEL_END-N<=Z5_SLOTS,"Wave text budget");
+#endif
     FxNativeEntry entries[W_HOME_COUNT];
     for (unsigned j=0;j<W_HOME_COUNT;j++) {
         bool leaf=j==W_SAFE;
@@ -1091,11 +1187,24 @@ static FxResult build_pages(void) {
     if (r!=FX_OK) return r;
     navigation(&ui->main,ZUI_SETUP_PAGE_ID,false);
 #ifdef Z5_WAVE1
+#ifdef Z5_V052
+    wave_descriptors(&ui->main,W_HOME_COUNT);
+    for (unsigned j=0;j<main_count;j++) {
+        FxNativeEvent *ev=ui->main.handlers[j];
+        ev[n+1]=ev[n];
+        ev[n]=(FxNativeEvent){Z5_SCENE_EVENT,(uintptr_t)wave_scene_or_repaint,0,ZUI_MENU_STAY_SELECTOR};
+        if (j==W_SAFE) {
+            ev[n+2]=ev[n+1];
+            ev[n+1]=(FxNativeEvent){677,(uintptr_t)wave_safe_released,0,ZUI_MENU_STAY_SELECTOR};
+        }
+    }
+#else
     FxNativeEvent *ev=ui->main.handlers[W_SAFE];
     ev[n+1]=ev[n];
     ev[n]=(FxNativeEvent){677,(uintptr_t)wave_safe_released,0,ZUI_MENU_STAY_SELECTOR};
     ui->main.rows[W_SAFE].word[2]=v050_slider(!!(m3_settings_status()&M3_SAFE));
     if (!ui->main.rows[W_SAFE].word[2]) return FX_INTEGRITY;
+#endif
 #endif
     ui->profile=profile;
     ui->profile.back=ZUI_MAIN;
@@ -1181,12 +1290,33 @@ unsigned v050_unpublish(void) {
         READ(ZUI_FONT_MAP_ROOT)=ZUI_OLD_FONTS;
         READ(ZUI_TEXT_ATTR_ROOT)=ZUI_OLD_ATTRS;
         atomic_store(callback,0);
+#if defined(Z5_WAVE1) && defined(Z5_V052)
+        /* All pages are dormant under the GUI mutex. Retire outstanding
+         * title and right-value borrows, including offscreen ones. */
+        for (unsigned i=0;i<LABEL_END-N;i++) {
+            const uint16_t *old=z5_loan(&ui->loan[i],NULL);
+            if (old) z5_slim_text_release(ui->slots[i].dynamic,old);
+        }
+#endif
         installed=false;
         ok=1;
     }
     unlock();
     return ok;
 }
+#ifdef Z5_V052
+unsigned v050_rearm_menu(void) {
+    lock();
+    unsigned ok=0;
+    if (installed && !stopped() && v050_running() && ui &&
+        SLOT(ZUI_SETUP_PAGE_ID)->descriptor==(uintptr_t)&ui->setup) {
+        ok=(atomic_load(callback)==(uintptr_t)text) ||
+           v050_arm(callback,(uintptr_t)text);
+    }
+    unlock();
+    return ok;
+}
+#endif
 #endif
 
 /* Publish only while the setup page is dormant, on an otherwise empty GUI

@@ -27,6 +27,11 @@ static void scene_detach(unsigned index) {
     if (frame.index==index) discard_frame();
     else atomic_store(&frame.state,IDLE_FRAME);
 }
+#ifdef Z5_V052
+bool z5_scene_has_queued(void) {
+    return atomic_load(&frame.state)==QUEUED_FRAME;
+}
+#endif
 uint32_t z5_scene_gui_draw(void *event) {
     (void)event;
     if (!z5_ui_owner() || !transition(QUEUED_FRAME,DRAWING_FRAME)) return 1;

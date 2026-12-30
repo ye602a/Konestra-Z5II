@@ -17,8 +17,9 @@ for name in ("wave_menu.h","wave_pages.inc"):
     src=(root/"port-z5ii/v050"/name).read_text(encoding="utf-8")
     labels.extend(s for s in re.findall(r'"([^"\n]*)"',src)
                   if any(ord(c)>=0x4e00 for c in s) or
-                  s.startswith(("FurryKON","BHP1","Wolf Icon","Konestra Z5II")))
+                  s.startswith(("FurryKON","BHP1","Wolf Icon","Konestra Z5II",
+                                "Emulora","LocalSend","P2F")))
 labels.append("0123456789 P H")
 missing=sorted({c for s in labels for c in s if ord(c) not in valid})
-assert not missing and ord("兽") not in valid and "FurryKON BH-02d ON" in labels,missing
+assert not missing and ord("兽") not in valid and "FurryKON BH-02d" in labels and "无线快传 (WebDrop)" in labels,missing
 print(f"PASS C120 F2 {len(labels)} Chinese and shared labels, zero missing glyphs")

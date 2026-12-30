@@ -42,6 +42,9 @@ struct {
     uint8_t probe[36];
     _Atomic unsigned offset, bytes, chunk, received;
     _Atomic unsigned rescans, recovered, cleanup, cleanup_errors, owner_changes;
+#ifdef Z5_V052
+    _Atomic unsigned wakes;
+#endif
 } slim;
 ZspLog zsp_log;
 struct zsp_catalog zsp_items;
@@ -139,7 +142,7 @@ static bool configure(void) {
 #ifdef Z5_V052
     if (!af_install()) return false;
 #endif
-#ifdef Z5_WAVE1
+#if defined(Z5_WAVE1) && !defined(Z5_V052)
     /* Read only. The GUI publishes both routes after it owns the pages. */
     ux_restore_cfg();
     if (!ticket()) return false;
@@ -392,16 +395,104 @@ static bool dev_clear(void) {
     return epoch==atomic_load(W(0x6ac)) && owner_live();
 }
 #endif
+#ifdef Z5_V052
+#include "batt_hud.inc"
+#include "webdrop.inc"
 extern unsigned v050_unpublish(void);
+extern unsigned v050_rearm_menu(void);
+static bool v050_rearm_routes(void) {
+    if (!v050_running() || atomic_load(&slim.live)!=1 || !owner_live()) return false;
+    if (atomic_load(PTR(0x6b0))!=(uintptr_t)v050_format &&
+        !v050_arm(PTR(0x6b0),(uintptr_t)v050_format)) return false;
+    if (atomic_load(PTR(0x748))!=(uintptr_t)v050_format_mbr &&
+        !v050_arm(PTR(0x748),(uintptr_t)v050_format_mbr)) return false;
+    if (slim.language && atomic_load(PTR(0x6b8))!=(uintptr_t)v050_language &&
+        !v050_arm(PTR(0x6b8),(uintptr_t)v050_language)) return false;
+    if (slim.angle!=UINT32_MAX && atomic_load(PTR(V050_VIDEO))!=(uintptr_t)v050_copy &&
+        !v050_arm(PTR(V050_VIDEO),(uintptr_t)v050_copy)) return false;
+    if (!atomic_load(&format_requested) &&
+        atomic_load(PTR(V051_ROUTE))!=(uintptr_t)ux_route &&
+        !v050_arm(PTR(V051_ROUTE),(uintptr_t)ux_route)) return false;
+    return v050_rearm_menu()!=0;
+}
+#else
+extern unsigned v050_unpublish(void);
+#endif
 static void flush_task(void *unused) {
     (void)unused;
     uint64_t last=now_ms(), since=0;
     bool started=false;
+#ifdef Z5_V052
+    while (!(atomic_load(W(4))&4) && !atomic_load(&slim.stop)) {
+        if (!owner_live()) { z5_add(&slim.owner_changes,1); break; }
+        uint32_t stop_req=atomic_load(W(0x6a8));
+        if (stop_req==2u) break;
+        if (stop_req==1u) {
+            batt_hud_wipe();
+            wd_pause_standby();
+            if (atomic_load(&settings)&M3_PENDING) {
+                if (v050_window(W(0x6d8),now_ms(),&since,usable(guard),true)) z5_add(&slim.recovered,1);
+                if (!atomic_load(W(0x6d8))) {
+                    draining_settings=true;
+                    settings_tick();
+                    draining_settings=false;
+                }
+            }
+            bool saw_ev11=atomic_load(W(0x6cc))!=0u;
+            uint64_t pause_t0=now_ms();
+            bool recovered=false;
+            for (;;) {
+                uint32_t cur_stop=atomic_load(W(0x6a8));
+                uint32_t cc=atomic_load(W(0x6cc));
+                if (cc!=0u) saw_ev11=true;
+                uint8_t prod_stop=*(const volatile uint8_t *)0xa03d34711;
+                int dec=wd_standby_decision(cur_stop,cc,saw_ev11,now_ms()-pause_t0,
+                                            owner_live(),
+                                            !!(atomic_load(W(4))&4) || atomic_load(&slim.stop)!=0,
+                                            prod_stop);
+                if (dec<0) break;
+                if (dec>0) {
+                    if (fx_port_task_delay_ticks(10)!=FX_OK) break;
+                    if ((atomic_load(W(4))&4) || atomic_load(&slim.stop) || !owner_live() ||
+                        atomic_load(W(0x6a8))!=1u || atomic_load(W(0x6cc))!=0u ||
+                        *(const volatile uint8_t *)0xa03d34711==1u) {
+                        saw_ev11=atomic_load(W(0x6cc))!=0u;
+                        pause_t0=now_ms();
+                        continue;
+                    }
+                    uint32_t one=1u;
+                    if (z5_compare32(W(0x6a8),&one,0u)) {
+                        if (v050_rearm_routes()) {
+                            z5_add(&slim.wakes,1);
+                            recovered=true;
+                            break;
+                        }
+                        if (atomic_load(W(0x6a8))==1u && !(atomic_load(W(4))&4) && owner_live()) {
+                            saw_ev11=atomic_load(W(0x6cc))!=0u;
+                            pause_t0=now_ms();
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if (fx_port_task_delay_ticks(10)!=FX_OK) break;
+            }
+            if (recovered) {
+                last=now_ms();
+                continue;
+            }
+            break;
+        }
+#else
     while (running() && !atomic_load(&slim.stop)) {
         if (!owner_live()) { z5_add(&slim.owner_changes,1); break; }
+#endif
         uint64_t now=now_ms();
         if (now-last>=1000u) {
             (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
+#ifdef Z5_V052
+            batt_hud_tick_1hz();
+#endif
             last=now;
         }
         if (v050_window(W(0x6d8),now,&since,usable(guard),false)) z5_add(&slim.recovered,1);
@@ -430,6 +521,9 @@ static void flush_task(void *unused) {
 #ifdef Z5_DEV
             if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
 #endif
+#ifdef Z5_V052
+            if (ticket()) ux_restore_cfg();
+#endif
             if (ticket()) catalogue();
 #ifdef Z5_V052
             m3_unlock(true);
@@ -441,9 +535,18 @@ static void flush_task(void *unused) {
             slim.ready_tail=z5_pool_remaining();
             started=true;
         }
+#ifdef Z5_V052
+        bool repaint=(atomic_load(&settings)&M3_PENDING)!=0;
+#endif
         settings_tick();
+#ifdef Z5_V052
+        if (repaint) wave_notify();
+#endif
 #ifdef Z5_WAVE1
         ux_tick();
+#endif
+#ifdef Z5_V052
+        wd_tick();
 #endif
         if (atomic_load(W(0x6d8))) continue;
         if (!ticket()) {
@@ -453,7 +556,10 @@ static void flush_task(void *unused) {
         unsigned req=atomic_load(&zsp_log.request);
 #ifdef Z5_V052
         if (af_refresh_pending) (void)af_refresh(NULL,af_stamp,af_clock()+25000);
-        if (req && ticket()) af_request(req);
+        if (req && ticket()) {
+            af_request(req);
+            wave_notify();
+        }
 #else
         if (req && m3_lock(true)) {
             unsigned result=apply_slot(req-1);
@@ -466,6 +572,10 @@ static void flush_task(void *unused) {
         if (fx_port_task_delay_ticks(25)!=FX_OK) break;
     }
     atomic_store(&slim.stop,1);
+#ifdef Z5_V052
+    batt_hud_wipe();
+    wd_shutdown_drain();
+#endif
 #ifdef Z5_WAVE1
     ux_retire();
 #endif

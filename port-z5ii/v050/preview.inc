@@ -58,6 +58,19 @@ static uintptr_t ux_lane(uintptr_t ram,unsigned lane) {
 }
 /* Compare payload only. The other H bank and the RGB pad belong to
  * the native writer. No reads through the direct device selector. */
+#ifdef Z5_V052
+static bool ux_lut_changed(unsigned engine,const UxTable *active) {
+    uintptr_t ram=ux_lut_ram(engine);
+    if (!ram) return false;
+    for (unsigned i=1;i<=9;i++) {
+        const uint16_t *want=i>6 ? active->rgb[i-7]:active->h[i-1];
+        const volatile uint16_t *p=(const volatile uint16_t *)ux_lane(ram,i);
+        for (unsigned j=0;j<(i>6 ? 65u:32u);j++)
+            if (p[j]!=want[j]) return true;
+    }
+    return false;
+}
+#else
 static bool ux_lut_changed(unsigned engine) {
     uintptr_t ram=ux_lut_ram(engine);
     if (!ram) return false;
@@ -69,6 +82,7 @@ static bool ux_lut_changed(unsigned engine) {
     }
     return false;
 }
+#endif
 static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     if (!lane || lane>9) return 0;
     uintptr_t ram=ux_lut_ram(engine);
@@ -81,7 +95,11 @@ static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     if (rgb && UX_H(a+130)) return 0;
     return a;
 }
+#ifdef Z5_V052
+static unsigned ux_neutral(uintptr_t v,unsigned bind,unsigned *slot) {
+#else
 static unsigned ux_neutral(uintptr_t v) {
+#endif
     unsigned kind=UX_U(v+4),why=0;
     if (kind<5 || kind>11) why|=UXP_KIND;
     if (UX_Q(v+0x420) || UX_Q(v+0x428) || UX_Q(v+0x430) || UX_Q(v+0x438)) why|=UXP_DUAL;
@@ -97,6 +115,14 @@ static unsigned ux_neutral(uintptr_t v) {
     uintptr_t f=UX_Q(state+0xa58);
     if ((f&3) || !ux_readable(f,0x2cc1)) return why|UXP_F;
     if (UX_B(f+0x2cc0)) why|=UXP_PAIR;
+#ifdef Z5_V052
+    if (bind) {
+        /* Curve-less custom slots can share the stock base descriptor.
+         * Only an exact C1..C9 curve record identifies a unique slot. */
+        *slot=em_slot(ux_field(f+0x4f0));
+        return *slot ? why:why|UXP_CURVE;
+    }
+#endif
     if (UX_H(f+0x4e0)!=0x3c2) why|=UXP_TYPE;
     if (ux_field(f+0x4e8)!=0x43f728e0) why|=UXP_DESC;
     if (ux_field(f+0x4f0)) why|=UXP_CURVE;
@@ -110,7 +136,11 @@ __attribute__((noinline)) void ux_preview_stats(unsigned v[5]) {
     v[2]=ux.overrides[0]+ux.overrides[1];
     /* Keep the last rejection across good frames on either engine.
      * OFF is a display state, not a rejection in the next session. */
+#ifdef Z5_V052
+    v[3]=(ux_mode()&UX_LUT) && em_unpack(ux_options()).step<5 ? ux.last_reject_mask:UXP_OFF;
+#else
     v[3]=(ux_mode()&UX_LUT) ? ux.last_reject_mask:UXP_OFF;
+#endif
     v[4]=ux.observed_ctrl;
 }
 #endif
@@ -136,7 +166,17 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
     if (!atomic_load(&ux.valid)) why|=UXP_INVALID;
     if (v!=(engine ? 0xa03cca998ull:0xa03ccae08ull)) why|=UXP_JOB;
     if (caller!=(engine ? 0x40e6353c:0x40e63508)) why|=UXP_CALLER;
+#ifdef Z5_V052
+    unsigned options=ux_options(),slot=0;
+    EmuOptions settings_snapshot=em_unpack(options);
+    if (settings_snapshot.step==5) why|=UXP_OFF;
+    if (!why) why=ux_neutral(v,settings_snapshot.bind,&slot);
+    unsigned index=settings_snapshot.index;
+    if (slot && em.channel[slot-1]) index=em.channel[slot-1]-1u;
+    const UxTable *recipe=ux_recipe(index);
+#else
     if (!why) why=ux_neutral(v);
+#endif
 #ifdef Z5_DEV
     if (!why) z5_add(&ux.neutral_ok,1);
 #endif
@@ -168,6 +208,49 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
         }
         cursor+=bytes;
     }
+#ifdef Z5_V052
+    if (!why && header && recipe->control && native->control!=recipe->control)
+        why|=UXP_CONTROL;
+    EmuEngine *state=&em.engine[engine];
+    unsigned gen=atomic_load_explicit(&state->generation,memory_order_acquire);
+    UxTable *active=(gen&1) ? &ux.inherited[engine]:&state->alternate;
+    if (!why && !reload) reload=state->options!=options || state->recipe!=index ||
+        state->slot!=slot || ux_lut_changed(engine,active);
+    if (!why && (reload || (recipe->control && UX_Q(y+offsets[0])))) {
+        /* One writer per engine under C120's pack/submit lock. Neither
+         * another engine nor the SD task writes to either half. */
+        UxTable *next=(gen&1) ? &state->alternate:&ux.inherited[engine];
+        em_synth(next,native,recipe,100-20*settings_snapshot.step,
+                 settings_snapshot.tone,em_warmth(settings_snapshot.warmth));
+        state->options=options;
+        state->recipe=index;
+        state->slot=slot;
+        active=next;
+        atomic_store_explicit(&state->generation,gen+1,memory_order_release);
+    }
+    if (!ux_live() || ((mode&UX_LUT) && !(ux_mode()&UX_LUT))) why|=UXP_RETIRED;
+#ifdef Z5_DEV
+    if (header) ux.observed_ctrl=native->control;
+    if (why && !(why&UXP_OFF)) ux.last_reject_mask=why;
+#endif
+    if (!dirty && why) return;
+    /* C120 clears Y before packing. Publishing even one LUT pointer
+     * makes 40CA2974 set bit 4 again. Leave sparse jobs sparse. */
+    if (!why && !reload) {
+        if (recipe->control && UX_Q(y+offsets[0]))
+            UX_Q(y+offsets[0])=(uintptr_t)active;
+        return;
+    }
+    const UxTable *chosen=why ? native:active;
+    cursor=0;
+    for (unsigned i=0;i<10;i++) {
+        /* A wildcard refresh never replaces the current M1 pointer.
+         * On restore, only backfill omissions, preserving native ROM. */
+        if (why ? !UX_Q(y+offsets[i]) : (i || !dirty || recipe->control || !UX_Q(y+offsets[0])))
+            UX_Q(y+offsets[i])=(uintptr_t)chosen+cursor;
+        cursor+=i==0 ? 20:i<=6 ? 64:130;
+    }
+#else
     if (header && ux.valid && ux.custom.control && native->control!=ux.custom.control)
         why|=UXP_CONTROL;
     if (!why && !reload) reload=ux_lut_changed(engine);
@@ -201,6 +284,7 @@ static void ux_preview(const uintptr_t *x,unsigned mode) {
             UX_Q(y+offsets[i])=(uintptr_t)chosen+cursor;
         cursor+=i==0 ? 20:i<=6 ? 64:130;
     }
+#endif
     atomic_store(&ux.dirty[engine],!why);
     if (!why) z5_add(&ux.overrides[engine],1);
     else z5_add(&ux.restores[engine],1);

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 /* The single SD worker owns the request and all VFS operations. The UI
  * only enqueues. Hook consumers never wait for card or GUI services. */
+#ifdef Z5_V052
+#include "emulora_2a.h"
+#else
 #include "ux.h"
+#endif
 
 typedef struct {
     _Atomic unsigned mode,request,error,valid,saves,draws,scene_mask;
@@ -21,7 +25,21 @@ typedef struct {
 } UxRuntime;
 static UxRuntime ux;
 #ifdef Z5_V052
+static Emulora em;
 static _Atomic unsigned af_parked,af_preview_refs;
+unsigned ux_options(void) { return atomic_load(&em.options); }
+const char *ux_recipe_name(bool active) {
+    if (!atomic_load(&ux.valid)) return NULL;
+    EmuOptions v=em_unpack(ux_options());
+    /* The selector edits the fallback. Home reflects a C01..C09 override
+     * already submitted by a live engine, preferring the primary path. */
+    if (active && v.bind) for (unsigned i=0;i<2;i++)
+        if (atomic_load(&ux.dirty[i])) return em.title[atomic_load(&em.engine[i].recipe)];
+    return em.title[v.index];
+}
+static UxTable *ux_recipe(unsigned index) {
+    return index ? &em.extra[index-1]:&ux.custom;
+}
 #endif
 
 unsigned ux_mode(void) { return atomic_load(&ux.mode); }
@@ -32,10 +50,18 @@ unsigned ux_error(void) {
 }
 bool ux_request(unsigned row) {
     unsigned empty=0;
+#ifdef Z5_V052
+    return row<UX_ACTIONS && v050_running() && atomic_load(&slim.live)==1 &&
+        z5_compare32(&ux.request,&empty,row+1);
+#else
     return row<4 && v050_running() && atomic_load(&slim.live)==1 &&
         z5_compare32(&ux.request,&empty,row+1);
+#endif
 }
 
+#ifdef Z5_V052
+#include "emulora_sd.inc"
+#else
 /* Immutable for this boot after successful validation. Never overwrite
  * a live table. CRC32 covers all 794 bytes including the control word. */
 __attribute__((noinline)) bool ux_load_lut(void) {
@@ -54,6 +80,7 @@ __attribute__((noinline)) bool ux_load_lut(void) {
     atomic_store(&ux.valid,1);
     return true;
 }
+#endif
 #include "ux_config.inc"
 static bool ux_live(void) {
     return v050_running() && atomic_load(&slim.live)==1 &&
@@ -89,13 +116,24 @@ void ux_route(uintptr_t *x,unsigned site) {
             x[site==0 ? 10:site==1 ? 11:8]==39) x[base]=(uintptr_t)layout;
     } else if (site>=4 && site<=6) {
         ux_project(x,site);
-    } else if (site==8 && mode>=UX_GUIDE && x[19]<=2 && x[22]==6 &&
+    } else if (site==8 &&
+#ifdef Z5_V052
+               ((mode&UX_GUIDE_MASK)>=UX_GUIDE) &&
+#else
+               mode>=UX_GUIDE &&
+#endif
+               x[19]<=2 && x[22]==6 &&
                x[20]==0xa0338c650ull && x[0]==0xa034607d4ull && x[21]==x[0] &&
                !*(const volatile uint8_t *)0xa03435e28ull) {
         const int16_t *v=(const int16_t *)(x[20]+(x[19]==1 ? 16:4));
         UxLines line[2];
         unsigned thick=*(const uint16_t *)(x[0]+26);
+#ifdef Z5_V052
+        unsigned gpreset=(mode&UX_GUIDE_MASK)/UX_GUIDE;
+        if (ux_guides(line,v,thick,gpreset)) memcpy((void *)x[0],line,sizeof line);
+#else
         if (ux_guides(line,v,thick,mode/UX_GUIDE)) memcpy((void *)x[0],line,sizeof line);
+#endif
     }
 }
 /* Under the same GUI mutex as installed. No card access or waiting. */
