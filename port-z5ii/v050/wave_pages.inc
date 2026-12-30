@@ -525,8 +525,8 @@ static void af_labels(bool zh) {
     label(LABEL_ROW+9,status);
 #ifdef Z5_V052
 #ifdef Z5_V060
-    label(LABEL_ROW+10,!zh ? "Fursuit Enhance (BH-02d)" :
-                       v060_font_online() ? "兽装强化 (BH-02d)" : "主体强化 (BH-02d)");
+    /* Stock F2 lacks 兽. Preserve the feature name via its English translation. */
+    label(LABEL_ROW+10,zh && v060_font_online() ? "兽装强化 (BH-02d)" : "Fursuit Enhance (BH-02d)");
     label(LABEL_ROW+11,zh ? "兽装专属图标":"Wolf Icon");
 #else
     label(LABEL_ROW+10,"FurryKON BH-02d");
