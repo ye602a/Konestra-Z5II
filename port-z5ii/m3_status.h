@@ -5,8 +5,7 @@
 #include <stdint.h>
 #include "port_module_memory.h"
 
-typedef struct { unsigned total,largest,tail; } M3Pool;
-bool m3_read_pool(unsigned,M3Pool *);
+#include "m3_pool.h"
 
 /* The stock report computes all three fields inside one RTOS lock.
  * Only demand requests from a worker may walk the pool. */

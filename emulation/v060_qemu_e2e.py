@@ -22,6 +22,7 @@ Runs ten P0+LI QEMU boots (including the 3-boot AF sequence):
   5. Dedicated Morning row, Q tables and return from Emulora.
   6. Nine native photo grid rows, preview, selection and SD persistence.
   8. Real temporary allocation before first AF admission. Verify stock, status 27 and unchanged SD.
+  --only r1 --subject-dir <sd_pack_dev> runs just Dev normal/eject and low RAM.
   Also repeat Dev and native Picture Control without the optional HIF.
 """
 from __future__ import annotations
@@ -215,7 +216,7 @@ class V060Trial(zsp.Trial):
         site = image.index(sig, start + 4096, start + 12288) + 8
         struct.pack_into("<I", image, site, 0x94000000 | (((start - site) // 4) & 0x3FFFFFF))
         image[start : start + len(blob)] = blob
-        if self.v60_mode in (1, 7):
+        if self.v60_mode in (1, 7, 9):
             struct.pack_into("<I", image, start + 0x1004, 0x14000000 | ((-4096 // 4) & 0x3FFFFFF))
         images["eg"] = bytes(image)
         print(f"  [FIXTURE] mode={self.v60_mode} len={len(blob)} sha={sha(blob)[:12]}", flush=True)
@@ -326,7 +327,7 @@ class V060Trial(zsp.Trial):
             ensure(bool(menu.ptr(q.words(boot.CTRL + off, 2))) == expected,
                    f"v060 ctrl slot {off:#x} wrong state (expected active={expected})")
         print("  [WLM]",{k:st["port"][k] for k in ("phase","seen","prepared","inspected","entries")},flush=True)
-        if self.v60_mode in (1,2,3,4,7,8):
+        if self.v60_mode in (1,2,3,4,7,8,9):
             diag=self.port+self.meta["subjects"]["diag"]
             print("  [IPU-RX]",q.words(boot.CTRL+0x900,4),flush=True)
             log=q.words(diag,8)
@@ -342,13 +343,17 @@ class V060Trial(zsp.Trial):
             self.summary["wlm_mask"]=st["port"]["prepared"]
         pools=q.words(self.port+self.meta["pools_offset"],8)
         print("  [PORT-POOL] boot/min/free",pools[0],pools[2],pools[7],flush=True)
-        if self.v60_mode in (1,2,3,4,7,8):
+        if self.v60_mode == 9 or self.shot_prefix=="r1-low":
+            ensure(pools[2]>FLOOR,f"sampled PORT low-water at or below floor {pools}")
+        elif self.v60_mode in (1,2,3,4,7,8):
             ensure(pools[2]>=FLOOR+262144,f"sampled PORT low-water below margin {pools}")
         self.summary["port_pool_samples"]=pools
         self.summary["pool0_boot_free"] = p0_free
         self.summary["ctrl_v60_armed"] = ctrl_v60
 
-        if self.v60_mode == 1:
+        if self.v60_mode == 9 or self.shot_prefix=="r1-low":
+            self._run_r1(q, diag, log)
+        elif self.v60_mode == 1:
             self._run_ui_help_eject(q, stats)
         elif self.v60_mode == 2:
             self._run_af_early(q)
@@ -364,8 +369,47 @@ class V060Trial(zsp.Trial):
             self._run_native(q,stats)
         return []
 
+    def _run_r1(self, q, diag, log):
+        # Use the FX11 SLIM predicate, including the live menu callback.
+        magic, pub = q.words(boot.CTRL+0x600, 2)
+        active = (magic==0x35554946 and pub==5 and not (q.words(boot.CTRL+4,1)[0]&4)
+                  and bool(menu.ptr(q.words(boot.CTRL+0x680,2))))
+        owner = menu.ptr(q.words(boot.CTRL+0x780,2))
+        m5 = q.words(owner+0x3880, 42)
+        status = q.words(diag+36,2)
+        print("  [R1] slim_menu_active",active,"pub",pub,"status S01/S02",status,
+              "commits",m5[16],"fault",m5[33],"menu_tail",q.words(self.base+20,1),flush=True)
+        ensure(active and status==[0,0] and log[0]==1 and not m5[33], "menu, S01/S02 or M5 fault")
+        ensure(q.words(boot.CTRL+0x778,1)==[0],"RMW retry exhaustion")
+        _, rw, _, _ = self._stock_catalogue(q)
+        # V060Runtime ends with raw, aligned pool, initialized, font_online,
+        # event count. Match the actual mounted HIF bytes as well as the flag.
+        fonts = []
+        for i in range(0,len(rw)-23,8):
+            raw, ptr, init, online = struct.unpack_from("<QQII",rw,i)
+            if init==online==1 and menu.ddr(ptr) and ptr==((raw+63)&~63):
+                fonts.append(ptr)
+        hif = self.files["FENESTRA/FONT_V060.HIF"]
+        ensure(len(fonts)==1 and m5a.mem(q,fonts[0]+256,len(hif))==hif, f"online HIF mismatch {fonts}")
+        self.summary.update(slim_menu_active=active, publication=pub, slot_status=status,
+                            commits=m5[16], font_online=1, menu_tail=q.words(self.base+20,1)[0])
+        print("  [R1] font_online=1",hex(fonts[0]),"HIF identical",flush=True)
+        if self.v60_mode==8:
+            ensure(m5[16]==0,"unexpected low-RAM commit")
+            self._run_low_boot(q,None,diag)
+            return
+        ensure(log[:7]==[1,1,0,0,0,1,0] and log[7]>FLOOR and m5[16]==1 and m5[41]==0x2ad63642,
+               f"S01 activation {log}, M5 {m5}")
+        end=time.monotonic()+110
+        while time.monotonic()<end and q.words(boot.CTRL+0x7c0,1)==[0]:
+            time.sleep(.2)
+        ensure(q.words(boot.CTRL+0x7c0,2)==[27,0x7d5a],"SysC 27 failed")
+        self._check_stock_restore(q)
+        ensure(q.words(self.base+56,1)==[1],"menu still published after eject")
+        self.summary["menu_down"]=1
+
     def _run_low_boot(self,q,stats,diag):
-        # The disposable guest held a real Pool 0 allocation during attach.
+        # The disposable guest held a real allocation through cold admission.
         # Inspect production AF and SD state, never write an AF log/result.
         end=time.monotonic()+12
         while time.monotonic()<end and q.words(boot.CTRL+0x7c0,1)!=[1]:
@@ -376,6 +420,8 @@ class V060Trial(zsp.Trial):
         ensure(before>9453184 and FLOOR<during<=9453184 and released==1,"pressure fixture")
         ensure(log[:7]==[1,0,0,27,0,0,0],f"expected stock, no save or publish: {log}")
         self.summary["pressure"]=[before,during,released]
+        if self.shot_prefix=="r1-low":
+            return
         _,view,move=self._nav_helpers(q,stats)
         for step in self.plan[:11]:
             view(step.name,step.key,step.page,step.row)
@@ -526,7 +572,7 @@ class V060Trial(zsp.Trial):
         ensure(p0_after >= FLOOR, f"Pool 0 below floor after eject: {p0_after}")
         self.summary["pool0_after_eject"] = p0_after
 
-    def _cycle_stocks(self, q, tap):
+    def _stock_catalogue(self, q):
         # Locate the actual Emulora object by its contiguous 48-byte title slots
         # and name CRCs, not by an address tied to a particular PORT link.
         layout = self.manifest["ddr"]["port"]
@@ -542,6 +588,10 @@ class V060Trial(zsp.Trial):
         ensure(keys == tuple(zlib.crc32(n.encode()) for n in names), "Emulora stock order")
         self.summary["em_count"] = count
         print("  [EMULORA] em.count", count, "keys", keys, flush=True)
+        return base, rw, names, em
+
+    def _cycle_stocks(self, q, tap):
+        base, rw, names, em = self._stock_catalogue(q)
         # UxRuntime.custom follows 13 32-bit words and 16-byte alignment.
         # Require valid=1, no pending request/error, and full 794-byte equality.
         first = self.stocks[names[0]][12:]
@@ -600,6 +650,10 @@ class V060Trial(zsp.Trial):
         # Stage 3: expect Z_DEFERRED (26) cleanly keeping S02 live while saving AF.CFG!
         ensure(s3[0] == 2 and s3[1] == 26 and s3[4] == want_sb_crc and s3[5]>=FLOOR+262144, f"Stage 3 Z_DEFERRED(26) failed: {s3}")
 
+        self.summary.update(s2=s2, s3=s3)
+        self._check_stock_restore(q)
+
+    def _check_stock_restore(self,q):
         # Wait for full eject drain & verify exact Stock ROM CRC 0xA00B1350 restored
         end_d = time.monotonic() + 30.0
         while time.monotonic() < end_d and q.words(self.base + 8, 1) != [1]:
@@ -612,7 +666,7 @@ class V060Trial(zsp.Trial):
         print(f"  [AF-EJECT] NC pay={nc_pay:#x} tot={nc_tot:#x} restored_crc={stock_crc:#x}", flush=True)
         ensure(nc_pay == 0x1781C6 and nc_tot == 0x178280 and stock_crc == 0xA00B1350,
                f"Stock ROM rollback mismatch: {nc_pay:#x} {nc_tot:#x} {stock_crc:#x}")
-        self.summary.update(s2=s2, s3=s3, stock_crc=hex(stock_crc))
+        self.summary.update(stock_crc=hex(stock_crc))
 
     def _run_af_deferred_reboot(self, q, stats):
         end = time.monotonic() + 45.0
@@ -794,6 +848,14 @@ def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict
 def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, reuse_disk=None):
     print(f"\n================ QEMU E2E: {profile} / {name} (mode={mode}) ================", flush=True)
     manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None)
+    if name in ("r1-normal","r1-low"):
+        # Boot the exact handoff card, without the UI fixture's LANG.CFG.
+        sd={p.relative_to(args.subject_dir).as_posix():p.read_bytes()
+            for dirname in ("FENESTRA","FURRYKON")
+            for p in (args.subject_dir/dirname).rglob("*") if p.is_file()}
+        ensure(len(sd)==22 and all(sd.get(k)==v for k,v in files.items()
+               if k not in (card.FRAG,card.RECIPE,"FENESTRA/LANG.CFG")), "stale Dev card")
+        files={**sd,card.FRAG:files[card.FRAG],card.RECIPE:files[card.RECIPE]}
     if name in ("dev-stock-font","native-stock-font"):
         del files["FENESTRA/FONT_V060.HIF"]
     def with_crc(payload):
@@ -875,12 +937,15 @@ def main() -> int:
     for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
         cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
     cli.add_argument("--cfexpress",action="store_true")
-    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2"), default="all")
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2", "r1"), default="all")
     args = cli.parse_args()
     for req in ("p0", "li", "qemu", "lab", "subject_dir"):
         ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
 
     results = {}
+    if args.only=="r1":
+        results["normal"],_=run_one(args,"v060-dev",9,"r1-normal",True)
+        results["low"],_=run_one(args,"v060-dev",8,"r1-low",True)
     if args.only in ("all", "ui"):
         results["v060_release_ui_help_eject"], _ = run_one(args, "v060-release", 1, "ui-help-eject", True)
     if args.only in ("all", "af"):

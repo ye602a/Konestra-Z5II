@@ -189,11 +189,6 @@ static FxResult load_all(void) {
     /* Safe Format, language and static icons only. VNVM waits for the first menu attempt. */
     r=z5_full_start(borrowed->alias_address);
     if (r!=FX_OK) return r;
-#ifdef Z5_V060
-    /* The supervisor waits for M3_READY, set after menu publication. */
-    extern void v060_cold_slot(void);
-    if (!z5_aborted()) v060_cold_slot();
-#endif
 #endif
 #ifdef Z5_M3_SD
     if (z5_aborted()) return FX_INTERRUPTED;

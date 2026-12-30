@@ -51,9 +51,18 @@ static inline bool pool0_idle_release(Pool0 *p,unsigned use) {
            ) && pool0_claim(p,use,P0_IDLE);
 }
 #ifdef Z5_V060
+#include "../m3_pool.h"
+/* A released AF block may sit below other allocations. Consult the
+ * locked stock report only when the cheap tail sample cannot admit HIF. */
+static inline bool pool0_font_ok(unsigned tail,unsigned bytes) {
+    uint64_t need=(uint64_t)bytes+P0_RESERVE;
+    M3Pool mp;
+    return tail>=P0_FLOOR+need ||
+        (m3_read_pool(0,&mp) && mp.total>=P0_FLOOR+need && mp.largest>=need);
+}
 /* During C120 shell startup the stock task can still take 528,816 bytes
  * while a second model is in flight. Reserve 576 KiB for it, in addition
- * to the 256 KiB AF margin. The first slot completes before publication. */
+ * to the 256 KiB AF margin. */
 static inline bool pool0_live_model_ok(unsigned remaining,bool settling) {
     return remaining >= P0_FLOOR+P0_MODEL+P0_RESERVE+262144u+(settling ? 576u*1024u:0u);
 }

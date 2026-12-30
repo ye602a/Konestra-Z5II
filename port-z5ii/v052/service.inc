@@ -165,7 +165,7 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
     }
     unsigned rc=
 #ifdef Z5_V060
-        cold_until ? cold_candidate(&t->work,t->slot):
+        cold_until && !zsp_log.ready ? cold_candidate(&t->work,t->slot):
 #endif
         load_slot(&t->work,t->slot);
     struct zsp_info *m=&t->work.candidate;
@@ -453,5 +453,8 @@ static void initial_slot(void) {
     if (rc==1) return;
     if (rc || !af_decode(data,n,&slot,&options)) { zsp_log.result=Z_CONFIG; return; }
     af_options=options;
+#ifdef Z5_V060
+    if (slot && zsp_items.status[slot]==Z_LOW) { zsp_log.result=Z_BOOT_LOW_MEM; return; }
+#endif
     zsp_log.result=af_change(slot,options);
 }

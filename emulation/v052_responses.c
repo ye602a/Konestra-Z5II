@@ -40,21 +40,10 @@ __asm__(".text\n.global boot_rx, boot_return\n"
 void initial_rx(void) {
     if (DATA[0] || !PAGE[0x780/8]) return;
     DATA[0]=1;
-    if (*(volatile uint8_t *)0xa02fbaf64 || (*(volatile unsigned *)0x15d80084&1)) return;
-    DATA[1]=boot_rx(1);
-    if (!DATA[1]) boot_rx(5);
-    DATA[2]=*(volatile uint8_t *)0xa02fbaf64;
-}
-#ifdef V060_ATTACH_RX
-/* The RC2 transaction runs while attach owns the card, before the old
- * worker-exit fixture. Give the absent accelerator its boot IRQs on the
- * first file-open after observer publication. Replay the exact prologue. */
-static __attribute__((used,noinline)) void early_rx(void) {
-    if (((volatile unsigned *)PAGE)[1]!=34 || !PAGE[5] || !PAGE[0x780/8]) return;
 #ifdef V060_LOW_BOOT
     /* Negative control only. Take a real allocation, never patch the
      * allocator or its free-byte counter. The exit fixture releases it. */
-    if (!DATA[0]) {
+    {
         const volatile uintptr_t *pool=*(const volatile uintptr_t *volatile *)0xa033664e0ull;
         if (pool && pool[2]>9453184 && pool[2]<0xb00000) {
             DATA[4]=(unsigned)pool[2];
@@ -64,6 +53,17 @@ static __attribute__((used,noinline)) void early_rx(void) {
         }
     }
 #endif
+    if (*(volatile uint8_t *)0xa02fbaf64 || (*(volatile unsigned *)0x15d80084&1)) return;
+    DATA[1]=boot_rx(1);
+    if (!DATA[1]) boot_rx(5);
+    DATA[2]=*(volatile uint8_t *)0xa02fbaf64;
+}
+#ifdef V060_ATTACH_RX
+/* First open after observer publication may run on the supervisor
+ * either side of attach completion. The worker-exit path can also win. */
+static __attribute__((used,noinline)) void early_rx(void) {
+    unsigned gate=((volatile unsigned *)PAGE)[1];
+    if ((gate!=34 && gate!=42) || !PAGE[5] || !PAGE[0x780/8]) return;
     initial_rx();
 }
 __asm__(".text\n.global card_open_rx\n"

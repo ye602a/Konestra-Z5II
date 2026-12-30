@@ -420,14 +420,14 @@ static bool v060_boot_init(void) {
     return v060_arm_slots();
 }
 
-/* Post-initial_slot() dynamic U47 font loader:
- * Runs AFTER cold-boot 1,588,736-byte AF staging finishes and frees its staging block,
- * guaranteeing Pool 0 free stays well above P0_FLOOR (7.50 MiB). */
+/* AF staging has been released before this optional allocation. */
 static void v060_boot_mount_font(void) {
-    if (!ticket() || atomic_load(&v60.font_online)) return;
+    if (!ticket() || atomic_load(&v60.font_online) || !m3_lock(true)) return;
     unsigned need_bytes = (unsigned)sizeof(FontV060Pool) + 64u;
-    if (z5_pool_remaining() < P0_FLOOR + need_bytes + P0_RESERVE) return;
-    if (!m3_lock(true)) return;
+    if (!pool0_font_ok(z5_pool_remaining(), need_bytes) || !ticket()) {
+        m3_unlock(true);
+        return;
+    }
     void *raw = FN(Z5_POOL_ALLOC, void *(*)(unsigned, unsigned))(need_bytes, 0u);
     if (!raw) { m3_unlock(true); return; }
     FontV060Pool *pool = (FontV060Pool *)(((uintptr_t)raw + 63u) & ~(uintptr_t)63u);

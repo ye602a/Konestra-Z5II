@@ -7,6 +7,7 @@
  * V60_MODE == 7: cold S05_C -> steady-state S01 request deferred -> Hot-Eject
  * V60_MODE == 3: Cold-reboot verification after Z_DEFERRED saved AF.CFG (slot 1)
  * V60_MODE == 8: real Pool 0 pressure during AF cold start, no result injection
+ * V60_MODE == 9: Dev handoff card, no menu actions, SysC 27 after observation
  * V60_MODE == 4: Dev cold-boot + Chinese CJK (no eject; UI survey only)
  */
 #include <stdint.h>
@@ -230,6 +231,14 @@ void fixture(void) {
             }
             break;
 
+#elif V60_MODE == 9
+            /* Let the host sample the live menu, catalogue, font and IPU
+             * before asking the production dispatcher to revoke the card. */
+            sleep_ms(25000);
+            unsigned rc = send_eject_27(control);
+            atomic_store(mail + 1, rc);
+            atomic_store(mail, rc == 0x7d5a ? 27u : 99u);
+            break;
 #elif V60_MODE == 3
             {
                 const volatile unsigned *log = (const volatile unsigned *)(guard + AF_LOG);

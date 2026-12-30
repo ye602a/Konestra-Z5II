@@ -49,6 +49,30 @@ static void pool_free(void *ctx,void *block) {
     ++m->freed;
     m->bytes+=P0_MODEL;
 }
+static M3Pool font_report;
+static unsigned font_queries;
+static bool font_query_ok;
+bool m3_read_pool(unsigned index,M3Pool *out) {
+    CHECK(index==0,"query Pool 0 only");
+    ++font_queries;
+    *out=font_report;
+    return font_query_ok;
+}
+static void test_font_budget(void) {
+    const unsigned bytes=sizeof(FontV060Pool)+64u, need=bytes+P0_RESERVE;
+    CHECK(pool0_font_ok(P0_FLOOR+need,bytes) && !font_queries,"tail fast path");
+    font_report=(M3Pool){.total=P0_FLOOR+P0_MODEL,.largest=P0_MODEL,.tail=P0_FLOOR-128};
+    CHECK(!pool0_font_ok(font_report.tail,bytes),"failed query must block font");
+    font_query_ok=true;
+    CHECK(pool0_font_ok(font_report.tail,bytes) && font_queries==2,"AF hole admits HIF");
+    font_report.total=P0_FLOOR+need-1;
+    CHECK(!pool0_font_ok(font_report.tail,bytes),"total must protect the floor");
+    ++font_report.total;
+    font_report.largest=need-1;
+    CHECK(!pool0_font_ok(font_report.tail,bytes),"fragmented free list");
+    ++font_report.largest;
+    CHECK(pool0_font_ok(font_report.tail,bytes),"exact free list boundary");
+}
 static void test_boot_pressure(void) {
     CHECK(Z_BOOT_LOW_MEM==27 && Z_DEFERRED==26 && P0_FLOOR==7864320,"stable AF status ABI");
     const unsigned lows[]={9102352,9158096,9453184};
@@ -644,6 +668,7 @@ static void test_viewfinder_longexp_grid9_font(void) {
 
 int main(void) {
     test_boot_pressure();
+    test_font_budget();
     test_at_row();
     test_pool0_arbiter();
     test_menu_ui_and_help();

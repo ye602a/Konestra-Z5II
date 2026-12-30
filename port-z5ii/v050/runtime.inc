@@ -205,8 +205,7 @@ static bool configure(void) {
 }
 
 #ifdef Z5_V060
-/* Only the attach thread can start a cold transaction. The normal catalogue
- * is published by the supervisor after menu and module admission. */
+/* Only flush_task starts AF transactions, after menu publication. */
 static uint64_t cold_until, shell_settle_until;
 static bool cold_expired(void) { return cold_until && now_ms()>=cold_until; }
 static bool v060_e1_pending(void);
@@ -292,11 +291,6 @@ static struct zsp_work *reserve_stage(void) {
 static void catalogue(void) {
     struct zsp_work *work=reserve_stage();
     for (unsigned slot=1;slot<=8;slot++) {
-#ifdef Z5_V060
-        /* The committed package and its predecessors have already passed
-         * load_slot() under this media generation. */
-        if (slot<=zsp_log.active) continue;
-#endif
         unsigned code=work ? load_slot(work,slot):Z_LOW;
         if (!code) {
             struct zsp_entry *e=&work->candidate.item;
@@ -311,6 +305,9 @@ static void catalogue(void) {
         zsp_log.status[slot]=zsp_items.status[slot]=(uint8_t)code;
     }
     if (work) release_stage(work);
+#ifdef Z5_V060
+    if (!ticket()) return; /* Never publish an interrupted scan. */
+#endif
     atomic_store(&zsp_log.ready,1);
 }
 bool zsp_select(unsigned slot) {
@@ -467,14 +464,10 @@ static bool v050_rearm_routes(void) {
 extern unsigned v050_unpublish(void);
 #endif
 #ifdef Z5_V060
-/* Called before worker startup, while attach still owns borrowed I/O. No GUI lock.
- * AF switch retains its own deadline and factory recovery deadline. */
-void v060_cold_slot(void) {
-    if (!ticket() || !m3_lock(true)) { zsp_log.result=Z_BUSY; return; }
-#ifdef Z5_DEV
-    if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
-#endif
-    m3_unlock(true);
+/* The catalogue lock is already released. initial_slot and af_prepare
+ * take it only for their own reads, never across the IPU transaction. */
+static void v060_cold_slot(void) {
+    if (zsp_log.active) return; /* stand-by after a successful commit */
     cold_until=now_ms()+12000u;
     if (ticket()) initial_slot();
     if (cold_expired() && !zsp_log.active && !zsp_log.result) zsp_log.result=Z_BUSY;
@@ -588,11 +581,20 @@ static void flush_task(void *unused) {
         }
         if (!started && m3_lock(true)) {
 #ifdef Z5_V060
-            if (ticket()) catalogue();
+#ifdef Z5_DEV
+            if (ticket() && !dev_clear()) {
+                if (!running()) { m3_unlock(true); continue; }
+                atomic_store(&zsp_log.revoked,1);
+            }
+#endif
+            if (ticket() && !zsp_log.ready) catalogue();
             if (ticket()) ux_restore_cfg();
             m3_unlock(true);
+            if (ticket()) v060_cold_slot();
             if (ticket()) v060_boot_mount_font();
+            if (atomic_load(W(0x6a8))) continue;
             shell_settle_until=now_ms()+12000u;
+            wave_notify();
 #else
 #ifdef Z5_DEV
             if (!dev_clear()) atomic_store(&zsp_log.revoked,1);
@@ -630,6 +632,10 @@ static void flush_task(void *unused) {
 #endif
         if (atomic_load(W(0x6d8))) continue;
         if (!ticket()) {
+#ifdef Z5_V060
+            /* A standby request during startup belongs to the wake loop. */
+            if (atomic_load(W(0x6a8))==1u) continue;
+#endif
             atomic_store(&zsp_log.revoked,1);
             withdraw();
         }
