@@ -100,7 +100,7 @@ static const V060RowSpec k_af_rows[] = {
     { "7 槽位 7",           "7 Slot 7",           V060_KIND_RADIO,  V060_H_AF_SLOT_PACK, 0, NULL, NULL },
     { "8 槽位 8",           "8 Slot 8",           V060_KIND_RADIO,  V060_H_AF_SLOT_PACK, 0, NULL, NULL },
     { "当前主体 0",         "Current AF 0",       V060_KIND_INFO,   V060_H_AF_STATUS,    0, NULL, NULL },
-    { "BH-02d",    "BH-02d",    V060_KIND_PILL,   V060_H_AF_BH02D,     0, NULL, NULL },
+    { "兽装强化 (BH-02d)", "Fursuit Enhance (BH-02d)",    V060_KIND_PILL,   V060_H_AF_BH02D,     0, NULL, NULL },
     { "兽装专属图标",        "Wolf Icon",          V060_KIND_PILL,   V060_H_AF_ICON,      0, NULL, NULL },
     { "BHP1 待机",          "BHP1 Wait",          V060_KIND_INFO,   V060_H_AF_BHP1,      0, NULL, NULL },
     { "返回上级",           "Back",               V060_KIND_ACTION, V060_H_BACK,         0, NULL, NULL },

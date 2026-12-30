@@ -455,6 +455,18 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
         missing_f2={ch for ch in text if ord(ch)>=128 and ord(ch) not in f2_cps}
         require(not missing_f2,f"F2 fallback missing {missing_f2} in {text}")
     pairs=dict(re.findall(r'\{"([^"]+)","([^"]+)"\}',fallback))
+    enhanced = "兽装强化 (BH-02d)"
+    plain = "主体强化 (BH-02d)"
+    require(f'v060_font_online() ? "{enhanced}" : "{plain}"' in wave_p,
+            "BH-02d must select the stock-safe title before HIF is online")
+    require(pairs["兽装专属图标"] == "专属图标", "AF icon fallback")
+    for title in (plain, "Fursuit Enhance (BH-02d)", "Wolf Icon", "专属图标"):
+        require(set(map(ord, title)) <= f2_cps, f"F2 {title}")
+    for title in (enhanced, "Fursuit Enhance (BH-02d)"):
+        require(title in ui_c and title in wave_p, f"missing AF label {title}")
+    require(enhanced in dict((name, zh) for name, zh, en in notes)["AF_BH02D"],
+            "BH-02d help title")
+    pairs[enhanced] = plain
     for label in ("Subject Detection", "QWERTY"):
         require(label in pairs and set(map(ord,pairs[label])) <= f2_cps, f"F2 {label}")
     for ui in ("v060/v060_menu_ui.c","v050/wave_menu.h","v050/wave_pages.inc"):

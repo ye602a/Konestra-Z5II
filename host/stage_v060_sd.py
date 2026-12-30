@@ -34,10 +34,14 @@ def assets():
             and int.from_bytes(sendd[18:20], "little") == 183):
         raise ValueError("expected AArch64 SENDD")
     files = {"FONT_V060.HIF": font, "KBOOT.SH": sh, "SENDD.BIN": sendd}
+    seen = set()
     for _, name in STOCKS:
         rel = "EMULORA/" + name
         data = (BUILD / "emulora_pack" / rel).read_bytes()
-        validate(data)
+        words = validate(data)
+        if any(words[:10]) or data in seen:
+            raise ValueError("expected distinct recipes with native WB matrix: " + name)
+        seen.add(data)
         files[rel] = data
     return files
 
@@ -59,7 +63,8 @@ def stage(profile, files):
     for name, blob in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(blob)
+        if not path.is_file() or path.read_bytes() != blob:
+            path.write_bytes(blob)
         if path.read_bytes() != blob:
             raise OSError("readback failed for " + name)
         catalog[name] = info(blob)

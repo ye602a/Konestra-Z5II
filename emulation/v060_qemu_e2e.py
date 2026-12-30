@@ -8,7 +8,7 @@ Runs ten P0+LI QEMU boots (including the 3-boot AF sequence):
      - Navigates Home -> AF -> Emulora -> Viewfinder -> Controls via real MCU keys
      - Toggles real native W_PILL switches (writes UX.CFG v2 32B & V060.CFG 20B)
      - Fires genuine Nikon 0x02DC '?' event -> opens real Nikon Page 7 [?] Help Popup
-     - Captures crisp 960x640 LCD PNGs into build/qemu_shots_rc3/
+     - Captures crisp 960x640 LCD PNGs into build/qemu_shots_rc3_final/
      - Fires Hot Card Eject (SysC 27) WHILE Page 7 is open -> proves v050_dormant() SLOT(7) guard
      - Closes Page 7 -> exits to LiveView root 1590 -> proves complete rollback & 0 slots left
   2/7. v060-release `af-zsb1-deferred`:
@@ -55,9 +55,10 @@ import v050 as fw
 import zsp
 from build import ensure, sha
 from PIL import Image
+from pack_emulora_2a import STOCKS
 
 FLOOR = 7864320
-SHOT_DIR = ROOT / "build" / "qemu_shots_rc3"
+SHOT_DIR = ROOT / "build" / "qemu_shots_rc3_final"
 
 V60_CTRL_SLOTS = (0x7A0, 0x7A8, 0x7B0, 0x7B8, 0x7E0, 0x7E8)
 
@@ -127,9 +128,10 @@ class V060Trial(zsp.Trial):
         self.shot_prefix = shot_prefix
         self.no_hif = "FENESTRA/FONT_V060.HIF" not in files
         self.initial_rx = 0
+        self.stocks = {name:files["FENESTRA/EMULORA/"+name] for _, name in STOCKS}
         self.summary: dict = {"guest_inputs": {k: sha(b) for k,b in files.items()
                                              if k in (card.FRAG,card.RECIPE,card.BOOT,card.PORT)
-                                             or k.endswith((".HIF",".2A"))}}
+                                             or k.endswith((".HIF",".2A",".ZSP",".RNK",".CRC","AF.CFG"))}}
         print("  [SD-PORT]",self.summary["guest_inputs"][card.PORT],flush=True)
 
     def stage(self, images, manifest):
@@ -408,6 +410,9 @@ class V060Trial(zsp.Trial):
         move(stock.HELLO,9,0)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"22_af_status.png",self.folder,"af_status")
+        move(stock.HELLO,11,0)
+        time.sleep(.5)
+        save_960x640(self.scanout,self.live,SHOT_DIR/"29_bh02d_zh.png",self.folder,"bh02d")
         view("leave-af", "left", stock.MAIN, 0)
 
         # Enter W_COLOR (Emulora, category 1) -> toggle W_PILL row 0 (实时色彩预览) ON -> capture
@@ -419,11 +424,8 @@ class V060Trial(zsp.Trial):
         move(stock.HELLO, 7, 1)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"21_emulora_back.png",self.folder,"film_back")
-        # Verify the longest supplied stock also fits the live Home summary.
         move(stock.HELLO,1,1)
-        for _ in range(2):
-            tap("ok")
-            time.sleep(.6)
+        self._cycle_stocks(q, tap)
         view("leave-emulora", "left", stock.MAIN, 1)
         time.sleep(.5)
         save_960x640(self.scanout,self.live,SHOT_DIR/"27_home_film.png",self.folder,"home_film")
@@ -523,6 +525,50 @@ class V060Trial(zsp.Trial):
         ensure(all(v == 0 for v in post_v60) and all(v == 0 for v in post_v50), "non-zero control slot after eject")
         ensure(p0_after >= FLOOR, f"Pool 0 below floor after eject: {p0_after}")
         self.summary["pool0_after_eject"] = p0_after
+
+    def _cycle_stocks(self, q, tap):
+        # Locate the actual Emulora object by its contiguous 48-byte title slots
+        # and name CRCs, not by an address tied to a particular PORT link.
+        layout = self.manifest["ddr"]["port"]
+        base = self.port + layout["rx"]
+        rw = m5a.mem(q, base, layout["rw"])
+        names = list(self.stocks)
+        pos = rw.find(b"Velvia 100\0")
+        ensure(pos >= 17, "missing first EMULORA title")
+        em = pos-17  # options, count, channel[9], title[32][48], key[32]
+        count = struct.unpack_from("<I",rw,em+4)[0]
+        ensure(count == len(names) == 10, f"em.count={count}, expected 10")
+        keys = struct.unpack_from("<10I",rw,em+8+((9+32*48+3)&~3))
+        ensure(keys == tuple(zlib.crc32(n.encode()) for n in names), "Emulora stock order")
+        self.summary["em_count"] = count
+        print("  [EMULORA] em.count", count, "keys", keys, flush=True)
+        # UxRuntime.custom follows 13 32-bit words and 16-byte alignment.
+        # Require valid=1, no pending request/error, and full 794-byte equality.
+        first = self.stocks[names[0]][12:]
+        candidates = [p for p in range(64,len(rw)-len(first)+1,16)
+                      if rw.startswith(first,p) and struct.unpack_from("<III",rw,p-60)==(0,0,1)]
+        ensure(len(candidates)==1, f"expected one UxRuntime.custom, found {candidates}")
+        custom = base+candidates[0]
+        matches = []
+        for i,name in enumerate(names):
+            if i:
+                tap("ok")
+            end = time.monotonic()+6
+            while time.monotonic()<end:
+                time.sleep(.15)
+                options = q.words(base+em,1)[0]
+                if (options & 31)==i and q.words(custom-60,3)==[0,0,1]:
+                    break
+            else:
+                raise RuntimeError(f"{name} selection not committed, options={options:#x}")
+            data = m5a.mem(q,custom,794)
+            ensure(data==self.stocks[name][12:], f"{name} active table differs from SD")
+            matches.append(name)
+            print("  [ACTIVE-2A]",i,name,sha(data),flush=True)
+            time.sleep(.45)
+            stem = f"{31+i:02}_"+name[:-3]
+            save_960x640(self.scanout,self.live,SHOT_DIR/(stem+".png"),self.folder,stem)
+        self.summary["firmware_tables"] = matches
 
     def _run_af_early(self,q):
         end=time.monotonic()+30.0
@@ -679,6 +725,11 @@ class V060Trial(zsp.Trial):
         ensure(s1[:3]==[1,0,0x2ad63642] and s1[3]>=FLOOR+262144, f"dev low-water/activation failed {s1}")
         self.summary["dev_s1"]=s1
         if self.no_hif:
+            view("enter-af-f2","right",stock.HELLO,0,0)
+            move(stock.HELLO,11,0)
+            time.sleep(.5)
+            save_960x640(self.scanout,self.live,SHOT_DIR/"30_bh02d_f2.png",self.folder,"bh02d_f2")
+            view("back","left",stock.MAIN,0)
             for category,name in ((1,"18_f2_emulora"),(2,"19_f2_viewfinder")):
                 move(stock.MAIN,category)
                 view(name,"right",stock.HELLO,0,category)
@@ -720,8 +771,8 @@ def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict
     val = struct.pack("<I", 26)
     files["FENESTRA/LANG.CFG"] = lang + struct.pack("<I", zlib.crc32(lang + val) & 0xFFFFFFFF) + val
     # Exercise the actual SD recipes, including the post-gamma resampling.
-    for name in ("01_Velvia100.2A", "02_Portra400.2A", "03_Vision3_500T.2A"):
-        files["FENESTRA/EMULORA/"+name]=(ROOT/"build/emulora_pack/EMULORA"/name).read_bytes()
+    for _, name in STOCKS:
+        files["FENESTRA/EMULORA/"+name]=(root/"FENESTRA/EMULORA"/name).read_bytes()
     if subject_dir is not None:
         for rel in (
             "FURRYKON/AF.CFG",

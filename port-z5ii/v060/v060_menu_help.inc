@@ -66,7 +66,7 @@ V060_HELP(AF_STATUS,
     "The selected slot is the active model.\nSlot 0 is the stock Airplane model.\nIf startup memory is low, the saved\nmodel is skipped. Free RAM and retry.")
 
 V060_HELP(AF_BH02D,
-    u"启用 BH-02d 多眼\n追焦策略：在多角色或短暂遮\n挡场景下稳定锁定目标眼部，\n减少焦点在远近主体间频繁跳\n动。",
+    u"兽装强化 (BH-02d)\n在多角色或短暂遮挡场景下，\n稳定锁定目标眼部，减少焦点\n在远近主体间频繁跳动。",
     "Use BH-02d eye tracking to keep focus\non the same eye when several faces are\nvisible or a face is briefly hidden.")
 
 V060_HELP(AF_ICON,
