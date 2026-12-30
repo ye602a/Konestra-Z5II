@@ -128,8 +128,19 @@ def boot_fragment(tmp, p, eg, m1=None):
         if m1 in v050.UNITS:
             from zsp_sd import once
             text = once(text, "0x401f8780", "0x401f8240")
-            text = once(text, "off<0x748", "off<0x7a0" if m1 in v050.v052.UNITS else "off<0x780")
+            text = once(text, "off<0x748", "off<0x800" if m1 in v050.v060.UNITS else ("off<0x7a0" if m1 in v050.v052.UNITS else "off<0x780"))
             text = once(text, "atomic_store((_Atomic uintptr_t *)(alias+0x6c0),0);",
+                        ("atomic_store((_Atomic uintptr_t *)(alias+0x760),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7a0),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7a8),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7b0),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7b8),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7e0),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7e8),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7f0),0);\n"
+                         "            atomic_store((_Atomic uintptr_t *)(alias+0x7f8),0);")
+                        if m1 in v050.v060.UNITS else
                         "atomic_store((_Atomic uintptr_t *)(alias+0x760),0);\n"
                         "            atomic_store((_Atomic uintptr_t *)(alias+0x768),0);")
             # Once released, hooks stay down through a cancelled shutdown.
@@ -272,8 +283,9 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
     import build_card_fenestra as b
     out.mkdir(exist_ok=True)
     slim = m1 in v050.UNITS
-    dev = m1 in (v050.DEV,v050.v051.DEV,v050.v052.DEV)
-    unified = m1 in v050.v052.UNITS
+    dev = m1 in (v050.DEV,v050.v051.DEV,v050.v052.DEV,v050.v060.DEV)
+    is_v060 = m1 in v050.v060.UNITS
+    unified = m1 in v050.UNIFIED
     wave = m1 in v050.WAVE
     m5 = m1 == "m5a-furrykon"
     m4 = m1 in ("m4-furrykon", "m5a-furrykon")
@@ -329,7 +341,10 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                 defines.append("Z5_WD_QEMU_LOOPBACK=1")
         sources = [s for s in sources if Path(s).stem not in
                    ("m2_full", "z5_icon_host", "z5_icon_override", "m2_guard_v2")]
-        if unified:
+        if is_v060:
+            v050.v060.prepare(out, sources, defines)
+            sources.append(PORT/"v050/qr_min.c")
+        elif unified:
             v050.v052.prepare(out, sources, defines)
             sources.append(PORT/"v050/qr_min.c")
         sources += [out/"sd_full.c", out/"format_only.c", PORT/"zsp/zsp_catalog.c", PORT/"zsp/zsp_geometry.c"]
@@ -425,7 +440,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                                           "wd_toggle_prefer_raw","wd_toggle_qr_stage","wd_request_switch_ap",
                                           "wd_request_push_peer","wd_toggle_qr_overlay","wd_qr_ok_action",
                                           "wd_clear_qr_overlay","z5_present_qr","wd_cycle_p2f_mode",
-                                          "wd_toggle_p2f_pill","wd_p2f_mock","batt_hud"):
+                                          "wd_toggle_p2f_pill","wd_p2f_mock","batt_hud",
+                                          "v60","v060_font_online","v060_font_mounts","v060_help_resolve"):
                             if extra_sym in syms:
                                 meta["slim"][extra_sym]=syms[extra_sym][0]
                     if dev:
@@ -552,8 +568,11 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
                                       boot_marker=None if slim else "FENESTRA/B_D6280B.FLG")
     if slim:
         manifest.update(sd_only=False, nor_units=v050.UNITS[recipe["profile"]], hardware_target=False,
-                        experimental_no_go=True, version="0.5.2-furrykon" if recipe["profile"] in v050.v052.UNITS else
-                        "0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0", ddr=v050.memory(boot,port))
+                        experimental_no_go=True,
+                        version="0.6.0" if recipe["profile"] in v050.v060.UNITS else
+                        ("0.5.2-furrykon" if recipe["profile"] in v050.v052.UNITS else
+                        "0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0"),
+                        ddr=v050.memory(boot,port))
     elif m4:
         from build_m1_zplugin import PROFILES
         manifest.update(sd_only=False, nor_units=PROFILES[recipe["profile"]], hardware_target=False,
@@ -587,8 +606,8 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
 
 
 def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(), light=False):
-    if m1 in v050.v052.UNITS and approved:
-        raise ValueError("v052 requires open subject validation")
+    if m1 in v050.UNIFIED and approved:
+        raise ValueError("v052/v060 requires open subject validation")
     if light:
         ensure(m3 or m1 in ("m4-furrykon", "m5a-furrykon", *v050.UNITS), "light stacks require an SD profile")
     if approved:
@@ -629,7 +648,13 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             frag, recipe = None, dict(profile=m1, build_tag="m1-164b5e99")
         else:
             frag, recipe = boot_fragment(tmp, p, eg, m1)
-        if m1 in v050.v052.UNITS:
+        if m1 in v050.v060.UNITS:
+            payload = sdk / "src/card_payload.c"
+            psrc = payload.read_text()
+            ensure(psrc.count("INITIAL_BUF_CAP=112u*1024u") == 1, "v060 BOOT read cap patch")
+            cap_kib = 264 if m1 == v050.v060.RELEASE else 272
+            payload.write_text(psrc.replace("INITIAL_BUF_CAP=112u*1024u", f"INITIAL_BUF_CAP={cap_kib}u*1024u"))
+        elif m1 in v050.v052.UNITS:
             # Keep NOR loader.fragment identical to 66_ (BOOT.BIN < 112 KiB),
             # while giving SD-resident BOOT.BIN a 256 KiB single contiguous read
             # buffer for the unified ~205 KiB P_D6280B.BIN Port.

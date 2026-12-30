@@ -5,13 +5,15 @@ from pathlib import Path
 import struct
 import v051
 import v052
+import v060
 
-WAVE = (*v051.UNITS,*v052.UNITS)
-PTP = (v051.DEV,*v052.UNITS)
+WAVE = (*v051.UNITS,*v052.UNITS,*v060.UNITS)
+UNIFIED = (*v052.UNITS,*v060.UNITS)
+PTP = (v051.DEV,*v052.UNITS,*v060.UNITS)
 
 RELEASE = "v050-prod-release"
 DEV = "v050-prod-dev"
-UNITS = {**v051.UNITS, **v052.UNITS, RELEASE: [31, 46, 51, 207, 214, 215], DEV: [31, 46, 51, 128, 207, 214, 215]}
+UNITS = {**v051.UNITS, **v052.UNITS, **v060.UNITS, RELEASE: [31, 46, 51, 207, 214, 215], DEV: [31, 46, 51, 128, 207, 214, 215]}
 PORT = Path(__file__).resolve().parents[1] / "port-z5ii"
 ORIGIN = 0x401f8000
 # Each site is a single B (BL for the original video memcpy).
@@ -104,7 +106,7 @@ def reader(out, profile=None):
         log[2]=((uint32_t (*)(int32_t))0x402e6a64)(fd);
         return log[2] ? UINT32_MAX : 0;
     }""")
-    if profile in v052.UNITS:
+    if profile in UNIFIED:
         src = v052.reader(src)
     path = out/"slim_reader.c"
     path.write_text(src)

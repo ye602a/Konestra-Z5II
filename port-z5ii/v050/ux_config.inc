@@ -18,11 +18,39 @@ static bool ux_power(void) {
         !(m3_power.exhausted && m3_power.exhausted(&s));
 }
 static bool ux_verify(const char *path,const uint8_t *want,unsigned bytes) {
+#ifdef Z5_V060
+    uint8_t back[40];
+#else
     uint8_t back[sizeof(EmuConfig)];
+#endif
     unsigned n=0;
     return ticket() && !load(NULL,guard,path,back,bytes,&n) &&
         n==bytes && zsp_equal(back,want,n) && ticket();
 }
+#ifdef Z5_V060
+static bool ux_atomic_save(const char *path_in,const char *tmp_in,unsigned tmp_len,
+                           const uint8_t *data,unsigned size,bool *committed) {
+    char path[32],tmp[32];
+    memcpy(path,path_in,tmp_len+1);
+    memcpy(tmp,tmp_in,tmp_len+1);
+    path[0]=tmp[0]=z5_drive;
+    M3Media m=m3_media();
+    int fd=v050_create_temp_if(&m,tmp,tmp_len-1,ux_power);
+    if (fd<0) return false;
+    unsigned n=0;
+    bool ok=ticket() && m3_mutable(&m) && ux_power() &&
+        !private_write(&m,fd,data,size,&n) && n==size;
+    if (!owner_live()) return false;
+    if (FN(Z5_CLOSE,Close)(fd) || !ok || !ux_verify(tmp,data,size) ||
+        !m3_mutable(&m) || !ux_power() || !ticket() ||
+        FN(0x402e6f10,unsigned (*)(const char *,const char *))(tmp,path)) {
+        if (owner_live() && m3_mutable(&m) && ux_power()) (void)m3_remove(tmp);
+        return false;
+    }
+    *committed=true;
+    return ux_verify(path,data,size);
+}
+#endif
 static bool ux_save(unsigned mode,EmuOptions v,bool film,bool *committed) {
     UxConfig cfg={UX_MAGIC,UX_CFG_VERSION,mode,0};
     cfg.crc=zsp_crc((const uint8_t *)&cfg,12);
@@ -51,6 +79,70 @@ static bool ux_save(unsigned mode,EmuOptions v,bool film,bool *committed) {
     return ux_verify(path,data,size);
 }
 static void ux_restore_cfg(void) {
+#ifdef Z5_V060
+    EmuConfig ec;
+    char film[]="A:\\FENESTRA\\EMULORA.CFG";
+    film[0]=z5_drive;
+    unsigned mode=0,n=0;
+    v060_cfg_restore_all(&mode);
+    bool valid=ux_load_lut();
+    if (!valid) em.count=0;
+    if (!ticket()) return;
+    n=0;
+    int rc=load(NULL,guard,film,(uint8_t *)&ec,sizeof ec,&n);
+    if (rc!=1) {
+        mode&=~(unsigned)EM_SWITCH;
+        if (!rc && em_config_ok(&ec,n,zsp_crc)) {
+            EmuOptions v=em_unpack_wire(ec.options);
+            mode|=ec.flags;
+            unsigned i=0;
+            while (i<em.count && em.key[i]!=ec.name_crc) i++;
+            v.index=i<em.count ? i:0;
+            if (i==em.count && (mode&UX_LUT)) { mode&=~(unsigned)UX_LUT; ux.error=2; }
+            else if (v.index && !em_demand_load(v.index)) v.index=0;
+            em.options=em_pack(v);
+        } else ux.error=3;
+    }
+    if ((mode&UX_LUT) && !valid) { mode&=~(unsigned)UX_LUT; ux.error=2; }
+    if (ticket()) {
+        ux.mode=mode;
+        v060_sync_gates();
+    }
+}
+static void ux_tick(void) {
+    unsigned request=ux_pending();
+    if (!request) return;
+    unsigned action=request-1,mode=ux_mode();
+    EmuOptions v=em_unpack(ux_options());
+    int kind=v060_cfg_step_action(action,&mode,&v);
+    bool committed=false;
+    unsigned error=1;
+    if (ticket() && m3_lock(true)) {
+        if (!ux.valid && ((mode&UX_LUT) || action==UX_ACT_RECIPE)) error=2;
+        else if (!ux_power()) error=4;
+        else if (action==UX_ACT_RECIPE && em.count && !em_demand_load(v.index)) error=2;
+        else {
+            bool saved=false;
+            if (kind==1) saved=ux_save(mode,v,true,&committed);
+            else if (kind==2) saved=v060_cfg_save_extra(&committed);
+            else saved=v060_cfg_save_ux2(mode,&committed);
+            if (saved) error=0;
+            else if (committed) error=3;
+            else if (!ux_power()) error=4;
+        }
+        m3_unlock(true);
+    }
+    if (committed && ticket()) {
+        atomic_store(&em.options,em_pack(v));
+        ux.mode=mode;
+        v060_sync_gates();
+        z5_add(&ux.saves,1);
+    }
+    ux.error=error;
+    ux.request=0;
+    wave_notify();
+}
+#else
     UxConfig cfg;
     EmuConfig ec;
     char path[]="A:\\FENESTRA\\UX.CFG",film[]="A:\\FENESTRA\\EMULORA.CFG";
@@ -110,6 +202,7 @@ static void ux_tick(void) {
     ux.request=0;
     wave_notify();
 }
+#endif
 #else
 static bool ux_read_cfg(const char *path,UxConfig *cfg) {
     unsigned n=0;

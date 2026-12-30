@@ -44,6 +44,10 @@ static void ux_scene_locked(unsigned idx,uintptr_t ctx) {
     for (unsigned i=0;i<s->count;i++) {
         unsigned id=ux_control(s,s->first+i);
         if (id<0x27f2 || id>0x4b0a) return;
+#ifdef Z5_V060
+        /* E1 dedicated Picture Control (Morning, ctrl 0x2B4F/0x2EFD) stays visible under UX_HIDE */
+        if ((id==0x2b4fu || id==0x2efdu) && v060_e1_is_armed()) continue;
+#endif
         if (enabled ? !mask[id-0x27f2] : !!(ux.hidden[idx]&(1u<<i))) {
             ids[n++]=id;
             owned|=1u<<i;
@@ -212,11 +216,21 @@ static void ux_project_locked(uintptr_t *x,unsigned site,bool enabled) {
             uintptr_t row=model+16*i;
             if (UX_U(row+4)!=base+i) return;
             ux.visible[i]=UX_B(row+11);
+#ifdef Z5_V060
+            bool hide_row=(i>=11 && i<=30) && !(i==12 && v060_e1_is_armed());
+            if (!panel || hide_row || !ux.visible[i]) continue;
+#else
             if (!panel || (i>=11 && i<=30) || !ux.visible[i]) continue;
+#endif
             if (UX_U(row)!=UX_U(UX_ROWS_BASE+44*i+24)) return;
             memcpy(ux.compact[n++],(const void *)(UX_ROWS_BASE+44*i),44);
         }
-        for (unsigned i=11;i<=30;i++) UX_B(model+16*i+11)=0;
+        for (unsigned i=11;i<=30;i++) {
+#ifdef Z5_V060
+            if (i==12 && v060_e1_is_armed()) continue;
+#endif
+            UX_B(model+16*i+11)=0;
+        }
         ux.model=model;
         if (panel) {
             for (unsigned i=0;i<4;i++) {

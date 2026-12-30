@@ -10,7 +10,14 @@
  * The supervisor owns begin/end. Z7 must also enter through this arbiter.
  * "park" succeeds only after detachment, last reader AND actual free. */
 enum { P0_FLOOR=7864320, P0_MODEL=1588736, P0_SCOPE_BYTES=687896, P0_WIRELESS_BYTES=262144,
-       P0_RESERVE=128, P0_IDLE=0, P0_SCAN, P0_SCOPE, P0_SWAP, P0_TRANSITION, P0_WIRELESS };
+#ifdef Z5_V060
+       P0_EMULORA_BYTES=131072, P0_LONGEXP_BYTES=403200,
+#endif
+       P0_RESERVE=128, P0_IDLE=0, P0_SCAN, P0_SCOPE, P0_SWAP, P0_TRANSITION, P0_WIRELESS
+#ifdef Z5_V060
+       , P0_EMULORA_POST, P0_LONGEXP
+#endif
+};
 typedef struct {
     _Atomic unsigned owner;
     unsigned epoch;
@@ -30,11 +37,35 @@ static inline bool pool0_claim(Pool0 *p,unsigned from,unsigned to) {
     return z5_compare32(&p->owner,&from,to);
 }
 static inline bool pool0_idle_use(Pool0 *p,unsigned use) {
-    return (use==P0_SCAN || use==P0_SCOPE || use==P0_WIRELESS) && pool0_claim(p,0,use);
+    return (use==P0_SCAN || use==P0_SCOPE || use==P0_WIRELESS
+#ifdef Z5_V060
+            || use==P0_EMULORA_POST || use==P0_LONGEXP
+#endif
+           ) && pool0_claim(p,0,use);
 }
 static inline bool pool0_idle_release(Pool0 *p,unsigned use) {
-    return (use==P0_SCAN || use==P0_SCOPE || use==P0_WIRELESS) && pool0_claim(p,use,P0_IDLE);
+    return (use==P0_SCAN || use==P0_SCOPE || use==P0_WIRELESS
+#ifdef Z5_V060
+            || use==P0_EMULORA_POST || use==P0_LONGEXP
+#endif
+           ) && pool0_claim(p,use,P0_IDLE);
 }
+#ifdef Z5_V060
+static inline bool pool0_emulora_begin(Pool0 *p,unsigned remaining) {
+    if (remaining<P0_FLOOR+P0_EMULORA_BYTES+P0_RESERVE) return false;
+    return pool0_idle_use(p,P0_EMULORA_POST);
+}
+static inline bool pool0_emulora_end(Pool0 *p) {
+    return pool0_idle_release(p,P0_EMULORA_POST);
+}
+static inline bool pool0_longexp_begin(Pool0 *p,unsigned remaining) {
+    if (remaining<P0_FLOOR+P0_LONGEXP_BYTES+P0_RESERVE) return false;
+    return pool0_idle_use(p,P0_LONGEXP);
+}
+static inline bool pool0_longexp_end(Pool0 *p) {
+    return pool0_idle_release(p,P0_LONGEXP);
+}
+#endif
 static inline bool pool0_wireless_begin(Pool0 *p,unsigned remaining) {
     if (remaining<P0_FLOOR+P0_WIRELESS_BYTES+P0_RESERVE) return false;
     return pool0_idle_use(p,P0_WIRELESS);

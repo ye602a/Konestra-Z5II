@@ -6,7 +6,9 @@
 #ifdef Z5_V052
 #include "batt_hud.h"
 
+#ifndef Z5_V060
 static BattHudState batt_hud;
+#endif
 
 /* Clean & Invalidate to PoC (DC CIVAC): never discards dirty Nikon GUI/OSD
  * pixels in the adjacent partial cache lines [0..7] or [76..127]! */
@@ -44,6 +46,7 @@ static bool batt_hud_in_liveview(void) {
     return cur == 0xa028f9fc0ull + 96u * 1590u;
 }
 
+#ifndef Z5_V060
 /* DU1 (0x15484000) drives BOTH LCD (1024x682, dev=1) and EVF (1280x960, dev=4).
  * DU0 (0x15480000) is HDMI and is NEVER probed. */
 static bool batt_hud_probe_surface(BattHudSurface *out) {
@@ -110,4 +113,5 @@ static void batt_hud_tick_1hz(void) {
     (void)batt_hud_paint_surface(&batt_hud, &surf, pct, external, valid,
                                  batt_hud_dcache_civac, batt_hud_dcache_cvac);
 }
+#endif
 #endif

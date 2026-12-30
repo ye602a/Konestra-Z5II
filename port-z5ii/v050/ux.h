@@ -4,7 +4,16 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
-#ifdef Z5_V052
+#ifdef Z5_V060
+enum { UX_KEYS=1, UX_HIDE=2, UX_LUT=4, UX_GUIDE=8, UX_GUIDE_MASK=24, UX_BATT_HUD=32,
+       UX_FOCAL_HUD=64, UX_ALL=127, UX_MAGIC=0x31355855, UX_TABLE=0x31354132, UX_CFG_VERSION=1,
+       UX_ACT_KEYS=0, UX_ACT_HIDE, UX_ACT_PREVIEW, UX_ACT_GUIDES, UX_ACT_RECIPE,
+       UX_ACT_STRENGTH, UX_ACT_TONE, UX_ACT_WARMTH, UX_ACT_BIND, UX_ACT_BATT_HUD,
+       UX_ACT_PC_ENTRY, UX_ACT_HALATION, UX_ACT_GRAIN, UX_ACT_DATE, UX_ACT_WAV,
+       UX_ACT_FOCAL_HUD, UX_ACT_GRID9, UX_ACT_LONGEXP, UX_ACT_FOCUSBOX,
+       UX_ACT_USBC, UX_ACT_NO_DX, UX_ACT_HL_METER, UX_ACT_FN3,
+       UX_ACTIONS };
+#elif defined(Z5_V052)
 enum { UX_KEYS=1, UX_HIDE=2, UX_LUT=4, UX_GUIDE=8, UX_GUIDE_MASK=24, UX_BATT_HUD=32,
        UX_ALL=63, UX_MAGIC=0x31355855, UX_TABLE=0x31354132, UX_CFG_VERSION=1,
        UX_ACT_KEYS=0, UX_ACT_HIDE, UX_ACT_PREVIEW, UX_ACT_GUIDES, UX_ACT_RECIPE,
@@ -28,7 +37,11 @@ static inline bool ux_valid_table(const UxTable *t) {
 }
 static inline unsigned ux_next(unsigned mode,unsigned row) {
     if (row<3) return mode^(1u<<row);
-#ifdef Z5_V052
+#ifdef Z5_V060
+    if (row==UX_ACT_BATT_HUD) return mode^UX_BATT_HUD;
+    if (row==UX_ACT_FOCAL_HUD) return mode^UX_FOCAL_HUD;
+    return mode;
+#elif defined(Z5_V052)
     if (row==UX_ACT_BATT_HUD) return mode^UX_BATT_HUD;
     return (mode&~(unsigned)UX_GUIDE_MASK)|(((mode&UX_GUIDE_MASK)+UX_GUIDE)&UX_GUIDE_MASK);
 #else
@@ -79,6 +92,9 @@ unsigned ux_mode(void);
 #ifdef Z5_V052
 unsigned ux_options(void);
 const char *ux_recipe_name(bool active);
+#ifdef Z5_V060
+unsigned ux_recipe_count(void);
+#endif
 void wave_notify(void);
 #endif
 unsigned ux_pending(void);

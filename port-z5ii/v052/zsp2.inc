@@ -104,6 +104,10 @@ static enum zsp_result read_zsp2(struct zsp_work *w,const struct zsp_base *base,
     m->parameter_crc=le(h+12);
     m->header_crc=le(h+252);
     m->body_crc=~s.crc;
+#ifdef Z5_V060
+    m->payload_bytes=ZSP_MODEL;
+    m->straight_barrel=0;
+#endif
     return Z_OK;
 }
 bool v052_rank_valid(const uint8_t *p,const uint8_t *ref) {

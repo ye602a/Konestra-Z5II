@@ -273,6 +273,9 @@ static enum zsp_result stream_model(struct stream *s,struct zsp_data *d,const st
 #endif
 #ifdef Z5_V052
 #include "../v052/zsp2.inc"
+#ifdef Z5_V060
+#include "../v052/sb_validate.inc"
+#endif
 #endif
 static enum zsp_result fields(struct stream *s, struct zsp_work *w,
                               const struct zsp_base *base, uint32_t idcrc) {
@@ -389,7 +392,16 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
 #ifdef Z5_V052
     if (!base || !base->model || !w->data.stage) return Z_DENIED;
     if (zsp_equal(h,"ZSP2",4)) return read_zsp2(w,base,in,h);
+#ifdef Z5_V060
+    if (zsp_equal(h,"ZSB1",4)) return read_zsb1(w,in,h);
+#endif
     legacy=zsp_equal(h,"Z8M1",4);
+#ifdef Z5_V060
+    if (legacy) {
+        if (le(h+60)!=zsp_crc(h,60)) return Z_CRC;
+        if (le(h+12)==1u) return read_z8m1_sb(w,in,h);
+    }
+#endif
 #endif
     if (le(h+60)!=zsp_crc(h,60)) return Z_CRC;
     m->af[0]=2; m->af[3]=3;
@@ -424,6 +436,10 @@ enum zsp_result zsp_read(struct zsp_work *w, const struct zsp_base *base,
 #ifdef Z5_V052
     m->header_crc=le(h+60);
     m->parameter_crc=~s.crc;
+#ifdef Z5_V060
+    m->payload_bytes=ZSP_MODEL;
+    m->straight_barrel=0;
+#endif
     if (w->data.full) m->body_crc=zsp_crc(w->data.stage,ZSP_MODEL);
     if (legacy) m->item.id_crc=m->parameter_crc;
 #endif

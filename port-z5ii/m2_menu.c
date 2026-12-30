@@ -15,6 +15,9 @@
 static void refresh_power(void);
 #include "session.h"
 #include "z5_slim_menu_text.h"
+#ifdef Z5_V060
+#include "v060/v060_runtime.h"
+#endif
 static _Atomic uintptr_t *callback;
 
 #define READ(a) (*(volatile uintptr_t *)(uintptr_t)(a))
@@ -31,7 +34,16 @@ enum {
 #endif
     LABEL_ROW=LABEL_FIRST+Z5_MODULES,
     ID_ENTRY=0x7ffe, ID_MODULE=0x7f70, ID_BACK=0x7ff3, ID_ACTION=0x7fa0,
-#if defined(Z5_WAVE1) && defined(Z5_V052)
+#if defined(Z5_WAVE1) && defined(Z5_V060)
+    LABEL_VALUE=LABEL_ROW+FX_NATIVE_ROWS,
+    LABEL_HOME=LABEL_VALUE+FX_NATIVE_ROWS,
+    LABEL_AF_VAL=LABEL_HOME+8,
+    LABEL_FILM=LABEL_AF_VAL+1,
+    LABEL_SHOOT_VAL=LABEL_FILM+1,
+    LABEL_WD_VAL=LABEL_SHOOT_VAL+1,
+    LABEL_SYS_VAL=LABEL_WD_VAL+1,
+    LABEL_END=LABEL_SYS_VAL+1,
+#elif defined(Z5_WAVE1) && defined(Z5_V052)
     LABEL_VALUE=LABEL_ROW+FX_NATIVE_ROWS,
     LABEL_HOME=LABEL_VALUE+FX_NATIVE_ROWS,
     LABEL_FILM=LABEL_HOME+8,
@@ -273,9 +285,15 @@ static bool installed; /* protected by the native GUI mutex */
 static void text(int32_t language,int32_t id,const uint16_t **p,uint32_t *n) {
 #ifdef Z5_V050
     if ((unsigned)id<N) {
+#ifdef Z5_V060
+        if (!stopped() && v050_running() && v060_e1_text_utf16(language,id,p,n)) return;
+#endif
         ((void (*)(int32_t,int32_t,const uint16_t **,uint32_t *))0x401f8048)(language,id,p,n);
         return;
     }
+#ifdef Z5_V060
+    if (v060_help_resolve(language,id,!stopped() && v050_running(),p,n)) return;
+#endif
     if ((unsigned)id-N>=Z5_SLOTS || stopped() || !v050_running()) {
         static const uint16_t blank;
         if (p) *p=&blank;
@@ -766,7 +784,12 @@ static FxResult child_page(unsigned index) {
     entries[rows-1]=(FxNativeEntry){LABEL_BACK,ID_BACK,0,0,(uintptr_t)go_back,ZUI_MAIN};
     memset(&ui->child,0,sizeof ui->child);
     FxResult r=fx_native_menu_build(&ui->child,&ui->profile,ZUI_HELLO,LABEL_HOME+index,entries,rows,callbacks);
-#ifdef Z5_V052
+#ifdef Z5_V060
+    if (r==FX_OK) {
+        navigation(&ui->child,ZUI_MAIN,true);
+        wave_descriptors(&ui->child,index);
+    }
+#elif defined(Z5_V052)
     if (r==FX_OK) {
         wave_descriptors(&ui->child,index);
         navigation(&ui->child,ZUI_MAIN,true);
@@ -1149,7 +1172,10 @@ static FxResult build_pages(void) {
         .back_event=689, .select_events={690,695,715,730}, .stay=ZUI_MENU_STAY_SELECTOR,
         .back=ZUI_SETUP_PAGE_ID
     };
-#ifdef Z5_M3_SD
+#ifdef Z5_V060
+    _Static_assert(LABEL_END==V060_LABEL_DYN_END,"v0.6.0 dynamic text slot alignment");
+    if (n+3>=FX_NATIVE_EVENTS) return FX_BOUNDS;
+#elif defined(Z5_M3_SD)
     if (n+2>=FX_NATIVE_EVENTS) return FX_BOUNDS;
 #else
     if (n+1>=FX_NATIVE_EVENTS) return FX_BOUNDS;
@@ -1187,7 +1213,18 @@ static FxResult build_pages(void) {
     if (r!=FX_OK) return r;
     navigation(&ui->main,ZUI_SETUP_PAGE_ID,false);
 #ifdef Z5_WAVE1
-#ifdef Z5_V052
+#ifdef Z5_V060
+    for (unsigned j=0;j<main_count;j++) {
+        FxNativeEvent *ev=ui->main.handlers[j];
+        ev[n+1]=ev[n];
+        ev[n]=(FxNativeEvent){Z5_SCENE_EVENT,(uintptr_t)wave_scene_or_repaint,0,ZUI_MENU_STAY_SELECTOR};
+        if (j==W_SAFE) {
+            ev[n+2]=ev[n+1];
+            ev[n+1]=(FxNativeEvent){677,(uintptr_t)wave_safe_released,0,ZUI_MENU_STAY_SELECTOR};
+        }
+    }
+    wave_descriptors(&ui->main,V060_HOME_COUNT);
+#elif defined(Z5_V052)
     wave_descriptors(&ui->main,W_HOME_COUNT);
     for (unsigned j=0;j<main_count;j++) {
         FxNativeEvent *ev=ui->main.handlers[j];
@@ -1221,7 +1258,14 @@ static FxResult build_pages(void) {
     memcpy(ui->events+1, events, S*sizeof(*events));
     ui->rows[0] = *tmpl;
     ui->rows[0].word[0] = LABEL_MAIN;
+#ifdef Z5_V060
+    v060_clear_template_bit80((V060NativeRow *)&ui->rows[0]);
+    v060_set_row_help((V060NativeRow *)&ui->rows[0], (uint32_t)V060_LABEL_HELP_BASE + (uint32_t)V060_H_SETUP_ENTRY);
+    (void)v060_append_help_event((V060NativeEvent *)ui->entry, ui->terminal,
+                                 (uintptr_t)v060_menu_help_cond_setup);
+#else
     ui->rows[0].word[2] = 65535u;
+#endif
     ui->rows[0].word[6] = ID_ENTRY;
     ui->events[0] = (uintptr_t)ui->entry;
     ui->setup.rows = (uintptr_t)ui->rows;
@@ -1258,7 +1302,16 @@ static bool v050_root(FxNativePage *cur) {
 }
 static bool v050_dormant(FxNativePage *cur,FxNativePage *setup) {
     FxNativePage *main=SLOT(ZUI_MAIN),*child=SLOT(ZUI_HELLO);
+#ifdef Z5_V060
+    if (v060_dormant_blocks_unpublish((const V060NativePage *)cur,
+                                      (const V060NativePage *)setup,
+                                      (const V060NativePage *)main,
+                                      (const V060NativePage *)child,
+                                      (const V060NativePage *)SLOT(Z5_C120_HELP_PAGE_ID)))
+        return false;
+#else
     if (cur==setup || cur==main || cur==child) return false;
+#endif
 #ifdef Z5_WAVE1
     if (ux_pc_busy((uintptr_t)cur)) return false;
 #endif
@@ -1283,6 +1336,9 @@ unsigned v050_unpublish(void) {
         READ(ZUI_TEXT_ATTR_ROOT)==(uintptr_t)ui->bank->attributes) {
 #ifdef Z5_WAVE1
         if (!ux_gui_detach(v050_root(cur))) { unlock(); return 0; }
+#endif
+#ifdef Z5_V060
+        v060_gui_on_unpublish();
 #endif
         setup->descriptor=ZUI_SETUP_DESCRIPTOR;
         *SLOT(ZUI_MAIN)=old_main;

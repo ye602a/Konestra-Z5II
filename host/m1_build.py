@@ -118,7 +118,9 @@ def companion(out, loader, recipe, profile, *, _check_installed=False):
         # Changes to the reader or fixed veneers must invalidate the NOR tag.
         slim_reader = v050.reader(out,profile)
         low = b""
-        if profile in v050.v052.UNITS:
+        if profile in v050.v060.UNITS:
+            low, layout = v050.v060.low(out)
+        elif profile in v050.v052.UNITS:
             low, layout = v050.v052.low(out)
         slim_tail = v050.tail(out,profile)
         tag = "v5-" + hashlib.sha256(loader + profile.encode() + slim_reader.read_bytes()
@@ -258,9 +260,9 @@ SECTIONS {
             probe, metadata = companion(out, loader, recipe, profile, _check_installed=True)
             if hashlib.sha256(probe).hexdigest() == pinned:
                 return probe, metadata
-    if profile in v050.v052.UNITS:
+    if profile in v050.UNIFIED:
         image = image.ljust(0x7000, b"\0") + low
-    return image, dict(**({"v052":layout} if profile in v050.v052.UNITS else {}),
+    return image, dict(**({"v052":layout} if profile in v050.UNIFIED else {}),
                        **({"ipu": ipu} if m4 else {}), schema="fenestra-z5ii.m1-fragment/v1", profile=profile, build_tag=tag,
                        firmware=recipe["firmware"], origin=hex(ORIGIN), control=recipe["control"],
                        fragment_sha256=hashlib.sha256(image).hexdigest(), hooks=hooks,

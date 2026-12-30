@@ -106,7 +106,15 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
         return E7_BUSY;
     }
     void *stage=pool0_begin(&pool0,&af_ops,accepted);
-    if (!stage) { af_parked=0; return E7_BUSY; }
+    if (!stage) {
+        af_parked=0;
+#ifdef Z5_V060
+        if (atomic_load(&pool0.owner)==P0_IDLE &&
+            z5_pool_remaining()<P0_FLOOR+P0_MODEL+P0_RESERVE)
+            t->token=Z_DEFERRED;
+#endif
+        return E7_BUSY;
+    }
     t->work.data.stage=stage;
     t->work.data.full=true;
     unsigned tail=z5_pool_remaining();
@@ -125,9 +133,16 @@ static int32_t af_prepare(void *ctx,const E7Plan *plan,E7Prepared **out) {
     if (!rc && !ticket()) rc=Z_CANCELED;
     if (rc) { t->token=rc; af_release(ctx,t); return E7_REJECT; }
     af_ranked=rank!=0;
+#ifdef Z5_V060
+    af_stage_len=m->payload_bytes ? m->payload_bytes:ZSP_MODEL;
+    af_owner->fk.staging_raw=stage;
+    af_owner->fk.candidate_crc=m->body_crc;
+    slim.offset=af_stage_len;
+#else
     af_owner->fk.staging_raw=stage;
     af_owner->fk.candidate_crc=m->body_crc;
     slim.offset=ZSP_MODEL;
+#endif
     memcpy(slim.model_sha,t->work.data.digest,32);
     return E7_OK;
 }
@@ -193,11 +208,20 @@ static int32_t af_compare(void *ctx,E7Prepared *t,uint64_t deadline,uint32_t *re
     // restore ROM, never attempt apply() with a missing staging allocation.
     if (t->rebind) {
         M5State *m=&af_owner->m;
+#ifdef Z5_V060
+        uint32_t live_n=af_loaded.payload_bytes ? af_loaded.payload_bytes:FK_PAYLOAD;
+        if (!(t->previous&M5_FURRY) || m->diag.hs!=M5_RX5 || !m->profile ||
+            af_loaded.body_crc!=m->diag.model_crc || !headers_match(live_n) ||
+            zsp_crc(NC_BODY,live_n)!=af_loaded.body_crc ||
+            zsp_crc((const uint8_t *)M5_BA,0x80000)!=m->diag.image_crc ||
+            !m5_valid(m,t->epoch) || af_clock()>=deadline) return E7_UNCERTAIN;
+#else
         if (!(t->previous&M5_FURRY) || m->diag.hs!=M5_RX5 || !m->profile ||
             af_loaded.body_crc!=m->diag.model_crc || !headers_ok() ||
             zsp_crc(NC_BODY,FK_PAYLOAD)!=af_loaded.body_crc ||
             zsp_crc((const uint8_t *)M5_BA,0x80000)!=m->diag.image_crc ||
             !m5_valid(m,t->epoch) || af_clock()>=deadline) return E7_UNCERTAIN;
+#endif
     }
     *result=t->rebind ? E7_MATCH:E7_DIFFERENT;
     return E7_OK;
@@ -361,6 +385,16 @@ static void af_request(unsigned request) {
             m3_unlock(true);
         } else rc=Z_VOLATILE;
     }
+#ifdef Z5_V060
+    else if (rc==Z_DEFERRED && request<=9) {
+        /* Steady-state Pool 0 < ~9.05 MiB: persist target slot to AF.CFG so
+         * the next cold boot applies it cleanly before LiveView/U137 allocates. */
+        if (m3_lock(true)) {
+            if (!save_slot(slot)) rc=Z_VOLATILE;
+            m3_unlock(true);
+        } else rc=Z_BUSY;
+    }
+#endif
     zsp_log.result=rc;
     zsp_log.request=0;
 }

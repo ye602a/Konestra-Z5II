@@ -117,6 +117,23 @@ static bool test_lookup(void) {
     return true;
 }
 #endif
+#ifdef Z5_V060
+#include "emulora_2a.h"
+#include "../v060/v060_runtime.h"
+static bool v060_e1_is_armed(void);
+static void v060_sync_gates(void);
+static void v060_cfg_restore_all(unsigned *mode_io);
+static int  v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *v_io);
+static bool v060_cfg_save_ux2(unsigned mode, bool *committed);
+static bool v060_cfg_save_extra(bool *committed);
+static bool v060_boot_init(void);
+static void v060_boot_mount_font(void);
+static void v060_du1_tick_1hz(void);
+static void v060_supervisor_tick(void);
+static void v060_pause_standby(void);
+static bool v060_rearm_after_wake(void);
+static void v060_shutdown_retire(void);
+#endif
 #ifdef Z5_WAVE1
 #include "wave.inc"
 #endif
@@ -141,6 +158,9 @@ static bool configure(void) {
     atomic_store(W(0x750),1);
 #ifdef Z5_V052
     if (!af_install()) return false;
+#endif
+#ifdef Z5_V060
+    if (!v060_boot_init()) return false;
 #endif
 #if defined(Z5_WAVE1) && !defined(Z5_V052)
     /* Read only. The GUI publishes both routes after it owns the pages. */
@@ -398,6 +418,9 @@ static bool dev_clear(void) {
 #ifdef Z5_V052
 #include "batt_hud.inc"
 #include "webdrop.inc"
+#ifdef Z5_V060
+#include "../v060/v060_runtime.inc"
+#endif
 extern unsigned v050_unpublish(void);
 extern unsigned v050_rearm_menu(void);
 static bool v050_rearm_routes(void) {
@@ -413,6 +436,9 @@ static bool v050_rearm_routes(void) {
     if (!atomic_load(&format_requested) &&
         atomic_load(PTR(V051_ROUTE))!=(uintptr_t)ux_route &&
         !v050_arm(PTR(V051_ROUTE),(uintptr_t)ux_route)) return false;
+#ifdef Z5_V060
+    if (!v060_rearm_after_wake()) return false;
+#endif
     return v050_rearm_menu()!=0;
 }
 #else
@@ -428,7 +454,11 @@ static void flush_task(void *unused) {
         uint32_t stop_req=atomic_load(W(0x6a8));
         if (stop_req==2u) break;
         if (stop_req==1u) {
+#ifdef Z5_V060
+            v060_pause_standby();
+#else
             batt_hud_wipe();
+#endif
             wd_pause_standby();
             if (atomic_load(&settings)&M3_PENDING) {
                 if (v050_window(W(0x6d8),now_ms(),&since,usable(guard),true)) z5_add(&slim.recovered,1);
@@ -490,7 +520,9 @@ static void flush_task(void *unused) {
         uint64_t now=now_ms();
         if (now-last>=1000u) {
             (void)z5_power_poll_task_update(&z5_power_cache,&power_source);
-#ifdef Z5_V052
+#ifdef Z5_V060
+            v060_du1_tick_1hz();
+#elif defined(Z5_V052)
             batt_hud_tick_1hz();
 #endif
             last=now;
@@ -528,6 +560,9 @@ static void flush_task(void *unused) {
 #ifdef Z5_V052
             m3_unlock(true);
             if (ticket()) initial_slot();
+#ifdef Z5_V060
+            if (ticket()) v060_boot_mount_font();
+#endif
 #else
             if (ticket()) initial_slot();
             m3_unlock(true);
@@ -547,6 +582,9 @@ static void flush_task(void *unused) {
 #endif
 #ifdef Z5_V052
         wd_tick();
+#endif
+#ifdef Z5_V060
+        v060_supervisor_tick();
 #endif
         if (atomic_load(W(0x6d8))) continue;
         if (!ticket()) {
@@ -572,7 +610,10 @@ static void flush_task(void *unused) {
         if (fx_port_task_delay_ticks(25)!=FX_OK) break;
     }
     atomic_store(&slim.stop,1);
-#ifdef Z5_V052
+#ifdef Z5_V060
+    v060_shutdown_retire();
+    wd_shutdown_drain();
+#elif defined(Z5_V052)
     batt_hud_wipe();
     wd_shutdown_drain();
 #endif

@@ -143,6 +143,75 @@ static __attribute__((noinline)) bool af_install(void) {
            v050_arm(PTR(V52_SNAPSHOT),(uintptr_t)af_snapshot) &&
            v050_arm(PTR(V52_OWNER),(uintptr_t)r);
 }
+#ifdef Z5_V060
+static bool af_ranked;
+static uint32_t af_stage_len=FK_PAYLOAD;
+static uint32_t af_live_len=FK_PAYLOAD;
+static bool af_readback(const volatile uint8_t *dst,const uint8_t *src,unsigned n) {
+    for (unsigned i=0;i<n;i++) if (dst[i]!=src[i]) return false;
+    return true;
+}
+static inline uint32_t af_align16(uint32_t n) { return (n+15u)&~15u; }
+static inline bool af_len_ok(uint32_t n) {
+    return n>=0x20u && n<=FK_PAYLOAD && !(n&1u) && af_align16(FK_HEADER+n)<=0x178280u;
+}
+static void af_build_header(uint8_t out[FK_HEADER],uint32_t payload_len) {
+    const uint8_t *rom_hdr=ROM_BODY-FK_HEADER;
+    for (unsigned i=0;i<FK_HEADER;i++) out[i]=rom_hdr[i];
+    uint32_t total_len=af_align16(FK_HEADER+payload_len);
+    for (unsigned i=0;i<4;i++) {
+        out[0x20+i]=(uint8_t)(payload_len>>(8*i));
+        out[0x28+i]=(uint8_t)(total_len>>(8*i));
+    }
+}
+static bool headers_match(uint32_t payload_len) {
+    if (!af_len_ok(payload_len)) return false;
+    uint8_t want[FK_HEADER];
+    af_build_header(want,payload_len);
+    return af_readback(NC_BODY-FK_HEADER,want,FK_HEADER);
+}
+static bool headers_ok(void) {
+    return headers_match(af_live_len);
+}
+static int m5_copy(Resident *r,unsigned mode) {
+    struct fk_control *c=&r->fk;
+    bool on=mode==M5_ON;
+    uint32_t target_len=on ? af_stage_len:FK_PAYLOAD;
+    const uint8_t *model=on ? c->staging_raw:ROM_BODY;
+    const uint8_t *rom=(const uint8_t *)M5_ROM;
+    const uint8_t *rank=on && af_ranked ? c->staging_raw+ZSP_STAGE+4:rom+0x3e3ac;
+    uint8_t *ba=(uint8_t *)M5_BA;
+    uint8_t *nc_hdr=NC_BODY-FK_HEADER;
+    if (!model || !af_len_ok(target_len) || (on && !headers_ok()) || !(M5_RESET&1) || M5_READY ||
+        M5_LOAD(r->m.diag.owner)!=1 || !quiet(c,LOAD(c->ipu.seq))) return 0;
+    uint32_t total_len=af_align16(FK_HEADER+target_len);
+    uint32_t aligned_body=total_len-FK_HEADER;
+    uint32_t tail_zero=aligned_body-target_len;
+    static const uint8_t zeros[16]={0};
+    uint8_t hdr[FK_HEADER];
+    af_build_header(hdr,target_len);
+    m5_write(ba,rom,0x80000);
+    if (on && af_ranked) m5_write(ba+0x3e3ac,rank,ZSP_RANK);
+    m5_sync(M5_BA,0x80000);
+    m5_write(nc_hdr,hdr,FK_HEADER);
+    m5_write(NC_BODY,model,target_len);
+    if (tail_zero) m5_write(NC_BODY+target_len,zeros,tail_zero);
+    m5_sync(M5_MODEL-FK_HEADER,total_len);
+    r->m.diag.writes=0x80000+total_len+(on && af_ranked ? ZSP_RANK:0);
+    if (!af_readback(nc_hdr,hdr,FK_HEADER) ||
+        !af_readback(NC_BODY,model,target_len) ||
+        (tail_zero && !af_readback(NC_BODY+target_len,zeros,tail_zero)) ||
+        !af_readback(ba,rom,0x3e3ac) || !af_readback(ba+0x3e3ac,rank,ZSP_RANK) ||
+        !af_readback(ba+0x3e3ac+ZSP_RANK,rom+0x3e3ac+ZSP_RANK,0x80000-0x3e3ac-ZSP_RANK))
+        return 0;
+    af_live_len=target_len;
+    r->m.diag.model_crc=zsp_crc(NC_BODY,target_len);
+    r->m.diag.image_crc=zsp_crc(ba,0x80000);
+    M5_DSB();
+    return (M5_RESET&1) && (on ? (r->m.diag.model_crc==c->candidate_crc)
+                               : (r->m.diag.model_crc==zsp_crc(ROM_BODY,FK_PAYLOAD)));
+}
+#else
 static bool headers_ok(void) {
     return zsp_equal(NC_BODY-FK_HEADER,ROM_BODY-FK_HEADER,FK_HEADER);
 }
@@ -177,6 +246,7 @@ static int m5_copy(Resident *r,unsigned mode) {
     M5_DSB();
     return (M5_RESET&1) && (!on || r->m.diag.model_crc==c->candidate_crc);
 }
+#endif
 #define __atomic_exchange_n(p,n,order) z5_take((_Atomic unsigned *)(p),n)
 #define __atomic_add_fetch(p,n,order) z5_add((_Atomic unsigned *)(p),n)
 #include "phases.inc"

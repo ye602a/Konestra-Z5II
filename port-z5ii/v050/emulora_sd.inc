@@ -57,8 +57,40 @@ static void em_title(char *dst,const char *src,unsigned n,unsigned index) {
         dst[6]=(char)('0'+(index+1)%10);
     }
 }
-/* At most sixteen validated entries. Invalid files consume no slots. */
+/* At most EM_LIMIT validated entries. Invalid files consume no slots. */
 static char em_names[EM_LIMIT][EM_NAME];
+#ifdef Z5_V060
+static char em_aliases[EM_LIMIT][EM_NAME];
+static bool em_from_dir;
+static bool em_demand_load(unsigned idx) {
+    if (idx>=em.count) return false;
+    if (!em_from_dir) {
+        char legacy[]="A:\\FENESTRA\\PHOTO.2A";
+        legacy[0]=z5_drive;
+        if (em_read(legacy)) return false;
+        ux.custom=em_stage.table;
+        return true;
+    }
+    char dir[]="A:\\FENESTRA\\EMULORA";
+    char path[sizeof dir+EM_NAME];
+    dir[0]=z5_drive;
+    memcpy(path,dir,sizeof dir);
+    path[sizeof dir-1]='\\';
+    unsigned n=0;
+    while (em_names[idx][n] && n<EM_NAME-1) n++;
+    memcpy(path+sizeof dir,em_names[idx],n+1);
+    int res=em_read(path);
+    if (res==1 && em_aliases[idx][0]) {
+        unsigned m=0;
+        while (em_aliases[idx][m] && m<EM_NAME-1) m++;
+        memcpy(path+sizeof dir,em_aliases[idx],m+1);
+        res=em_read(path);
+    }
+    if (res) return false;
+    ux.custom=em_stage.table;
+    return true;
+}
+#endif
 static bool em_before(const char *a,const char *b) {
     while (*a && em_upper(*a)==em_upper(*b)) { a++; b++; }
     return em_upper(*a)<em_upper(*b);
@@ -96,11 +128,22 @@ __attribute__((noinline)) bool ux_load_lut(void) {
             unsigned j=em.count;
             while (j && em_before(file,em_names[j-1])) {
                 memcpy(em_names[j],em_names[j-1],EM_NAME);
+#ifdef Z5_V060
+                memcpy(em_aliases[j],em_aliases[j-1],EM_NAME);
+#else
                 *ux_recipe(j)=*ux_recipe(j-1);
+#endif
                 j--;
             }
             memcpy(em_names[j],file,n+4);
+#ifdef Z5_V060
+            if (alt) memcpy(em_aliases[j],short_name,alt+4);
+            else em_aliases[j][0]=0;
+            if (j==0) ux.custom=em_stage.table;
+            em_from_dir=true;
+#else
             *ux_recipe(j)=em_stage.table;
+#endif
             if (++em.count==EM_LIMIT) { done=true; break; }
         }
         if (!owner_live() || FN(Z5_DIR_CLOSE,Close)(fd) || !done || !ticket()) return false;
@@ -111,6 +154,10 @@ __attribute__((noinline)) bool ux_load_lut(void) {
         if (em_read(legacy)) return false;
         ux.custom=em_stage.table;
         memcpy(em_names[0],"PHOTO.2A",9);
+#ifdef Z5_V060
+        em_aliases[0][0]=0;
+        em_from_dir=false;
+#endif
         em.count=1;
     }
     for (unsigned k=0;k<em.count;k++) {

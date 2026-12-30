@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Real P0+LI z5ii-qemu Cold-Boot E2E & 960x640 LCD Screenshot Suite for Konestra-Z5II v0.6.0.
+
+Runs 4 real P0+LI QEMU trials:
+  1. v060-release `ui-help-eject`:
+     - Chinese UI + 120-glyph U137 Slot 1 font pack + 32-slot EMULORA/*.2A + ZSP2 & ZSB1 cards
+     - Navigates Home -> AF -> Emulora -> Viewfinder -> Controls via real MCU keys
+     - Toggles real native W_PILL switches (writes UX.CFG v2 32B & V060.CFG 20B)
+     - Fires genuine Nikon 0x02DC '?' event -> opens real Nikon Page 7 [?] Help Popup
+     - Captures crisp 960x640 LCD PNGs into build/qemu_shots/
+     - Fires Hot Card Eject (SysC 27) WHILE Page 7 is open -> proves v050_dormant() SLOT(7) guard
+     - Closes Page 7 -> exits to LiveView root 1590 -> proves complete rollback & 0 slots left
+  2. v060-release `af-zsb1-deferred`:
+     - Cold boot S01 (V4.1_B ZSP2) -> live switch S02 (S05_C ZSB1) -> steady-state Z_DEFERRED (18)
+       saving AF.CFG -> Hot Card Eject exact Stock ROM CRC 0xA00B1350 restore
+  3. v060-release `af-deferred-reboot`:
+     - Cold reboot on the SAME exFAT SD image saved by Z_DEFERRED -> verifies S01 (V4.1_B) auto-active
+  4. v060-dev `dev-cold`:
+     - Cold boot v060-dev -> verifies 8 Home rows (with Dev & Diagnostics), Pool 0 >= 7.50 MiB,
+       U137 mounted, 0 faults, captures dev Home screenshot.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "emulation"))
+sys.path.insert(0, str(ROOT / "host"))
+
+import boot
+import card
+import m2_base
+import m2_exfat
+import m5a
+import menu
+import menu_replay as stock
+import native_menu
+import v050 as fw
+import zsp
+from build import ensure, sha
+from PIL import Image
+
+FLOOR = 7864320
+SHOT_DIR = ROOT / "build" / "qemu_shots"
+
+V60_CTRL_SLOTS = (0x7A0, 0x7A8, 0x7B0, 0x7B8, 0x7E0, 0x7E8, 0x7F0, 0x7F8)
+
+
+def pool(q) -> int:
+    handle = menu.ptr(q.words(0xA033664E0, 2))
+    ensure(menu.ddr(handle), "invalid Pool 0 handle")
+    value = menu.ptr(q.words(handle + 16, 2))
+    ensure(menu.ptr(q.words(0xA033664E0, 2)) == handle and 0 < value <= 0xB00000, "unstable pool")
+    return value
+
+
+def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Path, tag: str) -> dict:
+    """Capture a stable frozen QEMU scanout frame and save crisp 960x640 LCD crop."""
+    raw_png = raw_dir / f"{tag}_raw.png"
+    deadline = time.monotonic() + 18.0
+    frame = None
+    prev_sha = None
+    while time.monotonic() < deadline:
+        if raw_png.exists():
+            raw_png.unlink()
+        f = native_menu.frozen_frame(scanout_bin, live_path, raw_png)
+        if f and f["lit"] > 120000:
+            if prev_sha == f["sha256"]:
+                frame = f
+                break
+            prev_sha = f["sha256"]
+        time.sleep(0.25)
+    ensure(frame is not None, f"failed to capture stable scanout for {tag}")
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    with Image.open(raw_png) as im:
+        im = im.convert("RGB")
+        # Z5II scanout is 1280x960 with the native 960x640 LCD menu centered at (160,160)-(1120,800)
+        if im.size == (1280, 960):
+            lcd = im.crop((160, 160, 1120, 800))
+        else:
+            lcd = im.resize((960, 640), Image.Resampling.LANCZOS)
+        lcd.save(out_png, format="PNG", optimize=True)
+    print(f"  [SHOT] {out_png.name} (960x640, raw_lit={frame['lit']}, sha={frame['sha256'][:12]})", flush=True)
+    return frame
+
+
+def make_2a_recipe(seed: int) -> bytes:
+    """Build a valid 806-byte 2A51 film recipe for EMULORA/*.2A (rgb <= 4095, monotone)."""
+    # matrix[9]: identity 4096 on diagonal (<= 8191); h[6][32]: 512 neutral (<= 1023)
+    vals = [0] + [4096, 0, 0, 0, 4096, 0, 0, 0, 4096] + [512] * 192
+    for ch in range(3):
+        for i in range(65):
+            v = min(4095, i * 64 + (seed * 8 if ch == 0 and i > 0 else 0))
+            vals.append(v)
+    body = struct.pack("<397H", *vals)
+    crc = zlib.crc32(body) & 0xFFFFFFFF
+    return struct.pack("<4sII", b"2A51", len(body), crc) + body
+
+
+def read_exfat_fenestra_files(disk_path: Path) -> dict[str, bytes]:
+    found: dict[str, bytes] = {}
+    with disk_path.open("rb") as f:
+        f.seek(card.START * 512 + m2_exfat.HEAP + 3 * m2_exfat.CLUSTER)
+        directory = f.read(m2_exfat.CLUSTER)
+        for pos in range(0, len(directory), 32):
+            if not directory[pos]:
+                break
+            if directory[pos] != 0x85:
+                continue
+            entry = directory[pos : pos + 96]
+            nlen = entry[35]
+            name = entry[66 : 66 + 2 * nlen].decode("utf-16le", "replace")
+            cluster, size = struct.unpack_from("<IQ", entry, 52)
+            if cluster >= 2 and 0 < size <= 65536:
+                f.seek(card.START * 512 + m2_exfat.HEAP + (cluster - 2) * m2_exfat.CLUSTER)
+                found[name] = f.read(size)
+    return found
+
+
+class V060Trial(zsp.Trial):
+    def __init__(self, args, manifest, files, mode: int, shot_prefix: str):
+        super().__init__(args, manifest, files)
+        self.v60_mode = mode
+        self.shot_prefix = shot_prefix
+        self.initial_rx = 0
+        self.summary: dict = {}
+
+    def stage(self, images, manifest):
+        m2_base.Display.stage(self, images, manifest)
+        self._stage_responses(images)
+        self._stage_fixture(images, manifest["port"])
+
+    def _stage_responses(self, images):
+        from m5a_build import branch
+        image = bytearray(images["eg"])
+        entry = 0x401C9000
+        pos = entry - 0x40160000
+        with tempfile.TemporaryDirectory() as tmp:
+            elf = Path(tmp) / "responses.elf"
+            src = Path(__file__).with_name("v052_responses.c")
+            subprocess.run([
+                "clang-21", "--target=aarch64-none-elf", "-Oz", "-Wall", "-Werror",
+                "-ffreestanding", "-mgeneral-regs-only", "-nostdlib", "-fuse-ld=lld",
+                "-I", str(ROOT / "port-z5ii"), "-DM5_BUILD=0x05200001u",
+                f"-Wl,-Ttext={entry:#x},--defsym=rx_continue=0x40c9a5e8,-e,initial_rx",
+                str(src), "-o", str(elf),
+            ], check=True)
+            subprocess.run(["llvm-objcopy", "-O", "binary", str(elf), str(elf.with_suffix(".bin"))], check=True)
+            blob = elf.with_suffix(".bin").read_bytes()
+            listing = subprocess.check_output(["llvm-nm", "--defined-only", str(elf)], text=True).splitlines()
+            symbols = {name: int(a, 16) for a, _, name in (line.split() for line in listing)}
+        ensure(len(blob) <= 4096 and not any(image[pos : pos + 4096]), "anonymous reply space")
+        image[pos : pos + len(blob)] = blob
+        for site, original, dst in (
+            (0x40C9A5E4, 0x129BFFE8, "boot_return"),
+            (0x40C0C2A4, 0xD65F03C0, "cold_rx"),
+            (0x40C9AE24, 0xD65F03C0, "unavailable"),
+        ):
+            idx = site - 0x40160000
+            ensure(struct.unpack_from("<I", image, idx)[0] == original, "RX continuation")
+            struct.pack_into("<I", image, idx, branch(site, symbols[dst]))
+        self.initial_rx = symbols["initial_rx"]
+        images["eg"] = bytes(image)
+
+    def _stage_fixture(self, images, port):
+        entry = 0x401FC000
+        image = bytearray(images["eg"])
+        start = entry - 0x40160000
+        symbols = port["slim"]
+        base_sym = symbols["v050_format"]
+        ready_delta = symbols["slim"] + 160 - base_sym
+        slim_delta = symbols["slim"] - base_sym
+        power_delta = symbols["m3_power"] - base_sym
+        select_delta = symbols["zsp_select"] - base_sym
+        af_log = port["subjects"]["diag"] - base_sym
+        word, = struct.unpack_from("<I", image, start + 0x1004)
+        defines = [
+            f"-DV60_MODE={self.v60_mode}",
+            f"-DREADY_DELTA={ready_delta}",
+            f"-DSLIM_DELTA={slim_delta}",
+            f"-DPOWER_DELTA={power_delta}",
+            f"-DSELECT_DELTA={select_delta}",
+            f"-DAF_LOG={af_log}",
+            f"-DSTOCK={word:#x}",
+        ]
+        if self.initial_rx:
+            defines.append(f"-DINITIAL_RX={self.initial_rx}")
+        with tempfile.TemporaryDirectory() as tmp:
+            out_bin = Path(tmp) / "v060_fix.bin"
+            subprocess.run([
+                "clang-21", "-fuse-ld=lld", "--target=aarch64-none-elf", "-Oz",
+                "-ffreestanding", "-mgeneral-regs-only", "-nostdlib",
+                "-I", str(ROOT / "port-z5ii"),
+                *defines,
+                f"-Wl,-Ttext={entry:#x},--oformat=binary,-e,fixture",
+                str(Path(__file__).with_name("v060_qemu_fixture.c")),
+                "-o", str(out_bin),
+            ], check=True)
+            blob = out_bin.read_bytes()
+        ensure(0 < len(blob) <= 4096 and not any(image[start : start + len(blob)]), "fixture space")
+        sig = bytes.fromhex("08b38b520803a87200013fd6")
+        ensure(image.count(sig, start + 4096, start + 12288) == 1, "anonymous worker exit")
+        site = image.index(sig, start + 4096, start + 12288) + 8
+        struct.pack_into("<I", image, site, 0x94000000 | (((start - site) // 4) & 0x3FFFFFF))
+        image[start : start + len(blob)] = blob
+        if self.v60_mode in (1, 2):
+            struct.pack_into("<I", image, start + 0x1004, 0x14000000 | ((-4096 // 4) & 0x3FFFFFF))
+        images["eg"] = bytes(image)
+        print(f"  [FIXTURE] mode={self.v60_mode} len={len(blob)} sha={sha(blob)[:12]}", flush=True)
+
+    def _wait_ready(self, q, stats):
+        deadline = time.monotonic() + 115.0
+        self.meta = self.manifest["port"]
+        while time.monotonic() < deadline and not stats.first_error:
+            st = boot.collect(q)
+            if stats.shell and "port" in st and st["control"]["gate"] == 42:
+                self.port = int(st["port"]["port"], 16)
+                self.base = self.port + self.meta["slim"]["slim"]
+                if q.words(self.base + 160, 1)[0]:
+                    return st
+            time.sleep(0.12)
+        raise RuntimeError(f"Guest did not settle (fault={stats.first_error}, shell={stats.shell})")
+
+    def _nav_helpers(self, q, stats):
+        self.stats, self.qmp = stats, q
+        ensure(self.key(q, stats, ""), "MCU startup")
+        dev = self.args.profile == "v060-dev"
+        home, child = stock.MAIN, stock.HELLO
+        # Child row counts for v0.6.0: AF=14, Emulora=12, Viewfinder=7, Wireless=9, Controls=6, Safe=0, About=6, Dev=9
+        pages = (14, 12, 7, 9, 6, 0, 6, 9)
+        state = {}
+
+        def tap(key: str):
+            self.tap(q, stats, key)
+            ensure(not self.failed and not stats.first_error and not stats.stops, f"MCU {key}")
+            time.sleep(0.40)
+
+        def view(name: str, key: str, page: int, row: int, category: int = 0):
+            nonlocal state
+            if key:
+                tap(key)
+            step = stock.Step(name, key, page, row, 0)
+            until = time.monotonic() + 22.0
+            retry = time.monotonic() + 4.5
+            while True:
+                state = native_menu.page_state(q, True)
+                actual = state.get("id")
+                pos = state.get("selected", 0) + state.get("first", 0)
+                if page in (home, child):
+                    n_home = 8 if dev else 7
+                    ids = (list(range(0x7F70, 0x7F70 + n_home)) if page == home
+                           else [*range(0x7FA0, 0x7FA0 + pages[category] - 1), 0x7FF3])
+                    # Note: Nikon's W_GRAY (0x403BCB68) decrements page->count for each grayed row,
+                    # while `rows` always lists all rendered rows on the page.
+                    if (actual == page and pos == row and
+                            state.get("rows") == ids and state.get("depth") == stock.DEPTH[page] and
+                            state.get("app") == stock.APPMENU):
+                        break
+                elif page == 7:
+                    if actual == 7:
+                        break
+                else:
+                    match = state
+                    if page == stock.SETUP and actual == page and state.get("count") == 42:
+                        if state.get("rows", [])[:3] == [0x7FFE, 14140, 14771]:
+                            match = dict(state, count=41)
+                    if stock.matches(match, step, True):
+                        break
+                if time.monotonic() >= until or stats.first_error or stats.stops:
+                    raise ValueError(f"Nav timeout on {name}: want=({page},{row}) got={state}")
+                if time.monotonic() >= retry:
+                    if (name == "photo" and actual == stock.PREVIEW or
+                        key == "right" and page == child and actual == home and pos == category or
+                        key == "right" and page == home and actual == stock.SETUP and pos == 0 or
+                        page in (home, child) and actual == page and
+                        ((key == "down" and pos == row - 1) or (key == "up" and pos == row + 1))):
+                        tap(key)
+                        retry = time.monotonic() + 4.5
+                retry = self.retry_stock_tab(q, stats, step, state, retry)
+                time.sleep(0.11)
+            print(f"  [NAV] {name}: page={page} row={row} pool={pool(q)}", flush=True)
+            return state
+
+        def move(page: int, target: int, category: int = 0):
+            pos = state["selected"] + state["first"]
+            while pos != target:
+                down = pos < target
+                pos += 1 if down else -1
+                view(f"row-{pos}", "down" if down else "up", page, pos, category)
+
+        return tap, view, move
+
+    def survey(self, q, stats, ticks):
+        st = self._wait_ready(q, stats)
+        ensure(st["control"]["gate"] == 42 and not st["port"]["fault"], "boot gate/fault")
+        p0_free = pool(q)
+        ensure(p0_free >= FLOOR, f"Pool 0 below 7.50 MiB floor: {p0_free}")
+
+        # Verify ALL 8 v0.6.0 control-page slots armed
+        ctrl_v60 = {hex(off): hex(menu.ptr(q.words(boot.CTRL + off, 2))) for off in V60_CTRL_SLOTS}
+        print(f"  [BOOT] {self.args.profile} mode={self.v60_mode} pool0_free={p0_free} ({p0_free/1048576:.2f} MiB)", flush=True)
+        print(f"  [CTRL] v060 slots={ctrl_v60}", flush=True)
+        for off in V60_CTRL_SLOTS:
+            ensure(menu.ptr(q.words(boot.CTRL + off, 2)) != 0, f"v060 ctrl slot {off:#x} not armed!")
+        self.summary["pool0_boot_free"] = p0_free
+        self.summary["ctrl_v60_armed"] = ctrl_v60
+
+        if self.v60_mode == 1:
+            self._run_ui_help_eject(q, stats)
+        elif self.v60_mode == 2:
+            self._run_af_zsb1_deferred(q, stats)
+        elif self.v60_mode == 3:
+            self._run_af_deferred_reboot(q, stats)
+        elif self.v60_mode == 4:
+            self._run_dev_cold(q, stats)
+        return []
+
+    def _run_ui_help_eject(self, q, stats):
+        # Wait briefly for Chinese language activation in fixture
+        end = time.monotonic() + 12.0
+        while time.monotonic() < end and q.words(boot.CTRL + 0x7C4, 1) != [1]:
+            time.sleep(0.1)
+        lang_val = q.words(0xA03058E28, 1)
+        print(f"  [CJK] lang={lang_val} fixture_rc={q.words(boot.CTRL + 0x7C4, 1)}", flush=True)
+        ensure(lang_val == [8], f"Chinese language not active: {lang_val}")
+
+        tap, view, move = self._nav_helpers(q, stats)
+        # Navigate Setup -> Fenestra Home (11 steps from standard plan)
+        for step in self.plan[:11]:
+            view(step.name, step.key, step.page, step.row)
+        time.sleep(0.4)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "01_v060_home_zh.png", self.folder, "home")
+
+        # Enter W_AF (category 0) -> capture AF subpage
+        view("enter-af", "right", stock.HELLO, 0, 0)
+        time.sleep(0.4)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "02_v060_af_zh.png", self.folder, "af")
+        view("leave-af", "left", stock.MAIN, 0)
+
+        # Enter W_COLOR (Emulora, category 1) -> toggle W_PILL row 0 (实时模拟预览) ON -> capture
+        move(stock.MAIN, 1)
+        view("enter-emulora", "right", stock.HELLO, 0, 1)
+        tap("ok")  # toggle Live Film Preview W_PILL ON
+        time.sleep(0.7)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "03_v060_emulora_zh.png", self.folder, "emulora")
+        view("leave-emulora", "left", stock.MAIN, 1)
+
+        # Enter W_SHOOT (Viewfinder, category 2) -> toggle Battery % HUD W_PILL ON + Guides 2.39:1 -> capture
+        move(stock.MAIN, 2)
+        view("enter-vf", "right", stock.HELLO, 0, 2)
+        tap("ok")  # Battery % HUD W_PILL ON
+        time.sleep(0.6)
+        move(stock.HELLO, 2, 2)  # Frame Guides
+        tap("ok")  # Off -> 2.39:1
+        time.sleep(0.6)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "04_v060_viewfinder_zh.png", self.folder, "viewfinder")
+        view("leave-vf", "left", stock.MAIN, 2)
+
+        # Enter W_SYSTEM (Controls & Unlocks, category 4)
+        move(stock.MAIN, 4)
+        view("enter-controls", "right", stock.HELLO, 0, 4)
+        # Toggle row 1 (USB-C 回放解锁) W_PILL ON -> sets gate+0x10 == 1!
+        move(stock.HELLO, 1, 4)
+        tap("ok")
+        gate_va = menu.ptr(q.words(boot.CTRL + 0x7A0, 2))
+        end_g = time.monotonic() + 8.0
+        while time.monotonic() < end_g and q.words(gate_va + 0x10, 1) != [1]:
+            time.sleep(0.1)
+        ensure(q.words(gate_va + 0x10, 1) == [1], "USB-C W_PILL did not arm unlocks gate!")
+        print("  [PILL] USB-C Playback Unlock W_PILL toggled ON & persisted!", flush=True)
+
+        # Move to row 2 (关闭自动 DX 裁切) -> capture 05_controls, then fixture posts genuine 0x02DC!
+        move(stock.HELLO, 2, 4)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "05_v060_controls_zh.png", self.folder, "controls")
+
+        # Wait for genuine Nikon Page 7 [?] Native Help Popup to open!
+        view("native-help-page7", "", 7, 0)
+        time.sleep(0.6)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "06_v060_native_help_popup_zh.png", self.folder, "help7")
+        print("  [HELP] Genuine Nikon Page 7 (SLOT(7)) [?] Help Popup OPEN & screenshot captured!", flush=True)
+
+        # Wait for fixture to fire Hot Card Eject (SysC 27) WHILE Page 7 is STILL OPEN!
+        end_e = time.monotonic() + 15.0
+        while time.monotonic() < end_e and q.words(boot.CTRL + 0x7C0, 1) != [27]:
+            time.sleep(0.1)
+        mail = q.words(boot.CTRL + 0x7C0, 8)
+        print(f"  [SLOT7-GUARD] Hot-eject while Page 7 open: mail={mail}", flush=True)
+        # mail[0]==27, mail[3]==1 (Page 7 opened), mail[4]==1 (still on Page 7 after eject!),
+        # mail[5]==0 (menu_down == 0 -> v050_dormant() BLOCKED unpublish!), mail[7]==0x7d5a
+        ensure(mail[0] == 27 and mail[3] == 1 and mail[4] == 1 and mail[5] == 0 and mail[7] == 0x7D5A,
+               f"SLOT(7) dormant guard failed: mail={mail}")
+        self.summary["page7_help_opened"] = True
+        self.summary["slot7_blocked_eject_unpublish"] = True
+
+        # Now close Page 7 with OK -> back to W_SYSTEM -> exit back to LiveView root 1590!
+        tap("ok")
+        time.sleep(0.5)
+        tap("left")
+        time.sleep(0.5)
+        tap("left")
+        time.sleep(0.5)
+        tap("menu")
+        time.sleep(0.5)
+        tap("menu")
+        # Wait for LiveView root 1590 -> clean complete teardown!
+        end_t = time.monotonic() + 30.0
+        while time.monotonic() < end_t:
+            s_stopped = q.words(self.base + 8, 1)
+            s_mdown = q.words(self.base + 56, 1)
+            if s_stopped == [1] and s_mdown == [1]:
+                break
+            cur = native_menu.page_state(q, True).get("id")
+            if cur != stock.PREVIEW:
+                tap("menu")
+            time.sleep(0.25)
+        s_stopped = q.words(self.base + 8, 1)
+        s_mdown = q.words(self.base + 56, 1)
+        post_v60 = [menu.ptr(q.words(boot.CTRL + off, 2)) for off in V60_CTRL_SLOTS]
+        post_v50 = [menu.ptr(q.words(boot.CTRL + off, 2)) for off in fw.SLOTS.values()]
+        p0_after = pool(q)
+        print(f"  [EJECT-CLEAN] stopped={s_stopped} menu_down={s_mdown} v60_slots={post_v60} v50_slots={post_v50} pool0={p0_after}", flush=True)
+        ensure(s_stopped == [1] and s_mdown == [1], "incomplete teardown after leaving Page 7")
+        ensure(all(v == 0 for v in post_v60) and all(v == 0 for v in post_v50), "non-zero control slot after eject")
+        ensure(p0_after >= FLOOR, f"Pool 0 below floor after eject: {p0_after}")
+        self.summary["pool0_after_eject"] = p0_after
+
+    def _run_af_zsb1_deferred(self, q, stats):
+        # Wait for fixture to complete Stage 1 (ZSP2) -> Stage 2 (ZSB1) -> Stage 3 (Z_DEFERRED) -> Stage 4 (Eject 27)
+        end = time.monotonic() + 75.0
+        while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [27]:
+            time.sleep(0.2)
+        mail = q.words(boot.CTRL + 0x7C0, 4)
+        s1 = q.words(boot.CTRL + 0x980, 8)
+        s2 = q.words(boot.CTRL + 0x9A0, 8)
+        s3 = q.words(boot.CTRL + 0x9C0, 8)
+        print(f"  [AF-S1 ZSP2] active={s1[0]} err={s1[1]} crc={s1[4]:#x} bh={s1[5]} p0={s1[6]} font={s1[7]}", flush=True)
+        print(f"  [AF-S2 ZSB1] active={s2[0]} err={s2[1]} pay={s2[2]} tot={s2[3]} crc={s2[4]:#x} bh={s2[5]} tail_bad={s2[6]} hdr_ok={s2[7]}", flush=True)
+        print(f"  [AF-S3 DEFR] active={s3[0]} err={s3[1]} crc={s3[4]:#x} p0={s3[5]} saves={s3[6]}", flush=True)
+        sb_pay = self.files[zsp.SUBJECT.format(2)][256:]
+        want_sb_crc = zlib.crc32(sb_pay) & 0xFFFFFFFF
+        ensure(mail[0] == 27 and mail[1] == 0x7D5A, f"AF eject failed: {mail}")
+        ensure(s1[0] == 1 and s1[1] == 0 and s1[4] == 0x2AD63642 and s1[6] >= FLOOR, f"Stage 1 V4.1_B failed: {s1}")
+        ensure(s2[0] == 2 and s2[1] == 0 and s2[2] == len(sb_pay) and s2[4] == want_sb_crc and
+               s2[5] == 1 and s2[6] == 0 and s2[7] == 1, f"Stage 2 ZSB1 S05_C failed: {s2}")
+        # Stage 3: expect Z_DEFERRED (26) cleanly keeping S02 live while saving AF.CFG!
+        ensure(s3[0] == 2 and s3[1] == 26 and s3[4] == want_sb_crc, f"Stage 3 Z_DEFERRED(26) failed: {s3}")
+
+        # Wait for full eject drain & verify exact Stock ROM CRC 0xA00B1350 restored
+        end_d = time.monotonic() + 30.0
+        while time.monotonic() < end_d and q.words(self.base + 8, 1) != [1]:
+            time.sleep(0.15)
+        ensure(q.words(self.base + 8, 1) == [1], "AF eject did not complete")
+        nc_pay = q.words(0xA013CC020, 1)[0]
+        nc_tot = q.words(0xA013CC028, 1)[0]
+        nc_body = m5a.mem(q, 0xA013CC0B0, 0x1781C6)
+        stock_crc = zlib.crc32(nc_body) & 0xFFFFFFFF
+        print(f"  [AF-EJECT] NC pay={nc_pay:#x} tot={nc_tot:#x} restored_crc={stock_crc:#x}", flush=True)
+        ensure(nc_pay == 0x1781C6 and nc_tot == 0x178280 and stock_crc == 0xA00B1350,
+               f"Stock ROM rollback mismatch: {nc_pay:#x} {nc_tot:#x} {stock_crc:#x}")
+        self.summary.update(s1=s1, s2=s2, s3=s3, stock_crc=hex(stock_crc))
+
+    def _run_af_deferred_reboot(self, q, stats):
+        end = time.monotonic() + 45.0
+        while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [3]:
+            time.sleep(0.15)
+        s1 = q.words(boot.CTRL + 0x980, 4)
+        print(f"  [AF-REBOOT] Z_DEFERRED cold-reboot active={s1[0]} err={s1[1]} crc={s1[2]:#x} p0={s1[3]}", flush=True)
+        ensure(s1[0] == 1 and s1[1] == 0 and s1[2] == 0x2AD63642 and s1[3] >= FLOOR,
+               f"Z_DEFERRED cold-reboot did not activate V4.1_B: {s1}")
+        self.summary["reboot_s1"] = s1
+
+    def _run_dev_cold(self, q, stats):
+        end = time.monotonic() + 12.0
+        while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [1]:
+            time.sleep(0.1)
+        tap, view, move = self._nav_helpers(q, stats)
+        for step in self.plan[:11]:
+            view(step.name, step.key, step.page, step.row)
+        # Verify 8 rows on v060-dev (row 7 = Dev & Diagnostics)
+        move(stock.MAIN, 7)
+        time.sleep(0.4)
+        save_960x640(self.scanout, self.live, SHOT_DIR / "07_v060_dev_home_zh.png", self.folder, "dev_home")
+        self.summary["dev_home_8rows"] = True
+
+
+def build_base_files(profile: str, subject_dir: Path | None, include_wlm: bool = True) -> tuple[dict, dict]:
+    root = ROOT / "build" / profile
+    manifest = json.loads((root / "manifest.json").read_bytes())
+    keys = (card.FRAG, card.RECIPE, card.BOOT, card.PORT)
+    if include_wlm:
+        keys = (*keys, card.HELLO, "FENESTRA/demo.wlm")
+    files = {k: (root / k).read_bytes() for k in keys}
+    files["FENESTRA/FONT_V060.HIF"] = (root / "FENESTRA/FONT_V060.HIF").read_bytes()
+    # Chinese LANG.CFG
+    lang = struct.pack("<4sII", b"LANG", 1, 4)
+    val = struct.pack("<I", 26)
+    files["FENESTRA/LANG.CFG"] = lang + struct.pack("<I", zlib.crc32(lang + val) & 0xFFFFFFFF) + val
+    # Two valid 806 B Emulora .2A recipes
+    files["FENESTRA/EMULORA/01_Velvia100.2A"] = make_2a_recipe(1)
+    files["FENESTRA/EMULORA/02_Portra400.2A"] = make_2a_recipe(2)
+    if subject_dir is not None:
+        for rel in (
+            "FURRYKON/AF.CFG",
+            "FENESTRA/SUBJECT/S01.ZSP", "FENESTRA/SUBJECT/S01.RNK", "FENESTRA/SUBJECT/S01.CRC",
+            "FENESTRA/SUBJECT/S02.ZSP", "FENESTRA/SUBJECT/S02.RNK", "FENESTRA/SUBJECT/S02.CRC",
+        ):
+            p = subject_dir / rel
+            if p.is_file():
+                files[rel] = p.read_bytes()
+    return manifest, files
+
+
+def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, reuse_disk=None):
+    print(f"\n================ QEMU E2E: {profile} / {name} (mode={mode}) ================", flush=True)
+    # Match v050_guest.py / R271: omit demo/hello WLM on pure AF cold-boot cards so Pool 0
+    # has full ~9.5 MiB headroom during initial_slot() & early ZSB1 live switch.
+    manifest, files = build_base_files(profile, args.subject_dir if include_subjects else None,
+                                       include_wlm=(mode in (1, 4)))
+    run_args = argparse.Namespace(
+        p0=args.p0, li=args.li, qemu=args.qemu, lab=args.lab,
+        profile=profile, m1_profile=profile, case=name,
+        mode="full", seconds=95 if mode == 1 else 80, settle=4,
+        observe=False, menu=False, ui_fixture=False, gui_shim=False,
+        blank_nand=False, debug=False, single=True, abstract_sockets=True,
+        no_accel=True, extra=0, hold_ms=240, scratch=tempfile.gettempdir(),
+        out=Path(tempfile.mkdtemp(prefix=f"v060-{name}-")),
+        m1_build=ROOT / "build" / profile,
+        m2_inputs=lambda _: dict(files),
+        fk_digest=sha(files[card.PORT]),
+        replay=reuse_disk is not None,
+    )
+    trial = V060Trial(run_args, manifest, files, mode, name)
+    created_disk = {}
+
+    def make_card(tmp, volumes, m):
+        if reuse_disk is not None:
+            return reuse_disk
+        disk, extents = m2_exfat.make(run_args.out, volumes, "full")
+        created_disk["card"] = (disk, extents)
+        return disk, extents
+
+    d = boot.run(run_args, display=trial, stats_class=zsp.Trace, make_card=make_card)
+    print("  [BOOT-RES]", {k: d.get(k) for k in ("code", "completed", "drained", "li_units",
+                                               "shell_banner", "first_rtos_fault", "stops",
+                                               "monitor_errors", "wall_seconds")}, flush=True)
+    ensure(d["completed"] and d["drained"] and not d["code"] and not d["monitor_errors"] and
+           not d["first_rtos_fault"] and not d["stops"] and d["data_readback"] and
+           d["li_units"] == 13369 and d["shell_banner"], f"QEMU guest fault in {name}")
+
+    disk_path = reuse_disk[0] if reuse_disk is not None else created_disk["card"][0]
+    if mode == 1:
+        # Verify UX.CFG v2 (32 B) and V060.CFG (20 B) written cleanly on exFAT!
+        fen_files = read_exfat_fenestra_files(disk_path)
+        print("  [EXFAT] FENESTRA files:", {k: len(v) for k, v in fen_files.items()}, flush=True)
+        ensure("UX.CFG" in fen_files and len(fen_files["UX.CFG"]) == 32, f"missing 32B UX.CFG v2: {list(fen_files)}")
+        ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1, "UX.CFG v2 usb_c_unlock mismatch")
+        ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
+        trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
+        trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])
+    if mode == 2:
+        # Verify Z_DEFERRED saved AF.CFG (16 B: "AFC1", u16 ver=1, u16 len=16, u8 slot=1, u8 bh, u8 wolf, u8 pad, u32 crc)
+        af_cfg = zsp.read_cfg(disk_path, "AF", 16)
+        print("  [EXFAT] AF.CFG after Z_DEFERRED:", {k: v.hex() for k, v in af_cfg.items()}, flush=True)
+        ensure("AF.CFG" in af_cfg and af_cfg["AF.CFG"][:4] == b"AFC1" and af_cfg["AF.CFG"][8] == 1,
+               f"Z_DEFERRED did not save slot 1 to AF.CFG: {af_cfg}")
+    print(f"PASS {profile} / {name}", flush=True)
+    return trial.summary, created_disk.get("card")
+
+
+def main() -> int:
+    cli = argparse.ArgumentParser()
+    for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
+        cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev"), default="all")
+    args = cli.parse_args()
+    for req in ("p0", "li", "qemu", "lab", "subject_dir"):
+        ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
+
+    results = {}
+    if args.only in ("all", "ui"):
+        results["v060_release_ui_help_eject"], _ = run_one(args, "v060-release", 1, "ui-help-eject", True)
+    if args.only in ("all", "af"):
+        results["v060_release_af_zsb1_deferred"], af_disk = run_one(args, "v060-release", 2, "af-zsb1-deferred", True)
+        results["v060_release_af_deferred_reboot"], _ = run_one(args, "v060-release", 3, "af-deferred-reboot", True, reuse_disk=af_disk)
+    if args.only in ("all", "dev"):
+        results["v060_dev_cold"], _ = run_one(args, "v060-dev", 4, "dev-cold", True)
+
+    out_json = SHOT_DIR / "v060_qemu_e2e_summary.json"
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"\n=== ALL REQUESTED REAL P0+LI QEMU E2E SUITES PASSED ({out_json}) ===", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* Konestra-Z5II v0.6.0 — Unified Runtime Interface shared between sd_full.c and m2_menu.c. */
+#ifndef KONESTRA_V060_RUNTIME_H
+#define KONESTRA_V060_RUNTIME_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "v060_layout.h"
+#include "v060_menu_ui.h"
+#include "unlocks_cfg.h"
+
+#define V060_EXTRA_MAGIC   0x3036564Bu /* "KV60" */
+#define V060_EXTRA_VERSION 1u
+
+/* Persisted A:\FENESTRA\V060.CFG (20 B, IEEE CRC-32, >10% battery guarded). */
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint8_t  pc_entry;   /* 0=Dedicated(E1), 1=C1-C9, 2=Neutral */
+    uint8_t  halation;   /* 0=Off, 1=Subtle, 2=Medium, 3=Strong */
+    uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
+    uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
+    uint8_t  wav_mode;   /* 0=Off, 1=Mechanical, 2=Film Wind */
+    uint8_t  guides;     /* 0=Off, 1=2.39:1, 2=65:24, 3=4:3, 4=1:1 */
+    uint8_t  grid9;      /* 0=Off, 1=On */
+    uint8_t  longexp;    /* 0=Off, 1=2B Dark, 2=2B Astro, 3=2C Dark, 4=2C Astro */
+    uint32_t crc32;
+} V060ExtraCfg;
+
+_Static_assert(sizeof(V060ExtraCfg) == 20u, "V060ExtraCfg wire size == 20 B");
+
+/* Read-only runtime accessors for m2_menu.c / wave_pages.inc (lock-free, no SD I/O) */
+const UxUnlocksCfg *v060_unlocks_cfg(void);
+const V060ExtraCfg *v060_extra_cfg(void);
+bool v060_font_online(void);
+uint32_t v060_font_mounts(void);
+const char *v060_e1_text_for_tid(uint32_t tid, bool zh);
+bool v060_e1_text_utf16(int32_t language, int32_t id, const uint16_t **p, uint32_t *n);
+void v060_gui_on_unpublish(void);
+uint8_t v060_hl_sixths_to_idx(int8_t sixths);
+int8_t v060_hl_idx_to_sixths(uint8_t idx);
+
+#endif /* KONESTRA_V060_RUNTIME_H */

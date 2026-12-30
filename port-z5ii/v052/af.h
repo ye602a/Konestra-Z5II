@@ -82,6 +82,9 @@ typedef struct {
     E7Package package;
     E7Zsp2 source;
     bool advanced;
+#ifdef Z5_V060
+    bool straight_barrel;
+#endif
 } AfSubject;
 // Only trusted, resolved roles reach this registry. The stream readers
 // validate their entire bytes and the role pairing before constructing it.
@@ -92,6 +95,25 @@ static inline bool af_text_is(const char *s,const char *value) {
 }
 static inline int32_t af_validate_role(void *ctx,const E7Model *m) {
     const AfSubject *a=ctx;
+#ifdef Z5_V060
+    if (m->engine!=E7_ENGINE_IPU || m->source!=E7_SOURCE_CARD) return E7_REJECT;
+    if (m==a->models) {
+        if (a->straight_barrel) {
+            uint32_t n=a->source.parameter_bytes;
+            return m->required && af_text_is(m->role,"main") &&
+                af_text_is(m->format,"zsb1-ipu") && af_text_is(m->layout,"pcnnp754-sb-v1") &&
+                m->input==E7_IN_GLOBAL && m->width==384 && m->height==256 &&
+                n>=0x20u && n<=ZSP_MODEL && !(n&1u) &&
+                ((0xB0u+n+15u)&~15u)<=0x178280u && m->bytes==n ? E7_OK:E7_REJECT;
+        }
+        return m->required && af_text_is(m->role,"main") && af_text_is(m->format,"zsp2-f16") &&
+            af_text_is(m->layout,"pcnnp754-v1") && m->input==E7_IN_GLOBAL &&
+            m->width==384 && m->height==256 && m->bytes==a->source.parameter_bytes ? E7_OK:E7_REJECT;
+    }
+    return m==a->models+1 && !m->required && af_text_is(m->role,"rank") &&
+        af_text_is(m->format,"rank-table-v1") && af_text_is(m->layout,"pcnnp754-v1") &&
+        m->input==E7_IN_NATIVE && !m->width && !m->height && m->bytes==ZSP_RANK ? E7_OK:E7_REJECT;
+#else
     if (m->engine!=E7_ENGINE_IPU || m->source!=E7_SOURCE_CARD ||
         !af_text_is(m->layout,"pcnnp754-v1")) return E7_REJECT;
     if (m==a->models)
@@ -101,6 +123,7 @@ static inline int32_t af_validate_role(void *ctx,const E7Model *m) {
     return m==a->models+1 && !m->required && af_text_is(m->role,"rank") &&
         af_text_is(m->format,"rank-table-v1") && m->input==E7_IN_NATIVE &&
         !m->width && !m->height && m->bytes==ZSP_RANK ? E7_OK:E7_REJECT;
+#endif
 }
 static inline int32_t af_validate_set(void *ctx,const E7Package *p,uint32_t mode) {
     const AfSubject *a=ctx;
@@ -120,9 +143,26 @@ static inline bool af_subject(AfSubject *out,const struct zsp_info *m,uint64_t g
     static const E7Zsp2Layout layouts[]={{754,1506336,384,256,"pcnnp754-v1","airplane"}};
     uint32_t map=0;
     for (unsigned i=0;i<4;i++) map|=(uint32_t)m->af[8+i]<<(8*i);
+#ifdef Z5_V060
+    out->straight_barrel=m->straight_barrel!=0;
+    if (out->straight_barrel) {
+        uint32_t n=m->payload_bytes;
+        if (n<0x20u || n>ZSP_MODEL || (n&1u) || ((0xB0u+n+15u)&~15u)>0x178280u) return false;
+        const E7Zsp2Layout sb_layout={754,n,384,256,"pcnnp754-sb-v1","airplane"};
+        out->source=(E7Zsp2){m->item.id_crc,m->header_crc,m->parameter_crc,n,map,754};
+        if (!e7_zsp2_package(&out->source,&sb_layout,1,registry,flags&V52_BH,1,1,flags,generation,
+                             out->models,&out->package)) return false;
+        out->models[0].format="zsb1-ipu";
+    } else {
+        out->source=(E7Zsp2){m->item.id_crc,m->header_crc,m->parameter_crc,1506336,map,754};
+        if (!e7_zsp2_package(&out->source,layouts,1,registry,flags&V52_BH,1,1,flags,generation,
+                             out->models,&out->package)) return false;
+    }
+#else
     out->source=(E7Zsp2){m->item.id_crc,m->header_crc,m->parameter_crc,1506336,map,754};
     if (!e7_zsp2_package(&out->source,layouts,1,registry,flags&V52_BH,1,1,flags,generation,
                          out->models,&out->package)) return false;
+#endif
     out->advanced=out->package.runtime==registry[0].runtime;
     out->models[1]=(E7Model){"rank","rank-table-v1","pcnnp754-v1","calibration",
         E7_ENGINE_IPU,E7_IN_NATIVE,0,0,E7_SOURCE_CARD,0,rank,rank ? ZSP_RANK:0};

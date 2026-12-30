@@ -47,8 +47,13 @@ static inline void z5_sync(uint8_t *p, int before) {
     unsigned stride = 4u << ((ctr >> 16) & 15u);
     if (stride > 64u) stride = 64u;
     for (unsigned i = 0; i < bytes; i += stride) {
+#ifdef Z5_V060
+        (void)before;
+        __asm__ volatile("dc civac, %0" :: "r"(p+i) : "memory");
+#else
         if (before) __asm__ volatile("dc civac, %0" :: "r"(p+i) : "memory");
         else __asm__ volatile("dc ivac, %0" :: "r"(p+i) : "memory");
+#endif
     }
     __asm__ volatile("dsb sy" ::: "memory");
 }

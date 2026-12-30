@@ -301,8 +301,18 @@ unsigned z5_present(unsigned index,const FxUiFocus *focus,const FxScene *scene) 
  * ========================================================================= */
 static const QrMinMatrix *qr_active_matrix;
 static const WdQrCardInfo *qr_active_info;
+#ifdef Z5_V060
+extern unsigned z5_pool_remaining(void);
+typedef struct {
+    QrMinRect rle[QR_MIN_MAX_RECTS];
+    uint8_t   strip[QRM_STRIP_W * QRM_STRIP_H * 4u];
+} QrScratchV060;
+static QrMinRect *qr_rle_buf;
+static uint8_t   *qr_strip_rgba;
+#else
 static QrMinRect qr_rle_buf[QR_MIN_MAX_RECTS];
 static uint8_t qr_strip_rgba[QRM_STRIP_W * QRM_STRIP_H * 4u];
+#endif
 static _Atomic unsigned qr_gate;
 
 typedef struct {
@@ -581,6 +591,13 @@ static unsigned draw_qr_locked(FxNativeDisplay *d) {
 unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info) {
     if (z5_aborted()) return 1;
     if (!qr || qr->size < 21u || qr->size > QR_MIN_MAX_SIZE || LOG(ERROR) == 9) return 9;
+#ifdef Z5_V060
+    if (z5_pool_remaining() <= 7864320u + (unsigned)sizeof(QrScratchV060) + 128u) return 8;
+    QrScratchV060 *scratch = z5_general((unsigned)sizeof(QrScratchV060), 0u);
+    if (!scratch) return 8;
+    qr_rle_buf = scratch->rle;
+    qr_strip_rgba = scratch->strip;
+#endif
     z5_add(&LOG(TRIES), 1);
     qr_active_matrix = qr;
     qr_active_info = info;
@@ -591,6 +608,11 @@ unsigned z5_present_qr(const QrMinMatrix *qr, const WdQrCardInfo *info) {
     FN(native_mutex_release, void (*)(uintptr_t))(GUI_LOCK);
     qr_active_matrix = NULL;
     qr_active_info = NULL;
+#ifdef Z5_V060
+    qr_rle_buf = NULL;
+    qr_strip_rgba = NULL;
+    ((void (*)(void *))Z5_FREE)(scratch);
+#endif
     if (!err && !z5_aborted()) {
         FN(native_menu_compositor_submit, void (*)(uintptr_t, unsigned, unsigned))
             (z5_display.native_menu_progress, 3, 7);

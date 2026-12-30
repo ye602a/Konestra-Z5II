@@ -47,6 +47,10 @@ struct zsp_info {
     uint8_t af[12];
 #ifdef Z5_V052
     uint32_t header_crc, parameter_crc, body_crc;
+#ifdef Z5_V060
+    uint32_t payload_bytes;
+    uint8_t straight_barrel;
+#endif
 #endif
 };
 struct zsp_catalog {
