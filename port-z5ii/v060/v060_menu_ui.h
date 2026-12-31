@@ -94,7 +94,6 @@ typedef struct {
 
     bool shoot_batt_hud;
     bool shoot_focal_hud;
-    uint8_t shoot_guides_idx;   /* 0..3 */
     bool shoot_grid9;
     uint8_t shoot_longexp_idx;  /* 0..4: Off / 2B Dark / 2B Astro / 2C Dark / 2C Astro */
     uint8_t shoot_focusbox_idx; /* 0..2: Stock / White / Cyan */

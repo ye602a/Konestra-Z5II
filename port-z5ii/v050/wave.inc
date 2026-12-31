@@ -131,10 +131,10 @@ void ux_route(uintptr_t *x,unsigned site) {
             x[site==0 ? 10:site==1 ? 11:8]==39) x[base]=(uintptr_t)layout;
     } else if (site>=4 && site<=6) {
         ux_project(x,site);
-    } else if (site==8 &&
-#ifdef Z5_V060
-               false &&
-#elif defined(Z5_V052)
+    }
+#ifndef Z5_V060
+    else if (site==8 &&
+#ifdef Z5_V052
                ((mode&UX_GUIDE_MASK)>=UX_GUIDE) &&
 #else
                mode>=UX_GUIDE &&
@@ -152,6 +152,7 @@ void ux_route(uintptr_t *x,unsigned site) {
         if (ux_guides(line,v,thick,mode/UX_GUIDE)) memcpy((void *)x[0],line,sizeof line);
 #endif
     }
+#endif
 }
 /* Under the same GUI mutex as installed. No card access or waiting. */
 bool ux_install(void) {

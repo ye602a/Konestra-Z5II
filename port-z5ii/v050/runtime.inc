@@ -51,13 +51,23 @@ struct zsp_catalog zsp_items;
 /* Compare the owner's half of live SysC counters with the immutable
  * boot generation. A peer re-scan updates 0x6c8, never this reference. */
 static unsigned accepted;
-bool v050_running(void) { return running() && !atomic_load(&slim.stop); }
 static bool owner_live(void) {
     return v050_generation(atomic_load(W(0x6a0)),atomic_load(W(0x6ac)),accepted) &&
            same_card(NULL);
 }
+#ifdef Z5_V060
+static bool v050_producer_paused(void) {
+    return *(volatile const uint8_t *)0xa03d34711ull!=0;
+}
+#endif
+bool v050_running(void) {
+#ifdef Z5_V060
+    if (v050_producer_paused()) return false;
+#endif
+    return running() && !atomic_load(&slim.stop);
+}
 static bool ticket(void) {
-    return running() && !atomic_load(&slim.stop) && atomic_load(&slim.live)==1 &&
+    return v050_running() && atomic_load(&slim.live)==1 &&
         !atomic_load(&format_requested) && !(atomic_load(&settings)&M3_SAFE) &&
         !atomic_load(W(0x6d8)) && owner_live() && usable(guard) &&
         z5_state(guard)==Z5_RUNNING && !atomic_load(&zsp_log.revoked);
@@ -440,24 +450,7 @@ static bool dev_clear(void) {
 #endif
 extern unsigned v050_unpublish(void);
 extern unsigned v050_rearm_menu(void);
-static bool v050_rearm_routes(void) {
-    if (!v050_running() || atomic_load(&slim.live)!=1 || !owner_live()) return false;
-    if (atomic_load(PTR(0x6b0))!=(uintptr_t)v050_format &&
-        !v050_arm(PTR(0x6b0),(uintptr_t)v050_format)) return false;
-    if (atomic_load(PTR(0x748))!=(uintptr_t)v050_format_mbr &&
-        !v050_arm(PTR(0x748),(uintptr_t)v050_format_mbr)) return false;
-    if (slim.language && atomic_load(PTR(0x6b8))!=(uintptr_t)v050_language &&
-        !v050_arm(PTR(0x6b8),(uintptr_t)v050_language)) return false;
-    if (slim.angle!=UINT32_MAX && atomic_load(PTR(V050_VIDEO))!=(uintptr_t)v050_copy &&
-        !v050_arm(PTR(V050_VIDEO),(uintptr_t)v050_copy)) return false;
-    if (!atomic_load(&format_requested) &&
-        atomic_load(PTR(V051_ROUTE))!=(uintptr_t)ux_route &&
-        !v050_arm(PTR(V051_ROUTE),(uintptr_t)ux_route)) return false;
-#ifdef Z5_V060
-    if (!v060_rearm_after_wake()) return false;
-#endif
-    return v050_rearm_menu()!=0;
-}
+#include "standby.inc"
 #else
 extern unsigned v050_unpublish(void);
 #endif
@@ -479,67 +472,10 @@ static void flush_task(void *unused) {
 #ifdef Z5_V052
     while (!(atomic_load(W(4))&4) && !atomic_load(&slim.stop)) {
         if (!owner_live()) { z5_add(&slim.owner_changes,1); break; }
-        uint32_t stop_req=atomic_load(W(0x6a8));
-        if (stop_req==2u) break;
-        if (stop_req==1u) {
-#ifdef Z5_V060
-            v060_pause_standby();
-#else
-            batt_hud_wipe();
-#endif
-            wd_pause_standby();
-            if (atomic_load(&settings)&M3_PENDING) {
-                if (v050_window(W(0x6d8),now_ms(),&since,usable(guard),true)) z5_add(&slim.recovered,1);
-                if (!atomic_load(W(0x6d8))) {
-                    draining_settings=true;
-                    settings_tick();
-                    draining_settings=false;
-                }
-            }
-            bool saw_ev11=atomic_load(W(0x6cc))!=0u;
-            uint64_t pause_t0=now_ms();
-            bool recovered=false;
-            for (;;) {
-                uint32_t cur_stop=atomic_load(W(0x6a8));
-                uint32_t cc=atomic_load(W(0x6cc));
-                if (cc!=0u) saw_ev11=true;
-                uint8_t prod_stop=*(const volatile uint8_t *)0xa03d34711;
-                int dec=wd_standby_decision(cur_stop,cc,saw_ev11,now_ms()-pause_t0,
-                                            owner_live(),
-                                            !!(atomic_load(W(4))&4) || atomic_load(&slim.stop)!=0,
-                                            prod_stop);
-                if (dec<0) break;
-                if (dec>0) {
-                    if (fx_port_task_delay_ticks(10)!=FX_OK) break;
-                    if ((atomic_load(W(4))&4) || atomic_load(&slim.stop) || !owner_live() ||
-                        atomic_load(W(0x6a8))!=1u || atomic_load(W(0x6cc))!=0u ||
-                        *(const volatile uint8_t *)0xa03d34711==1u) {
-                        saw_ev11=atomic_load(W(0x6cc))!=0u;
-                        pause_t0=now_ms();
-                        continue;
-                    }
-                    uint32_t one=1u;
-                    if (z5_compare32(W(0x6a8),&one,0u)) {
-                        if (v050_rearm_routes()) {
-                            z5_add(&slim.wakes,1);
-                            recovered=true;
-                            break;
-                        }
-                        if (atomic_load(W(0x6a8))==1u && !(atomic_load(W(4))&4) && owner_live()) {
-                            saw_ev11=atomic_load(W(0x6cc))!=0u;
-                            pause_t0=now_ms();
-                            continue;
-                        }
-                    }
-                    break;
-                }
-                if (fx_port_task_delay_ticks(10)!=FX_OK) break;
-            }
-            if (recovered) {
-                last=now_ms();
-                continue;
-            }
-            break;
+        if (atomic_load(W(0x6a8)) || v050_producer_paused()) {
+            if (!v050_wait_wake(&since)) break;
+            last=now_ms();
+            continue;
         }
 #else
     while (running() && !atomic_load(&slim.stop)) {
@@ -566,7 +502,11 @@ static void flush_task(void *unused) {
             unsigned result=FN(0x401f8240,uint32_t (*)(uintptr_t))(alias);
             z5_add(&slim.rescans,1);
 #ifdef Z5_DEV
-            if (result==(unsigned)z5_drive && !dev_clear()) zsp_log.revoked=1;
+            if (result==(unsigned)z5_drive && !dev_clear()
+#ifdef Z5_V060
+                && v050_running()
+#endif
+            ) zsp_log.revoked=1;
 #endif
             m3_unlock(true);
             if (result==Z5_SLOT_PENDING) {
@@ -579,7 +519,7 @@ static void flush_task(void *unused) {
 #ifdef Z5_V060
 #ifdef Z5_DEV
             if (ticket() && !dev_clear()) {
-                if (!running()) { m3_unlock(true); continue; }
+                if (!v050_running()) { m3_unlock(true); continue; }
                 atomic_store(&zsp_log.revoked,1);
             }
 #endif
@@ -588,7 +528,7 @@ static void flush_task(void *unused) {
             m3_unlock(true);
             if (ticket()) v060_cold_slot();
             if (ticket()) v060_boot_mount_font();
-            if (atomic_load(W(0x6a8))) continue;
+            if (atomic_load(W(0x6a8)) || v050_producer_paused()) continue;
             shell_settle_until=now_ms()+12000u;
             wave_notify();
 #else
@@ -624,13 +564,14 @@ static void flush_task(void *unused) {
         wd_tick();
 #endif
 #ifdef Z5_V060
+        v060_resume_af();
         v060_supervisor_tick();
 #endif
         if (atomic_load(W(0x6d8))) continue;
         if (!ticket()) {
 #ifdef Z5_V060
             /* A standby request during startup belongs to the wake loop. */
-            if (atomic_load(W(0x6a8))==1u) continue;
+            if (atomic_load(W(0x6a8))==1u || v050_producer_paused()) continue;
 #endif
             atomic_store(&zsp_log.revoked,1);
             withdraw();
@@ -666,7 +607,11 @@ static void flush_task(void *unused) {
 #endif
     /* No VFS in SysC. An accepted marker operation may finish under the
      * card lock; a removed owner or synchronous format always prevents it. */
-    if (atomic_load(W(0x6a8))==1 && owner_live()) {
+    if (atomic_load(W(0x6a8))==1 && owner_live()
+#ifdef Z5_V060
+        && !v050_producer_paused()
+#endif
+    ) {
         if (v050_window(W(0x6d8),now_ms(),&since,usable(guard),true)) z5_add(&slim.recovered,1);
         if (!atomic_load(W(0x6d8))) {
             ++m3_sd_log.early;
@@ -688,12 +633,6 @@ static void flush_task(void *unused) {
     /* The GUI can remain on an extension page indefinitely. Keep the
      * backing store pinned, service no VFS calls, and retry only once per
      * scheduling interval. Never restore a page while the GUI owns it. */
-#ifdef Z5_V060
-    while (v60.le_bridge.clear_pending) {
-        if (fx_port_task_delay_ticks(2)!=FX_OK) break;
-        v060_drain();
-    }
-#endif
     while (!(slim.menu_down=v050_unpublish()))
         if (fx_port_task_delay_ticks(50)!=FX_OK) break;
     if (slim.language && slim.menu_down) Z5_LANG_INIT();

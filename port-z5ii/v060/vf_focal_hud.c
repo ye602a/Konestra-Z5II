@@ -225,14 +225,13 @@ bool vf_focal_hud_paint_surface(VfFocalHudState *st, const VfDu1Surface *s,
     }
 
     /* Step 1: DC CIVAC alpha rect and enforce foreign-alpha occupancy guard.
-     * Rejects Nikon OSD and batt_hud (0xE8..0xEB); tolerates our own focal (0xEC..0xEF)
-     * and guide (0xE4..0xE7) sentinels so toggling Focal ON over 4:3 guides succeeds. */
+     * Only the focal HUD owns 0xEC..0xEF. */
     for (uint32_t dy = 0u; dy < VF_FOCAL_HUD_H; dy++) {
         const uint8_t *arow = s->alpha + (size_t)(VF_FOCAL_HUD_Y + dy) * s->alpha_stride + VF_FOCAL_HUD_X;
         if (dcache_civac) dcache_civac(arow, VF_FOCAL_HUD_W);
         for (uint32_t dx = 0u; dx < VF_FOCAL_HUD_W; dx++) {
             uint8_t a = arow[dx];
-            if (a != 0u && !vf_alpha_is_focal(a) && !vf_alpha_is_guide(a)) {
+            if (a != 0u && !vf_alpha_is_focal(a)) {
                 st->collisions++;
                 return false;
             }

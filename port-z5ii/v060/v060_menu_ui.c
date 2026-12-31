@@ -46,13 +46,6 @@ static const char *const k_val_warmth_en[] = { "0", "Warm +1", "Warm +2", "Cool 
 static const char *const k_val_pc_entry_zh[] = { "全局生效", "仅自然", "C1-C9" };
 static const char *const k_val_pc_entry_en[] = { "All PCs", "Neutral only", "C1-C9" };
 
-
-
-
-
-static const char *const k_val_guides_zh[] = { "关", "2.39:1", "65:24", "4:3", "1:1" };
-static const char *const k_val_guides_en[] = { "Off", "2.39:1", "65:24", "4:3", "1:1" };
-
 static const char *const k_val_longexp_zh[] = { "关", "2B 暗房", "2B 星野", "2C 暗房", "2C 星野" };
 static const char *const k_val_longexp_en[] = { "Off", "2B Dark", "2B Astro", "2C Dark", "2C Astro" };
 
@@ -118,11 +111,10 @@ static const V060RowSpec k_color_rows[] = {
     { "返回上级",       "Back",                  V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
 
-/* Subpage 2: Viewfinder & Display (7 rows) */
+/* Subpage 2: Viewfinder & Display (6 rows) */
 static const V060RowSpec k_shoot_rows[] = {
     { "取景电量 %",     "Battery % HUD",     V060_KIND_PILL,   V060_H_SHOOT_BATT,     0, NULL, NULL },
     { "取景焦距显示",   "Focal Length HUD",  V060_KIND_PILL,   V060_H_SHOOT_FOCAL,    0, NULL, NULL },
-    { "构图参考线",     "Frame Guides",      V060_KIND_VALUE,  V060_H_SHOOT_GUIDES,   5, k_val_guides_zh, k_val_guides_en },
     { "原厂 9 档网格",  "Native 9-Grid",     V060_KIND_PILL,   V060_H_SHOOT_GRID9,    0, NULL, NULL },
     { "长曝光游标样式", "Long-Exp Cursor",   V060_KIND_VALUE,  V060_H_SHOOT_LONGEXP,  5, k_val_longexp_zh, k_val_longexp_en },
     { "对焦框配色",     "Focus Box Color",   V060_KIND_VALUE,  V060_H_SHOOT_FOCUSBOX, 3, k_val_focusbox_zh, k_val_focusbox_en },
@@ -265,7 +257,6 @@ static const V060RowTiny k_tiny_color[] = {
 static const V060RowTiny k_tiny_shoot[] = {
     { V060_KIND_PILL,   V060_H_SHOOT_BATT },
     { V060_KIND_PILL,   V060_H_SHOOT_FOCAL },
-    { V060_KIND_VALUE,  V060_H_SHOOT_GUIDES },
     { V060_KIND_PILL,   V060_H_SHOOT_GRID9 },
     { V060_KIND_VALUE,  V060_H_SHOOT_LONGEXP },
     { V060_KIND_VALUE,  V060_H_SHOOT_FOCUSBOX },

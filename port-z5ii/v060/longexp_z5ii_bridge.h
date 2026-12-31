@@ -3,7 +3,7 @@
 /* Konestra-Z5II v0.6.0 — Real Z5II C 1.20 Event Bridge for 62_ 720x280 LongExp UI
  *
  * Bridges 62_'s finalized 720x280 Darkroom/AstroNight 2B Precision Vernier & 2C
- * Pure-Black renderer (Le720Session) to verified Nikon Z5II C 1.20 C 1.20 ROM events:
+ * Pure-Black renderer (Le720Session) to verified Nikon Z5II C 1.20 ROM events:
  *
  *   1. Non-consuming Event Hook (+1U U65 @ 0x40418668, pre-image 0xF9400FF6):
  *      Observes 20 B event 0x04080024 payload at 0xA0341D380 AFTER Nikon's
@@ -11,17 +11,15 @@
  *      Supports both event-driven SPSC ring AND +0U passive polling mode.
  *   2. Strict Activation Gate:
  *      - Normal shutter (2018 == 0): ONLY activates if 0x07000205 raw <= -24 (>= 2.0s;
- *        strictly ignores < 2.0s shots such as 1/100s or 1.6s).
+ *        also requires a live countdown latch and lit internal panel).
  *      - Extended d7 (2018 == 1): activates for initial20c2 >= 4s..900s.
  *      - Bulb (2018 == 2) & Time (2018 == 3): count-up from 0.0s with optional target_s.
  *      - LENR (msg[0x0C] != 0): independent serial generation with 45-deg danger hatch.
  *   3. Deterministic Screen Clear & Redraw Lifecycle:
  *      - Validates OpenVG live context (0xA02E4A118 == 1 && 0xA02E4A110 != 0).
  *      - Flushes DC CVAC on active 201,600 B VG_A_8 front plane before 0x402F3AF4.
- *      - On finish / cancel / abort / card-eject / mode-exit: emits explicit
- *        VG_BLEND_SRC (cmd+0x37 = 0, RGBA 0x00000000) clear over (152,201,872,481)
- *        and invokes LiveView dirty invalidation (0x4044ECD8) BEFORE releasing the
- *        403,200 B transient double-buffer -> zero ghosting & 0 B Pool 0 residual.
+ *      - Synchronous image submission consumes the plane. Erase is a separate
+ *        GRAPHIC IPC against the same active OSD, never an A8 image.
  *   4. Pool 0 Arbiter Safety:
  *      - Mutually exclusive P0_LONGEXP lock against P0_SWAP / P0_WIRELESS / P0_SCOPE.
  *      - Requires remaining >= 7,864,320 + 403,200 + 524,288 = 8,791,808 B.
@@ -52,7 +50,22 @@
 #define LE_Z5II_RAM_VG_ACTIVE     UINT64_C(0xA02E4A118) /* u32 OpenVG live == 1 */
 #define LE_Z5II_RAM_VG_CTX        UINT64_C(0xA02E4A110) /* u64 OpenVG ctx != 0 */
 #define LE_Z5II_FN_VG_DRAW        UINT64_C(0x402F3AF4)  /* OpenVG draw entry */
-#define LE_Z5II_FN_LV_DIRTY       UINT64_C(0x4044ECD8)  /* LV dirty invalidation */
+#define LE_Z5II_FN_VG_CLEAR       UINT64_C(0x402F190C)
+#define LE_Z5II_FN_VG_FINISH      UINT64_C(0x402F1248)
+#define LE_Z5II_FN_VG_QUERY       UINT64_C(0x402F0AD8)
+#define LE_Z5II_RAM_GRAPHIC_TID   UINT64_C(0xA02FB9D38)
+#define LE_Z5II_RAM_SURFACE_LIST  UINT64_C(0xA02FB9D70)
+#define LE_Z5II_RAM_SURFACE_ID    UINT64_C(0xA02FB9D80)
+
+/* Same layout as C120 caller 403383AC. xywh in top-left coordinates.
+ * 402F190C flips y using query(2). The last pair selects the default
+ * conversion, not a layer. 402F2714 uses the current surface and sets
+ * VG_CLEAR_COLOR from the zero float vector at 41F1D230. */
+typedef struct {
+    int32_t x, y, width, height;
+    uint32_t reserved, use_path, src, dst;
+} LeZ5iiClear;
+_Static_assert(sizeof(LeZ5iiClear)==32, "C120 clear IPC");
 
 enum {
     LE_Z5II_RING_CAP        = 16u,       /* power-of-2 lock-free SPSC ring */
@@ -98,8 +111,36 @@ typedef struct {
     uint8_t  standby_or_off;/* 1 = standby / power-down */
     uint8_t  safe_mode;     /* 1 = Safe Mode latched */
     uint8_t  ui_blocked;    /* 1 = Menu / Playback / Display switch active */
-    uint8_t  pad;
+    uint8_t  display_on;  /* DU1 clock, selected output, OSD and slot 0 */
+    uint8_t  surface_id;
 } LeZ5iiLiveState;
+
+#ifdef __aarch64__
+/* Called only while the GUI owns a visible APPLV panel. Avoid the raw
+ * fallback if GRAPHIC is absent, and selector 2's record-zero fallback
+ * if a display switch has left the active id outside the 33-entry list. */
+static inline bool le_z5ii_target_ready(const LeZ5iiLiveState *live) {
+    uintptr_t list=*(volatile uintptr_t *)LE_Z5II_RAM_SURFACE_LIST;
+    if (!list || *(volatile int16_t *)LE_Z5II_RAM_GRAPHIC_TID<=0 ||
+        *(volatile uint32_t *)LE_Z5II_RAM_VG_ACTIVE!=1u ||
+        *(volatile uintptr_t *)LE_Z5II_RAM_VG_CTX!=live->vg_ctx ||
+        *(volatile uint8_t *)LE_Z5II_RAM_SURFACE_ID!=live->surface_id) return false;
+    for (unsigned i=0;i<33;i++) {
+        if (*(volatile uint8_t *)(list+i*24+8)!=live->surface_id) continue;
+        uint64_t size=0;
+        return !((int (*)(unsigned,uint64_t *))LE_Z5II_FN_VG_QUERY)(2,&size) &&
+               size==(LE720_LCD_W | (LE720_LCD_H << 16)) &&
+               *(volatile uint8_t *)LE_Z5II_RAM_SURFACE_ID==live->surface_id;
+    }
+    return false;
+}
+
+static inline void le_z5ii_native_clear(const LeZ5iiClear *cmd) {
+    /* 402F1A0C returns the IPC mutex release, not a rendering status. */
+    ((void (*)(const LeZ5iiClear *))LE_Z5II_FN_VG_CLEAR)(cmd);
+    ((void (*)(void))LE_Z5II_FN_VG_FINISH)();
+}
+#endif
 
 /* Raw event queued from U65 0x40418668 non-consuming observer */
 typedef struct {
@@ -121,8 +162,8 @@ typedef struct {
     void *(*pool0_alloc)(size_t bytes, void *ctx);
     void (*pool0_free)(void *ptr, size_t bytes, void *ctx);
     void (*dcache_cvac)(const void *addr, size_t len);
-    int  (*vg_submit)(void *ctx, const Le720VgCmd *cmd);
-    bool (*lv_invalidate)(void *ctx, uint32_t arg); /* 0x4044ECD8 */
+    bool (*vg_submit)(const LeZ5iiLiveState *live, const Le720VgCmd *cmd);
+    bool (*vg_clear)(const LeZ5iiLiveState *live, const LeZ5iiClear *cmd);
     bool (*validate_va)(void *ctx, uint64_t va, size_t bytes);
 } LeZ5iiPlatformOps;
 
@@ -150,12 +191,12 @@ typedef struct {
     uint8_t  clear_pending;
     uint8_t  screen_dirty;    /* 1 = pixels currently visible on OpenVG OSD */
     uint8_t  phase;           /* LeBridgePhase */
-    uint8_t  pad[3];
+    uint8_t  dirty_surface;
+    uint64_t dirty_ctx;
 
     /* Telemetry counters for deterministic testing */
     uint32_t frames_drawn;
     uint32_t clears_emitted;
-    uint32_t lv_invalidations;
     uint32_t rejected_short_shots;
     uint32_t pool0_denied;
     uint32_t drain_count;
@@ -165,9 +206,6 @@ typedef struct {
  * Verified against 0x43F8A0D0 LUT: 0=1.0s, -24=2.0s, -48=4.0s, ..., -120=30.0s.
  * Returns 0 for any shutter faster than 2.0s (raw > -24). */
 uint32_t le_z5ii_shutter_raw_to_ds(int32_t raw_07000205);
-
-/* Build the explicit VG_BLEND_SRC (cmd+0x37=0) transparent clear command over (152,201,872,481). */
-void le_z5ii_make_clear_cmd(Le720VgCmd *out_cmd);
 
 /* Initialize bridge (allocates 0 B until a qualifying long exposure starts). */
 int le_z5ii_bridge_init(LeZ5iiBridge *b, const LeZ5iiPlatformOps *ops,
@@ -188,7 +226,7 @@ int le_z5ii_bridge_tick(LeZ5iiBridge *b, const LeZ5iiLiveState *live,
                         Le720CmdList *opt_last_cmds);
 
 /* Immediate safe detach & zero-leak drain (card eject / abort / Safe Mode / standby).
- * Emits explicit transparent SRC clear + LV dirty invalidation if screen_dirty,
+ * Erases only on a matching live surface. Independently
  * releases 403,200 B double-buffer to 0 B residual, and unlocks P0_LONGEXP. */
 void le_z5ii_bridge_drain(LeZ5iiBridge *b, const LeZ5iiLiveState *live);
 

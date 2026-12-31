@@ -25,8 +25,8 @@ V060_HELP(HOME_COLOR,
     "Emulora (SpektraFilm)\nChoose a film stock. Set preview,\nstrength, tone, warmth and the\nPicture Control entry.")
 
 V060_HELP(HOME_SHOOT,
-    u"配置取景器与背屏显示增强：\n电量百分比、实时焦距、构图\n参考线、原厂 9 档网格、长曝\n游标与对焦框配色。",
-    "Configure viewfinder and LCD overlays:\nbattery %, focal length HUD, frame\nguides, native 9-grid, long-exposure\ncursor, and focus box color.")
+    u"配置取景器与背屏显示增强：\n电量百分比、实时焦距、\n原厂 9 档网格、长曝游标与\n对焦框配色。",
+    "Configure viewfinder and LCD overlays:\nbattery %, focal length HUD,\nnative 9-grid, long-exposure cursor,\nand focus box color.")
 
 V060_HELP(HOME_WIRELESS,
     u"无线快传支持扫码网页下载、\nLocalSend 局域网传输和回放\n时按保护键发送照片。",
@@ -114,10 +114,6 @@ V060_HELP(SHOOT_BATT,
 V060_HELP(SHOOT_FOCAL,
     u"在取景与视频待机画面实时显\n示当前镜头精确焦距（mm），\n便于变焦构图与定焦复现。\n转接无触点镜头时不显示。",
     "Display real-time lens focal length (mm)\nin Live View and video standby. Hidden\nautomatically on unchipped manual lenses.")
-
-V060_HELP(SHOOT_GUIDES,
-    u"在取景器叠加非破坏性构图参\n考框线：2.39:1 电影宽幅、\n65:24 宽画幅、4:3 或1:1 比\n例。不裁切实际保存的照片。",
-    "Overlay non-destructive aspect frame\nguides in Live View: 2.39:1 Cinema,\n65:24 XPan, 4:3, or 1:1 ratio.\nSaved photos are never cropped.")
 
 V060_HELP(SHOOT_GRID9,
     u"解锁尼康原厂自定义设定 d16\n/ g17 全部9 档构图网格（纯\nRAM 扩展，零写固件）。\n开启后直接前往原厂网格菜单\n选用。",

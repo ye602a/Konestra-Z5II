@@ -179,14 +179,21 @@ static inline bool wd_drain_complete(uint32_t in_card_io, uint32_t active, uint3
  * Returns:
  *   0 = stay paused (standby active: W(0x6cc)==1, or <1500ms settle window when saw_ev11==false)
  *   1 = recover (wake/cancel confirmed: W(0x6cc)==0, owner live, not aborted, producer not stopped)
- *  -1 = permanent retire (card aborted/lost, W(0x6a8)==2, or DataService producer stopped)
+ *  -1 = permanent retire (card aborted/lost, W(0x6a8)==2, or fatal stop)
  */
 #define WD_STANDBY_FAST_BOUNCE_MS 1500u
 
 static inline int wd_standby_decision(uint32_t stop_req, uint32_t cc, bool saw_ev11,
                                       uint64_t elapsed_ms, bool owner_ok, bool aborted,
                                       uint8_t producer_stopped) {
-    if (aborted || !owner_ok || stop_req != 1u || producer_stopped == 1u) return -1;
+    if (aborted || !owner_ok || stop_req > 1u) return -1;
+#ifdef Z5_V060
+    /* A producer-only pause may precede event 11 on a warm abort. */
+    if (producer_stopped) return 0;
+#else
+    if (producer_stopped) return -1;
+#endif
+    if (stop_req != 1u) return -1;
     if (cc != 0u) return 0;
     if (saw_ev11 || elapsed_ms >= WD_STANDBY_FAST_BOUNCE_MS) return 1;
     return 0;

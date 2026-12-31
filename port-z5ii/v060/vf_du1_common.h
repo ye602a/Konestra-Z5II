@@ -10,8 +10,7 @@
  *   - Read slot 0 directly at +0x2440/+0x2444.
  *   - Cache safety: DC CIVAC before reading/modifying partial cache lines; DC CVAC
  *     after writes. NEVER emits DC IVAC.
- *   - Disjoint sentinel alpha bands across all 3 DU1 overlays (compile-time verified):
- *       Aspect Frame Guides (vf_guides_du1): 0xE4..0xE7
+ *   - Disjoint sentinel alpha bands across both DU1 overlays (compile-time verified):
  *       Battery % HUD       (67_ batt_hud):  0xE8..0xEB (untouched!)
  *       LiveView Focal HUD  (vf_focal_hud):  0xEC..0xEF
  */
@@ -44,12 +43,6 @@ enum {
     VF_DU1_MRU_SLOTS      = 3u,
 
     /* Strictly disjoint sentinel alpha ranges */
-    VF_ALPHA_GUIDE_MIN    = 0xE4u,
-    VF_ALPHA_GUIDE_CORNER_SH = 0xE4u,
-    VF_ALPHA_GUIDE_SHADOW = 0xE5u,
-    VF_ALPHA_GUIDE_CORE   = 0xE6u,
-    VF_ALPHA_GUIDE_CORNER = 0xE7u,
-    VF_ALPHA_GUIDE_MAX    = 0xE7u,
 
     VF_ALPHA_BATT_MIN     = 0xE8u,       /* Owned by 67_ batt_hud.h */
     VF_ALPHA_BATT_MAX     = 0xEBu,
@@ -66,14 +59,12 @@ enum {
     VF_UX_FOCAL_HUD_BIT   = 64u,         /* bit 6 (new v0.6.0 W_PILL, default OFF) */
 };
 
-_Static_assert(VF_ALPHA_GUIDE_MAX < VF_ALPHA_BATT_MIN, "Guide and Batt sentinels must be disjoint");
 _Static_assert(VF_ALPHA_BATT_MAX < VF_ALPHA_FOCAL_MIN, "Batt and Focal sentinels must be disjoint");
 _Static_assert(VF_ALPHA_FOCAL_MAX < 0xF0u, "Sentinels must stay strictly below 0xF0");
 
 /* Verified Z5II C 1.20 RAM addresses */
 #define VF_Z5II_VA_DU_CLK          UINT64_C(0xA02DAC928) /* u32, bit 1 = DU1 clock */
 #define VF_Z5II_VA_DU1_BASE_PTR    UINT64_C(0xA02808478) /* ptr == 0x15484000 */
-#define VF_Z5II_VA_VIEWPORT_STRUCT UINT64_C(0xA0338C650) /* Live 3:2 viewport (0x4039E228) */
 #define VF_Z5II_FN_ACTIVE_DEV      UINT64_C(0x403A099C)  /* uint32_t (*)(void) -> 1=LCD, 4=EVF */
 
 typedef struct {
@@ -120,37 +111,7 @@ static inline bool vf_l1_surface(VfDu1Surface *s,unsigned dev,const VfL1Query *q
     return true;
 }
 
-typedef struct {
-    uint32_t x0;
-    uint32_t y0;
-    uint32_t x1; /* exclusive */
-    uint32_t y1; /* exclusive */
-} VfRect;
-
-/* Exact mirror of Z5II C 1.20 0xA0338C650 live viewport struct (verified at 0x4047AF60) */
-typedef struct {
-    uint32_t flags;       /* +0x00: bit 0 = LCD valid, bit 2 = EVF valid */
-    uint16_t lcd_disp_w;  /* +0x04 */
-    uint16_t lcd_disp_h;  /* +0x06 */
-    int16_t  lcd_l;       /* +0x08 */
-    int16_t  lcd_t;       /* +0x0A */
-    int16_t  lcd_r;       /* +0x0C */
-    int16_t  lcd_b;       /* +0x0E */
-    uint16_t evf_disp_w;  /* +0x10 */
-    uint16_t evf_disp_h;  /* +0x12 */
-    int16_t  evf_l;       /* +0x14 */
-    int16_t  evf_t;       /* +0x16 */
-    int16_t  evf_r;       /* +0x18 */
-    int16_t  evf_b;       /* +0x1A */
-} VfViewportRegs;
-
-_Static_assert(sizeof(VfViewportRegs) == 28u, "VfViewportRegs must match 0xA0338C650 layout");
-
 typedef void (*VfCacheOp)(const void *addr, size_t len);
-
-static inline bool vf_alpha_is_guide(uint8_t a) {
-    return a >= VF_ALPHA_GUIDE_MIN && a <= VF_ALPHA_GUIDE_MAX;
-}
 
 static inline bool vf_alpha_is_batt(uint8_t a) {
     return a >= VF_ALPHA_BATT_MIN && a <= VF_ALPHA_BATT_MAX;
@@ -230,69 +191,6 @@ static inline bool vf_du1_parse_mmio(const VfDu1Mmio *r, VfDu1Surface *out) {
     out->height = h;
     out->yuv_stride = ystr;
     out->alpha_stride = astr;
-    return true;
-}
-
-/* Resolve the live 3:2 LiveView active viewport on LCD (dev=1) or EVF (dev=4).
- * Uses firmware 0xA0338C650 when valid and geometry-matched, otherwise computes
- * the exact centered 3:2 active rect inside the surface (even-aligned X). */
-static inline bool vf_resolve_active_3to2_rect(const VfDu1Surface *surf, uint32_t dev,
-                                               const VfViewportRegs *vp, VfRect *out) {
-    if (!vf_du1_surface_valid(surf) || !out) return false;
-    if (dev != VF_DU1_DEV_LCD && dev != VF_DU1_DEV_EVF) return false;
-
-    if (vp) {
-        bool valid = (dev == VF_DU1_DEV_LCD) ? ((vp->flags & 1u) != 0u)
-                                             : ((vp->flags & 4u) != 0u);
-        uint32_t dw = (dev == VF_DU1_DEV_LCD) ? vp->lcd_disp_w : vp->evf_disp_w;
-        uint32_t dh = (dev == VF_DU1_DEV_LCD) ? vp->lcd_disp_h : vp->evf_disp_h;
-        int32_t l = (dev == VF_DU1_DEV_LCD) ? vp->lcd_l : vp->evf_l;
-        int32_t t = (dev == VF_DU1_DEV_LCD) ? vp->lcd_t : vp->evf_t;
-        int32_t r = (dev == VF_DU1_DEV_LCD) ? vp->lcd_r : vp->evf_r;
-        int32_t b = (dev == VF_DU1_DEV_LCD) ? vp->lcd_b : vp->evf_b;
-
-        if (valid && dw == surf->width && dh == surf->height &&
-            l >= 0 && t >= 0 && r <= (int32_t)surf->width && b <= (int32_t)surf->height &&
-            (r - l) >= 128 && (b - t) >= 96) {
-            uint32_t x0 = (uint32_t)l & ~1u;
-            uint32_t x1 = (uint32_t)r & ~1u;
-            if (x1 > x0 + 64u) {
-                out->x0 = x0;
-                out->y0 = (uint32_t)t;
-                out->x1 = x1;
-                out->y1 = (uint32_t)b;
-                return true;
-            }
-        }
-    }
-
-    /* Deterministic centered 3:2 fallback:
-     *   LCD 1024x682 -> (0, 0, 1024, 682)   [exact 3:2: 1024*2=2048 vs 682*3=2046]
-     *   EVF 1280x960 -> (0, 54, 1280, 906)  [1280x852, exact centered 3:2] */
-    uint32_t w = surf->width & ~1u;
-    uint32_t h = surf->height;
-    if (w * 2u > h * 3u + 3u) {
-        /* Wider than 3:2 -> pillarbox */
-        uint32_t aw = ((h * 3u) / 2u) & ~1u;
-        uint32_t x0 = ((w - aw) / 2u) & ~1u;
-        out->x0 = x0;
-        out->y0 = 0u;
-        out->x1 = x0 + aw;
-        out->y1 = h;
-    } else if (h * 3u > w * 2u + 3u) {
-        /* Taller than 3:2 (e.g. 4:3 EVF 1280x960) -> letterbox */
-        uint32_t ah = ((w * 2u) / 3u) & ~1u;
-        uint32_t y0 = (h - ah) / 2u;
-        out->x0 = 0u;
-        out->y0 = y0;
-        out->x1 = w;
-        out->y1 = y0 + ah;
-    } else {
-        out->x0 = 0u;
-        out->y0 = 0u;
-        out->x1 = w;
-        out->y1 = h;
-    }
     return true;
 }
 

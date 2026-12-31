@@ -5,9 +5,9 @@
 #include <stdatomic.h>
 
 #ifdef Z5_V060
-enum { UX_KEYS=1, UX_HIDE=2, UX_LUT=4, UX_GUIDE=8, UX_GUIDE_MASK=24, UX_BATT_HUD=32,
+enum { UX_KEYS=1, UX_HIDE=2, UX_LUT=4, UX_BATT_HUD=32,
        UX_FOCAL_HUD=64, UX_ALL=127, UX_MAGIC=0x31355855, UX_TABLE=0x31354132, UX_CFG_VERSION=1,
-       UX_ACT_KEYS=0, UX_ACT_HIDE, UX_ACT_PREVIEW, UX_ACT_GUIDES, UX_ACT_RECIPE,
+       UX_ACT_KEYS=0, UX_ACT_HIDE, UX_ACT_PREVIEW, UX_ACT_RECIPE,
        UX_ACT_STRENGTH, UX_ACT_TONE, UX_ACT_WARMTH, UX_ACT_BIND, UX_ACT_BATT_HUD,
        UX_ACT_PC_ENTRY,
        UX_ACT_FOCAL_HUD, UX_ACT_GRID9, UX_ACT_LONGEXP, UX_ACT_FOCUSBOX,
@@ -48,6 +48,7 @@ static inline unsigned ux_next(unsigned mode,unsigned row) {
     return (mode+UX_GUIDE)&UX_ALL;
 #endif
 }
+#ifndef Z5_V060
 /* Only two lines per axis. Golden uses the two phi division points
  * (0.381966, 0.618034); no extra frame or framebuffer traffic. */
 typedef struct {
@@ -85,6 +86,7 @@ static inline bool ux_guides(UxLines out[2],const int16_t *v,unsigned t,unsigned
     out[1]=(UxLines){(int16_t)x,(int16_t)y,fh,(uint16_t)iw,2};
     return true;
 }
+#endif
 #ifdef Z5_DEV
 void ux_preview_stats(unsigned values[5]);
 #endif

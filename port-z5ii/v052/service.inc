@@ -20,6 +20,7 @@ static bool af_reserved;
 #ifdef Z5_V060
 _Static_assert(P0_MODEL<=AF_DRAM_BYTES,"model exceeds DRAM lease");
 static _Atomic unsigned af_stage_owner;
+static unsigned af_lv_attempts;
 static void af_refresh_icons(void) {
     af_icon_update();
     if (!ticket()) return;
@@ -28,6 +29,7 @@ static void af_refresh_icons(void) {
     if (ticket()) {
         (void)z5_icon_before_query(&af_icons,Z5_POOL_A,0,0);
         (void)z5_icon_before_query(&af_icons,Z5_POOL_B,0,0);
+        af_lv_attempts=48; /* At most 12 seconds of visible LiveView. */
     }
     v60_gui_unlock();
 }

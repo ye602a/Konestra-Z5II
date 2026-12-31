@@ -41,7 +41,7 @@ def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
     require(not any(x.name.lower() in ("demo.wlm", "hello.wlm")
                     for x in (root / "FENESTRA").rglob("*")), "sample packaged")
     for word in ("FurryKON AF", "(Spektra)", "WebDrop", "胶片模拟", "胶片快门", "快门音",
-                 "Shutter & Wind Sound", "SOUNDS", ".WAV", "屏幕测试", "Hello 测试"):
+                 "Frame Guides", "构图参考线", "Shutter & Wind Sound", "SOUNDS", ".WAV", "屏幕测试", "Hello 测试"):
         require(all(word.encode(enc) not in port for enc in ("utf-8", "utf-16le")),
                 f"{profile} retired text present: {word}")
     for word in ("主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
@@ -448,7 +448,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
 
     help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
     notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
-    require(len(notes) == 52, "bilingual help list incomplete")
+    require(len(notes) == 51, "bilingual help list incomplete")
     for name, zh, en in notes:
         for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
@@ -484,7 +484,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
     if missing:
         chars = "".join(chr(c) for c in missing)
         raise AssertionError(f"Missing {len(missing)} glyphs in F2+U47: {chars} ({[hex(c) for c in missing]})")
-    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+52-help chars, "
+    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+51-help chars, "
           f"0 missing (F2={len(f2_cps)} + U47={len(u47_cps)} = {len(covered)}, 0 overlap)")
 
 

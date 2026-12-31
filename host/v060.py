@@ -79,7 +79,6 @@ V060_C_SOURCES = (
     "hl_metering.c",
     "fn3_combo.c",
     "vf_focal_hud.c",
-    "vf_guides_du1.c",
     "longexp_720x280.c",
     "longexp_z5ii_bridge.c",
     "grid_9_u82.c",

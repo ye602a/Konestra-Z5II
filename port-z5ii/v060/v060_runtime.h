@@ -21,13 +21,26 @@ typedef struct {
     uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
     uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
     uint8_t  reserved_audio; /* RC2 byte 12 accepted, always saved as zero */
-    uint8_t  guides;     /* 0=Off, 1=2.39:1, 2=65:24, 3=4:3, 4=1:1 */
+    uint8_t  guides;     /* reserved R3 byte 13, zero after CRC validation */
     uint8_t  grid9;      /* 0=Off, 1=On */
     uint8_t  longexp;    /* 0=Off, 1=2B Dark, 2=2B Astro, 3=2C Dark, 4=2C Astro */
     uint32_t crc32;
 } V060ExtraCfg;
 
 _Static_assert(sizeof(V060ExtraCfg) == 20u, "V060ExtraCfg wire size == 20 B");
+
+/* Verify the exact bytes on the card before discarding RC2/R3 fields. */
+static inline bool v060_extra_decode(V060ExtraCfg *c) {
+    if (!c || c->magic!=V060_EXTRA_MAGIC || (c->version!=1 && c->version!=V060_EXTRA_VERSION) ||
+        c->pc_entry>2 || c->halation>3 || c->grain>3 || c->date_style>2 ||
+        c->reserved_audio>8 || c->guides>4 || c->grid9>1 || c->longexp>4 ||
+        c->crc32!=unlocks_crc32(c,sizeof *c-4u)) return false;
+    if (c->version==1 && c->pc_entry) c->pc_entry=3-c->pc_entry;
+    c->version=V060_EXTRA_VERSION;
+    c->reserved_audio=0;
+    c->guides=0;
+    return true;
+}
 
 /* Read-only runtime accessors for m2_menu.c / wave_pages.inc (lock-free, no SD I/O) */
 const UxUnlocksCfg *v060_unlocks_cfg(void);

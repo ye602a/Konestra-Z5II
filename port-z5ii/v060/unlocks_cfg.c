@@ -185,7 +185,7 @@ bool unlocks_cfg_decode(const uint8_t *buf, size_t len, UxUnlocksCfg *out) {
     out->focus_box_border  = tmp.focus_box_border;
     out->disable_auto_dx   = 0;
     out->hl_extra_sixths   = tmp.hl_extra_sixths;
-    out->fn3_action        = tmp.fn3_action;
+    out->fn3_action        = tmp.fn3_action == FN3_ACTION_RESERVED_3 ? 0u : tmp.fn3_action;
     out->fn3_hold_fn1_only = tmp.fn3_hold_fn1_only;
     out->reserved0         = tmp.reserved0;
     out->reserved1         = tmp.reserved1;

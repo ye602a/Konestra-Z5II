@@ -44,7 +44,7 @@ typedef enum {
     FN3_ACTION_OFF             = 0u,
     FN3_ACTION_EMULORA_PREVIEW = 1u,
     FN3_ACTION_FENESTRA_MENU   = 2u,
-    FN3_ACTION_FRAME_GUIDES    = 3u,
+    FN3_ACTION_RESERVED_3      = 3u,
     FN3_ACTION_BATTERY_HUD     = 4u,
     FN3_ACTION_COUNT           = 5u
 } Fn3ShortcutAction;
