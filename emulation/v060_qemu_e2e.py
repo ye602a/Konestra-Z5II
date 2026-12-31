@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Real P0+LI z5ii-qemu Cold-Boot E2E & 960x640 LCD Screenshot Suite for Konestra-Z5II v0.6.0.
+"""Real P0+LI z5ii-qemu Cold-Boot E2E & 960x640 LCD Screenshot Suite for Konestra-Z5II v0.7.0 BH-02e.
 
 Runs ten P0+LI QEMU boots (including the 3-boot AF sequence):
   1. v060-release `ui-help-eject`:
@@ -951,9 +951,10 @@ class V060Trial(zsp.Trial):
 def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict]:
     root = ROOT / "build" / profile
     manifest = json.loads((root / "manifest.json").read_bytes())
-    ensure(manifest.get("candidate")=="RC3" and manifest["experimental_no_go"], "RC3 build required")
+    ensure(manifest.get("candidate") == "BH-02e" and manifest.get("version") == "0.7.0" and
+           manifest["experimental_no_go"] and not manifest["hardware_target"], "BH-02e build required")
     keys = (card.FRAG, card.RECIPE, card.BOOT, card.PORT)
-    ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in RC3")
+    ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in BH-02e")
     files = {k: (root / k).read_bytes() for k in keys}
     files["FENESTRA/FONT_V060.HIF"] = (root / "FENESTRA/FONT_V060.HIF").read_bytes()
     # Chinese LANG.CFG

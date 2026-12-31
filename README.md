@@ -104,6 +104,8 @@
 
 需要 Python 3.12、Git、GCC 13、LLVM 21.1.8（`/usr/lib/llvm-21/bin`：`clang`、`ld.lld`、`llvm-objcopy`、`llvm-nm`、`llvm-readelf`、`llvm-size`）与 [requirements.txt](requirements.txt) 中的依赖（`capstone`、`unicorn` 等）。详细环境与纯净上游 `emf37/z5ii-qemu` 复现步骤见 [docs/reproduce.md](docs/reproduce.md)。
 
+构建 v0.7.0 的 `v060-dev`、`v060-release` 时，`PATH` 中还需有 `clang-18`（本次验证为 18.1.3）。仅 `bh02e.c` 使用它，链接后会核对 U31 内 800 字节的 BH-02e 与实验版哈希是否一致。
+
 ```sh
 export PYTHONDONTWRITEBYTECODE=1
 export PATH=/usr/lib/llvm-21/bin:$PATH

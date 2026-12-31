@@ -162,9 +162,9 @@ static inline const char *wave_value(bool zh,unsigned action,unsigned mode,
 static inline const char *wave_readonly(bool zh,unsigned page,unsigned row) {
     static const char *const about[][5]={
 #ifdef Z5_V060
-        {"Konestra Z5II v0.6.0","Fenestra Open Camera Base","Emulora (SpektraFilm)",
+        {"Konestra Z5II v0.7.0","Fenestra Open Camera Base","Emulora (SpektraFilm)",
          "Open Source Non-Profit","github.com/ye602a/Konestra-Z5II"},
-        {"Konestra Z5II v0.6.0","Fenestra 开放相机扩展","Emulora (SpektraFilm)",
+        {"Konestra Z5II v0.7.0","Fenestra 开放相机扩展","Emulora (SpektraFilm)",
          "开源项目 / 共享共建","github.com/ye602a/Konestra-Z5II"}
 #else
         {"Konestra Z5II v0.5.3 M1","Fenestra Open Camera Base","FurryKON / Emulora (Spektra)",

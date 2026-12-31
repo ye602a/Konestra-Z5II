@@ -92,10 +92,10 @@ def stage(profile, files):
     root = out / "FENESTRA"
     manifest = json.loads((out / "manifest.json").read_bytes())
     if (manifest["m1_profile"] != profile or not manifest["experimental_no_go"]
-            or manifest.get("candidate") != "RC3"):
+            or manifest.get("candidate") != "BH-02e" or manifest.get("version") != "0.7.0"):
         raise ValueError("unexpected profile or acceptance status")
     if any(p.name.lower() in ("demo.wlm", "hello.wlm") for p in root.rglob("*")):
-        raise ValueError("remove sample modules before staging RC3")
+        raise ValueError("remove sample modules before staging BH-02e")
     catalog = {}
     for name in ("BOOT.BIN", "PORTS/P_D6280B.BIN"):
         catalog[name] = info((root / name).read_bytes())
