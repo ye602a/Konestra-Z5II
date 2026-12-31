@@ -13,6 +13,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSETS = Path(os.environ.get("EMULORA_PACK", ROOT/"build/emulora_pack/EMULORA"))
 sys.path.insert(0, str(ROOT/"host"))
 import pack_emulora_2a as codec
 
@@ -123,11 +124,11 @@ class PostGamma(unittest.TestCase):
 
     def test_tail65(self):
         hashes = set()
-        shadows = [(734,718,707),(718,709,690),(701,830,819),(772,722,726),(656,686,616),
-                   (742,834,800),(823,809,827),(639,661,697),(727,755,778),(859,817,809)]
+        shadows = [(742,725,715),(727,716,696),(705,837,833),(783,729,731),(664,693,622),
+                   (746,841,815),(832,817,835),(648,668,701),(758,758,758),(866,826,818)]
         for (key,name),expected in zip(codec.STOCKS, shadows, strict=True):
             source = (self.lab/"stage2_u202_calibrator/presets"/(key+"_Tail65.z5l1")).read_bytes()
-            blob = (ROOT/"build/emulora_pack/EMULORA"/name).read_bytes()
+            blob = (ASSETS/name).read_bytes()
             self.assertEqual(blob,codec.pack(source))
             self.assertEqual(len(blob),806)
             self.assertEqual(struct.unpack_from("<4sII",blob),(b"2A51",794,zlib.crc32(blob[12:])))
@@ -135,15 +136,22 @@ class PostGamma(unittest.TestCase):
             self.assertEqual(words[:10],(0,)*10)
             self.assertEqual(tuple(words[i+16] for i in (202,267,332)),expected)
             original = struct.unpack_from("<192h",source,104+204*2)
-            for lane in range(6):
-                self.assertEqual(words[10+32*lane:42+32*lane],
-                                 tuple(v & 1023 for v in original[lane::6]))
+            if key == "trix":
+                self.assertEqual(words[10:138], (0,)*128)
+                self.assertTrue(any(words[138:202]))
+                self.assertEqual(words[202:267], words[267:332])
+                self.assertEqual(words[202:267], words[332:397])
+            else:
+                # The prior pack ignored the fit's M component.
+                direct = tuple(v & 1023 for lane in range(6) for v in original[lane::6])
+                self.assertNotEqual(words[10:202], direct)
+                self.assertTrue(any(words[10:138]))
             for i in (202,267,332):
                 curve = words[i:i+65]
                 self.assertTrue(all(a<b<=4095 for a,b in zip(curve,curve[1:])))
                 self.assertEqual(curve[0],0)
                 self.assertTrue(550<=curve[16]<=950 and 1928<=curve[32]<=2168)
-                self.assertGreaterEqual(curve[64],3950)
+                self.assertEqual(curve[64],4095)
             hashes.add(hashlib.sha256(blob).digest())
         self.assertEqual(len(hashes),10)
 
@@ -160,14 +168,15 @@ class PostGamma(unittest.TestCase):
             codec.pack(src[:-1])
 
     def test_trix(self):
-        stock = (ROOT/"build/emulora_pack/EMULORA/09_TriX400.2A").read_bytes()
+        stock = (ASSETS/"09_TriX400.2A").read_bytes()
         data = monochrome_chroma(self.stock,codec.validate(stock))
         print("Tri-X",data)
         self.assertEqual(data["order"],[*range(8), *range(16,7,-1), *range(25,32), *range(24,16,-1)])
         self.assertLessEqual(data["gray_rgb"],.001)
-        self.assertLessEqual(data["rgb_cmy"],.02)
+        self.assertLessEqual(data["rgb_cmy"],.005)
         self.assertLessEqual(data["gray_uv"],.001)
-        self.assertLessEqual(data["ring_uv"],.02)
+        self.assertLessEqual(data["ring_uv"],.005)
+        self.assertLessEqual(data["ring_rgb"],.005)
 
 
 if __name__ == "__main__":

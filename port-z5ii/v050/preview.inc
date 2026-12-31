@@ -30,11 +30,14 @@ static bool ux_readable(uintptr_t addr,unsigned bytes) {
 enum {
     UXP_JOB=1, UXP_OFF=2, UXP_INVALID=4, UXP_CALLER=8,
     UXP_KIND=16, UXP_M=32, UXP_T=64, UXP_DUAL=128,
-    UXP_STATE=256, UXP_KIND_PAIR=512, /* bits 10 and 11 retired */
+    UXP_STATE=256, UXP_KIND_PAIR=512,
+#ifdef Z5_V060
+    UXP_ZERO=1024, UXP_BUSY=2048,
+#endif
     UXP_VIDEO=4096, UXP_F=8192, UXP_PAIR=16384, UXP_TYPE=32768,
     UXP_DESC=65536, UXP_CURVE=131072, UXP_TUNED=262144,
     UXP_CONTROL=524288, UXP_RETIRED=1048576, UXP_SOURCE=2097152,
-    /* bits 22..31 identify omitted (cold) or unreadable (any) components */
+    /* bits 22..31 identify source lanes (v060 only rejects unreadable inputs) */
 };
 /* Some image parameter records only have word alignment. Do not turn
  * a packed 64-bit descriptor into an aligned uintptr_t lvalue. */
@@ -43,6 +46,7 @@ static uintptr_t ux_field(uintptr_t addr) {
     memcpy(&value,(const void *)addr,sizeof(value));
     return value;
 }
+#ifndef Z5_V060
 /* In live view the native packer often sends only M. With selector 1,
  * 40CA29B4/40C137AC dispatch the remaining stores to the engine's RAM
  * image. Never use an unflagged T lane or read the direct device path.
@@ -56,7 +60,6 @@ static uintptr_t ux_lut_ram(unsigned engine) {
 static uintptr_t ux_lane(uintptr_t ram,unsigned lane) {
     return ram+(lane>6 ? 0x4000+132*(lane-7):0x3040+128*(lane-1));
 }
-#ifndef Z5_V060
 /* Compare payload only. The other H bank and the RGB pad belong to
  * the native writer. No reads through the direct device selector. */
 #ifdef Z5_V052
@@ -84,7 +87,6 @@ static bool ux_lut_changed(unsigned engine) {
     return false;
 }
 #endif
-#endif
 static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     if (!lane || lane>9) return 0;
     uintptr_t ram=ux_lut_ram(engine);
@@ -94,12 +96,9 @@ static uintptr_t ux_prior_lane(unsigned engine,unsigned lane) {
     for (unsigned j=0;j<(rgb ? 65u:32u);j++) {
         if (UX_H(a+2*j)>(rgb ? 4095u:1023u)) return 0;
     }
-#ifndef Z5_V060
     if (rgb && UX_H(a+130)) return 0;
-#endif
     return a;
 }
-#ifndef Z5_V060
 #ifdef Z5_V052
 static unsigned ux_neutral(uintptr_t v,unsigned bind,unsigned *slot) {
 #else
@@ -148,9 +147,12 @@ __attribute__((noinline)) void ux_preview_stats(unsigned v[5]) {
     v[1]=ux.neutral_ok;
     v[2]=ux.overrides[0]+ux.overrides[1];
 #endif
-    /* Keep the last rejection across good frames on either engine.
-     * OFF is a display state, not a rejection in the next session. */
-#ifdef Z5_V052
+    /* Show OFF immediately, even if packing has stopped. At zero
+     * strength v060 distinguishes bypass from a disabled switch. */
+#ifdef Z5_V060
+    v[3]=!(ux_mode()&UX_LUT) ? UXP_OFF:
+         em_unpack(ux_options()).step>=5 ? UXP_ZERO:ux.last_reject_mask;
+#elif defined(Z5_V052)
     v[3]=(ux_mode()&UX_LUT) && em_unpack(ux_options()).step<5 ? ux.last_reject_mask:UXP_OFF;
 #else
     v[3]=(ux_mode()&UX_LUT) ? ux.last_reject_mask:UXP_OFF;

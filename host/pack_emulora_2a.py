@@ -89,6 +89,72 @@ def read_tail65(blob):
                  for start, stop, width in ((0, 9, 3), (9, 204, 3), (204, 396, 6)))
 
 
+# Angular order of the 32 ROM axes at 44B5C290. Values are folded
+# chroma fractions (one quadrant = 32768). The wire order stays unchanged.
+ORDER = (*range(8), *range(16, 7, -1), *range(25, 32), *range(24, 16, -1))
+EDGE = (0, 8157, 9443, 12606, 16384, 20162, 23325, 24611,
+        32768, 40925, 42211, 45373, 49152, 52930, 56094, 57379,
+        65536, 73694, 74979, 78142, 81920, 85698, 88861, 90146,
+        98304, 106461, 107747, 110910, 114688, 118466, 121630, 122916, 131072)
+
+
+def project_tail(m, rgb, h, mono):
+    """Project an MCH fit onto the two available post-gamma tables.
+
+    Keep M1 under camera control. Approximate the fit's linear M on the
+    chroma plane at neutral gray, normalizing its row sums for neutral WB.
+    H depends on the *output* hue of that transform. This projection
+    cannot reproduce a linear-light matrix before the tone curve exactly.
+    """
+    # Give every channel both endpoints, keeping the fitted toe and shoulder.
+    curves = [[round(v * 4095 / top) for v, top in zip(row, rgb[-1])] for row in rgb]
+    if mono:
+        # Control zero inherits M1, so it cannot desaturate for us. Equal
+        # curves plus zero Q8 chroma output at every hue, no residual tint.
+        curves = [[round((299*r+587*g+114*b)/1000)]*3 for r, g, b in curves]
+
+    if any(sum(row) <= 0 for row in m):
+        raise ValueError("invalid neutral response in Tail65 matrix")
+    # C120 Q10 YCC inverse, excluding the constant Y column.
+    uv = ((0, 1436/1024), (-352/1024, -731/1024), (1815/1024, 0))
+    def dot(x, y):
+        return sum(a*b for a, b in zip(x, y))
+
+    def transform(x):
+        r, g, b = [dot(row, x)/sum(row) for row in m]
+        y = dot((0.29891675, 0.58720171, 0.11388154), (r, g, b))
+        return (b-y)*1024/1815, (r-y)*1024/1436, y
+
+    cb, cr, dy = zip(*(transform(x) for x in zip(*uv)))
+    sectors = [None]*32
+    for i, index in enumerate(ORDER):
+        x = EDGE[i] % 32768
+        u, v = ((32768-x, x), (-x, 32768-x), (x-32768, -x), (x, x-32768))[i//8]
+        a, b = dot(cb, (u, v)), dot(cr, (u, v))
+        key = abs(b)*32768/max(1e-12, abs(a)+abs(b))
+        if a < 0:
+            key = 65536-key
+        if b < 0:
+            key = (-key) % 131072
+        j = bisect_right(EDGE, key)-1
+        w = (key-EDGE[j])/(EDGE[j+1]-EDGE[j])
+        base = [l+(r-l)*w for l, r in zip(h[ORDER[j]], h[ORDER[(j+1)%32]])]
+        row = []
+        for k in range(6):
+            t = base[k & ~1]*cb[k % 2]+base[k | 1]*cr[k % 2]
+            if k >= 4:
+                t += 256*dy[k % 2]
+            row.append(round(t))
+        if mono:
+            # E/F are luma contributions. Keep the film's sensitivity to
+            # different colours, even though Cb and Cr are forced to zero.
+            row[:4] = [0]*4
+        if not all(-512 <= x <= 511 for x in row):
+            raise ValueError("projected CPXS coefficient outside signed Q8 range")
+        sectors[index] = row
+    return curves, sectors
+
+
 def pack(source):
     square = isinstance(source, bytes)
     if square:
@@ -106,6 +172,9 @@ def pack(source):
     if any(any(a>b for a,b in zip(row,nxt)) for row,nxt in zip(rgb,rgb[1:])):
         raise ValueError("non-monotone M65 input")
     rgb = post_gamma(rgb, square=square)
+    if square:
+        title = source[8:40].split(b"\0", 1)[0]
+        rgb, h = project_tail(m, rgb, h, title == b"Tri-X 400")
     # The two formats order the axes differently. A control of zero inherits
     # the complete native 20-byte matrix. No RGB alignment halfword is stored
     # on SD. Each 65th point is followed immediately by the next channel.
@@ -125,6 +194,8 @@ def generate(source_dir, output):
         src = source_dir / (key + ("_Tail65.z5l1" if tail else "_fit.json"))
         raw = src.read_bytes()
         source = raw if tail else json.loads(raw)
+        if tail and (key == "trix") != (raw[8:40].split(b"\0", 1)[0] == b"Tri-X 400"):
+            raise ValueError(f"Tri-X title/slot mismatch in {src}")
         data = pack(source)
         # Cross-check against the independent Z5L1 product where available.
         original = source_dir / (key + "_M65.z5lut")
