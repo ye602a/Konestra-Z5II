@@ -39,6 +39,7 @@ typedef struct {
 } V060Runtime;
 
 static V060Runtime v60;
+#include "wind_observer.inc"
 
 /* 0.5 EV menu index [0..8] <-> signed sixths of EV [-12..+12] */
 static const int8_t k_v60_hl_table[9] = { 0, 3, 6, 9, 12, -12, -9, -6, -3 };
@@ -141,6 +142,9 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
     case UX_ACT_PC_ENTRY:
         v60_pending_extra.pc_entry = (uint8_t)((v60_pending_extra.pc_entry + 1u) % 3u);
         v_io->bind = (v60_pending_extra.pc_entry == 2u) ? 1u : 0u;
+        return 2;
+    case UX_ACT_WIND:
+        v60_pending_extra.reserved_audio=(uint8_t)((v60_pending_extra.reserved_audio+1u)%3u);
         return 2;
     case UX_ACT_GRID9:
         v60_pending_extra.grid9 ^= 1u;
@@ -663,6 +667,7 @@ static void v060_supervisor_tick(void) {
         atomic_store(W(0x670),0x52433241u);
         z5_add(W(0x688),255);
     }
+    wind_service();
     vf_start();
     v060_native_tick();
     v060_wolf_tick();
@@ -715,6 +720,7 @@ static void v060_drain(void) {
 }
 /* Standby pause & wake rearm */
 static void v060_pause_standby(void) {
+    wind_disarm();
     vf_quiesce(false);
     unlocks_gate_set_quiesced(&v60.gate, true);
     v60.grid9_dispatch.enabled = 0u;
@@ -730,6 +736,7 @@ static bool v060_rearm_after_wake(void) {
 
 /* Hot-eject / shutdown teardown (defers font slot detach until GUI dormant) */
 static void v060_shutdown_retire(void) {
+    wind_disarm();
     vf_quiesce(true);
     unlocks_gate_on_card_eject(&v60.gate);
     v60.grid9_dispatch.enabled = 0u;

@@ -26,19 +26,21 @@ def require(cond: bool, msg: str) -> None:
         raise AssertionError(msg)
 
 
-def check_bh02e(profile: str, stock: bytes, image: bytes, tag: str) -> None:
-    """Undo only the three allowed U31 edits and reproduce the published plugin."""
+def check_v070_sd(profile: str, root: Path, eg: bytes, replayed: bytes) -> None:
+    """Undo only the allowed BH-02e + W2-Wind NOR edits and reproduce the exact 23U RC2 plugin."""
     from capstone import Cs, CS_ARCH_ARM64
 
-    offset = 0x401F0000 - zp.EG_BASE_VA
-    u31 = bytearray(image[offset:offset + 65536])
+    pinned = {
+        "v060-release": "2719b82ad4d8513817fe171eea74e358645a59402626a1e4e6860bc0deb26652",
+        "v060-dev": "066317c22b4e9855c0b6599930067ad9bd006814c21a11eae5b48f6af87d18ca",
+    }
+    low = 0x401F0000 - zp.EG_BASE_VA
+    u31 = bytearray(replayed[low:low + 65536])
     require(struct.unpack_from("<I", u31, 0x1064)[0] == zp.encode_arm64_b(0x401F1064, 0x401F3200),
             "BH-02e branch missing")
     require(hashlib.sha256(u31[0x3200:0x3520]).hexdigest() == v060.BH02E_SHA256,
             "linked BH-02e differs from the lab")
 
-    # Skip the m4_checked literal pool, tail rodata and bootstrap data.
-    # The old and new package hashes below also pin these boundaries.
     dis = Cs(CS_ARCH_ARM64, 0)
     dis.skipdata = True
     for start, end in ((0, 0x31b8), (0x31d4, 0x9c7c), (0xd000, 0xed04)):
@@ -48,45 +50,41 @@ def check_bh02e(profile: str, stock: bytes, image: bytes, tag: str) -> None:
             if 0x401f3200 <= pc < 0x401f3520:
                 require(op != ".byte", f"invalid BH-02e instruction at {pc:#x}")
 
-    # No changes permitted to any original vector, probe, guard or other unit.
-    old_tags = {"v060-dev": b"v5-5b8a8ed6", "v060-release": b"v5-75739c22"}
-    require(u31[0x9e60:0x9e6b] == tag.encode(), "unexpected NOR tag")
-    u31[0x9e60:0x9e6b] = old_tags[profile]
-    u31[0x3200:0x3520] = bytes(800)
-    struct.pack_into("<I", u31, 0x1064, zp.encode_arm64_b(0x401F1064, 0x401F2898))
-    baseline = bytearray(image)
-    baseline[offset:offset + 65536] = u31
-    plugin, _ = zp.pack_saplugin_v6(stock, baseline)
-    pinned = {
-        "v060-release": "2719b82ad4d8513817fe171eea74e358645a59402626a1e4e6860bc0deb26652",
-        "v060-dev": "066317c22b4e9855c0b6599930067ad9bd006814c21a11eae5b48f6af87d18ca",
-    }
-    require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
-
-
-def check_sd(profile: str, root: Path, plugin: bytes) -> str:
-    pinned = {
-        "v060-release": "be6ff136f8fad0108945fcecbfafe39eae2d7203aa8635fc183b12ce9e2c83af",
-        "v060-dev": "f3d5c99f4c4b23384f3443b35036d57de599db18c486cc290a51a354c9c51ea3",
-    }
-    require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} BH-02e NOR drift")
+    base = bytearray(replayed)
+    # Undo BH-02e branch + 800 B payload
+    struct.pack_into("<I", base, low + 0x1064, zp.encode_arm64_b(0x401F1064, 0x401F2898))
+    base[low + 0x3200:low + 0x3520] = bytes(800)
+    # Undo W2 Wind press branch + U31 append + 7 U243 sites
+    require(struct.unpack_from("<I", base, low + 0x4d74)[0] ==
+            zp.encode_arm64_b(0x401f4d74, 0x401f4fa0), "press branch")
+    struct.pack_into("<I", base, low + 0x4d74, 0xb9402611)
+    base[low + 0x4f9c:low + 0x8000] = eg[low + 0x4f9c:low + 0x8000]
+    for _, va, word in v060.WIND_SITES:
+        struct.pack_into("<I", base, va - zp.EG_BASE_VA, word)
     manifest = json.loads((root / "manifest.json").read_bytes())
-    require(manifest.get("candidate") == "BH-02e" and manifest.get("version") == "0.7.0" and
-            manifest["experimental_no_go"] and not manifest["hardware_target"], "BH-02e hardware gate")
+    tag = manifest["build_tag"].encode()
+    require(len(tag) == 11 and base.count(tag) == 1, "U31 build identifier")
+    old = {"v060-dev": b"v5-5b8a8ed6", "v060-release": b"v5-75739c22"}
+    base = base.replace(tag, old[profile])
+    previous, _ = zp.pack_saplugin_v6(eg, bytes(base))
+    require(hashlib.sha256(previous).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
+    require(len(zp.replay_saplugin_v6(previous, eg)[1]["touched_phys_nor_units"]) == 23, "23U baseline")
+    require(manifest.get("candidate") == "v0.7.0" and manifest.get("version") == "0.7.0" and
+            manifest["experimental_no_go"] and not manifest["hardware_target"], "v0.7.0 hardware gate")
     port = (root / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
     rx, _, rw = struct.unpack_from("<III", port, 80)
     mapped = (rx + rw + 4095) & ~4095
-    require(mapped == manifest["ddr"]["port"]["mapped"] and max(len(port), mapped) <= 90 * 4096,
-            f"{profile} Port size or mapping")
+    require(mapped == manifest["ddr"]["port"]["mapped"] and max(len(port), mapped) <= 96 * 4096,
+            f"{profile} Port size or mapping ({mapped} B)")
     require(b"Konestra Z5II v0.7.0" in port and b"Konestra Z5II v0.6.0" not in port, "About version")
     # The legacy card denylist must still name both sample files.
     require(not any(x.name.lower() in ("demo.wlm", "hello.wlm")
                     for x in (root / "FENESTRA").rglob("*")), "sample packaged")
     for word in ("FurryKON AF", "(Spektra)", "WebDrop", "胶片模拟", "胶片快门", "快门音",
-                 "Frame Guides", "构图参考线", "Shutter & Wind Sound", "SOUNDS", ".WAV", "屏幕测试", "Hello 测试"):
+                 "Frame Guides", "构图参考线", "Shutter & Wind Sound", "SOUNDS", "屏幕测试", "Hello 测试"):
         require(all(word.encode(enc) not in port for enc in ("utf-8", "utf-16le")),
                 f"{profile} retired text present: {word}")
-    for word in ("主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
+    for word in ("过片音", "Film Wind", "WIND.WAV", "NO_WIND_AUDIO.FLG", "主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
                  "Wireless Transfer", "立即停止", "Stop Transfer", "内存不足 未应用",
                  "Low RAM / Stock AF", "已保存 重启生效"):
         require(word.encode() in port, f"{profile} missing {word}")
@@ -123,8 +121,7 @@ def check_sd(profile: str, root: Path, plugin: bytes) -> str:
     require([va for va in endpoints if va]==([0xa162d4000,0xa165ff000] if profile=="v060-dev" else []),
             "fixed Dev AT diagnostic endpoints")
     require((b"HUD unit / err" in port)==(profile=="v060-dev"),"Dev diagnostics isolation")
-    print(f"  [OK] {profile} BH-02e pinned, Port={len(port)} B, mapped={mapped} B, AT={list(map(hex,endpoints))}")
-    return manifest["build_tag"]
+    print(f"  [OK] {profile} v0.7.0 23U baseline recovered (BH-02e + Wind), Port={len(port)} B, mapped={mapped} B, AT={list(map(hex,endpoints))}")
 
 
 def check_lr_veneer(eg: bytes, u31: bytes) -> None:
@@ -290,7 +287,7 @@ def check_mr01(u31: bytes) -> None:
 
 def check_layout_and_zplugins(p0_path: Path) -> None:
     eg = zp.load_stock_eg(p0_path)
-    # Verify all 28 new v0.6.0 hook pre-images directly against C 1.20 ROM and check 0-byte overlap
+    # Verify all 35 W2 hook pre-images directly against C 1.20 ROM and check 0-byte overlap
     seen_vas: dict[int, str] = {}
     for name, va, kind, sym, stock_u32 in v060.HOOKS:
         require(va not in seen_vas, f"overlap at {va:#x}: {name} vs {seen_vas.get(va)}")
@@ -298,18 +295,18 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         got_u32 = struct.unpack_from("<I", eg, va - 0x40160000)[0]
         require(got_u32 == stock_u32,
                 f"pre-image mismatch for {name}@{va:#x}: got {got_u32:#010x}, want {stock_u32:#010x}")
-    require(len(seen_vas) == 28, f"expected 28 v0.6.0 hook sites, got {len(seen_vas)}")
+    require(len(seen_vas) == 35, f"expected 35 W2 hook sites, got {len(seen_vas)}")
     # Also verify disjointness from v050/v051/v052 base hook sites
     for bname, info_h in v050.hooks("v060-dev").items():
         bva = info_h[0]
         require(bva not in seen_vas, f"overlap with base hook {bname}@{bva:#x} vs {seen_vas.get(bva)}")
         seen_vas[bva] = bname
-    print(f"  [OK] Pre-images & overlap: 28/28 v0.6.0 sites + {len(seen_vas) - 28} base sites verified against P0 (0 overlap)")
+    print(f"  [OK] Pre-images & overlap: 35/35 W2 sites + {len(seen_vas) - 35} base sites verified against P0 (0 overlap)")
 
     expected_units = [
-        31,46,47,51,56,60,65,71,82,98,128,201,207,210,212,214,215,216,228,252,256,263,269,
+        31,46,47,51,56,60,65,71,82,98,128,201,207,210,212,214,215,216,228,243,252,256,263,269,
     ]
-    require(len(expected_units) == 23, "must be exact 23U")
+    require(len(expected_units) == 24, "must be exact 24U")
     require(29 not in expected_units, "U29 MUST be 0")
     require(83 not in expected_units, "U83 MUST be 0")
 
@@ -319,13 +316,12 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         zpath = bdir / f"{prof}.zplugin"
         require(zpath.is_file(), f"missing {zpath}")
         raw = zpath.read_bytes()
-        tag = check_sd(prof, bdir, raw)
         replayed, info = zp.replay_saplugin_v6(raw, eg)
-        check_bh02e(prof, eg, replayed, tag)
+        check_v070_sd(prof, bdir, eg, replayed)
         require(info["touched_phys_nor_units"] == expected_units,
                 f"{prof} replayed NOR units mismatch: {info['touched_phys_nor_units']}")
         hist = zp.m5a_history(raw)
-        require(hist["saphist2"] <= 188416, f"{prof} SAPHIST2 overflow: {hist['saphist2']}")
+        require(hist["saphist2"] <= 190464, f"{prof} SAPHIST2 overflow: {hist['saphist2']}")
         for addr, stock in ((0x40894608,0xaa0003e8),(0x404059e8,0x940cd33f),
                             (0x4052d690,0xf81e0ff4)):
             require(struct.unpack_from("<I",replayed,addr-0x40160000)[0]==stock,
@@ -361,7 +357,7 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
             off = forbidden_u * 0x10000 - 0x160000
             require(replayed[off:off + 0x10000] == eg[off:off + 0x10000],
                     f"{prof} touched forbidden U{forbidden_u}!")
-        print(f"  [OK] {prof}: 23U exact, U29=0, U83=0, records={hist['records']}, "
+        print(f"  [OK] {prof}: 24U exact, U29=0, U83=0, records={hist['records']}, "
               f"saphist2={hist['saphist2']} B ({hist['saphist2_free']} B free)")
 
 
@@ -492,7 +488,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
 
     help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
     notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
-    require(len(notes) == 51, "bilingual help list incomplete")
+    require(len(notes) == 52, "bilingual help list incomplete")
     for name, zh, en in notes:
         for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
@@ -528,7 +524,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
     if missing:
         chars = "".join(chr(c) for c in missing)
         raise AssertionError(f"Missing {len(missing)} glyphs in F2+U47: {chars} ({[hex(c) for c in missing]})")
-    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+51-help chars, "
+    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+52-help chars, "
           f"0 missing (F2={len(f2_cps)} + U47={len(u47_cps)} = {len(covered)}, 0 overlap)")
 
 

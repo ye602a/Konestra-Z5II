@@ -412,7 +412,8 @@ tramp_f3b_hl_direct:
 .global tramp_f4_fn3_report
 tramp_f4_fn3_report:
     PROBE_UNLOCKS_GATE_NOFLAGS .Lf4_stock
-    ldr     w17, [x16, #GATE_FN3_ACTION]
+    b       .Lwind_press
+.Lwind_fn3:
     cbz     w17, .Lf4_stock
     ldr     x17, [x16, #GATE_FN_FN3_FILTER]
     cbz     x17, .Lf4_stock
@@ -545,3 +546,119 @@ tramp_longexp_u65:
     ldp     x9, x10, [sp], #48
     ldr     x22, [sp, #0x18]
     b       z5ii_4041866c
+
+// W2. The F4 veneer already validated the report gate. Sample SW0 bit 30
+// before checking the optional Fn3 action. No writes to the MCU report.
+.balign 16
+.Lwind_press:
+    add     x15, x16, #0x68
+    ldar    x17, [x15]
+    cbz     x17, 1f
+    cbz     x0, 1f
+    ldr     w10, [x0]
+    ubfx    w10, w10, #30, #1
+    ldr     w11, [x17, #64]
+    str     w10, [x17, #64]
+    cbz     w10, 1f
+    cbnz    w11, 1f
+    isb
+    mrs     x9, cntpct_el0
+    mov     x10, #24
+    udiv    x9, x9, x10
+    stlr    x9, [x17]
+1:  ldr     w17, [x16, #GATE_FN3_ACTION]
+    b       .Lwind_fn3
+
+// No SD-code calls, VFS, waits or retries on shutter/interrupt paths.
+// Preserve all registers (including original LR and NZCV) after replay.
+// Each source publishes its latest microsecond sample independently.
+.macro WIND_SITE name, offset, insn
+.global tramp_wind_\name
+tramp_wind_\name:
+    .inst   \insn
+    stp     x12, x30, [sp, #-64]!
+    mov     x12, #\offset
+    bl      .Lwind_mark
+    ldp     x12, x30, [sp], #64
+    b       wind_resume_\name
+.endm
+WIND_SITE start,   8, 0xd289e608
+WIND_SITE end,    16, 0xd289e608
+WIND_SITE a,      24, 0xb9400288
+WIND_SITE b,      32, 0xb9400288
+WIND_SITE timer,  40, 0xd289e608
+WIND_SITE count,  48, 0xf9000168
+WIND_SITE result, 56, 0xb9000109
+
+.Lwind_mark:
+    stp     x9, x10, [sp, #16]
+    stp     x11, x15, [sp, #32]
+    stp     x16, x17, [sp, #48]
+    PROBE_UNLOCKS_GATE_NOFLAGS .Lwind_exit
+    add     x16, x16, #0x68
+    ldar    x16, [x16]
+    cbz     x16, .Lwind_exit
+    isb
+    mrs     x11, cntpct_el0
+    mov     x10, #24
+    udiv    x11, x11, x10
+    sub     x10, x12, #56
+    cbnz    x10, .Lwind_store
+    // 344c0 is a shared epilogue. Only the BL at 40f2f12c
+    // has the op9 caller error word at original SP+0x50+8.
+    ldr     x9, [sp, #8]
+    mov     x10, #0xf130
+    movk    x10, #0x40f2, lsl #16
+    eor     x9, x9, x10
+    cbnz    x9, .Lwind_exit
+    str     xzr, [x16, #56]
+    dmb     ishst
+    ldr     w9, [sp, #16]
+    ldr     w10, [sp, #152]
+    orr     w9, w9, w10
+    str     w9, [x16, #68]
+    mov     x15, #0x03d1
+    movk    x15, #0xa, lsl #16
+    lsl     x15, x15, #16
+    add     x15, x15, #5, lsl #12
+    ldr     w9, [x15, #0x538]
+    str     w9, [x16, #72]
+    sub     x15, x15, #1, lsl #12
+    ldr     w9, [x15, #0xf30]
+    str     w9, [x16, #76]
+    mov     x15, #0x03eb
+    movk    x15, #0xa, lsl #16
+    lsl     x15, x15, #16
+    add     x15, x15, #4, lsl #12
+    ldr     w9, [x15, #0xe7c]
+    ldr     w10, [x15, #0xb64]
+    stp     w9, w10, [x16, #80]
+    sub     x15, x15, #8, lsl #12
+    ldr     w9, [x15, #0xf60]
+    sub     x15, x15, #4, lsl #12
+    ldr     w10, [x15, #0xe70]
+    stp     w9, w10, [x16, #88]
+    // Read-only snapshots at the actual op9 exit, not when opening Diagnostics.
+.macro WIND_SAMPLE top, low, off, op=ldr
+    mov     x15, #\low
+    movk    x15, #\top, lsl #16
+    movk    x15, #0xa, lsl #32
+    \op     w9, [x15]
+    str     w9, [x16, #\off]
+.endm
+    WIND_SAMPLE 0x3a5, 0x8774, 96
+    WIND_SAMPLE 0x3a5, 0x9328, 100
+    WIND_SAMPLE 0x3d2, 0x00d8, 104
+    WIND_SAMPLE 0x2e6, 0x8938, 108
+    WIND_SAMPLE 0x351, 0xe8e4, 112, ldrb
+    WIND_SAMPLE 0x3d1, 0xb184, 116
+    WIND_SAMPLE 0x3eb, 0x4b20, 120
+    WIND_SAMPLE 0x408, 0xf4d0, 124, ldrb
+.Lwind_store:
+    add     x16, x16, x12
+    stlr    x11, [x16]
+.Lwind_exit:
+    ldp     x16, x17, [sp, #48]
+    ldp     x11, x15, [sp, #32]
+    ldp     x9, x10, [sp, #16]
+    ret

@@ -344,8 +344,8 @@ class V060Trial(zsp.Trial):
         ensure(self.key(q, stats, ""), "MCU startup")
         dev = self.args.profile == "v060-dev"
         home, child = stock.MAIN, stock.HELLO
-        # Child row counts for v0.6.0: AF=14, Emulora=8, Viewfinder=6, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
-        pages = (14, 8, 6, 9, 5, 0, 6, 15)
+        # Child row counts for v0.6.0: AF=14, Emulora=9, Viewfinder=6, Wireless=9, Controls=5, Safe=0, About=6, Dev=28
+        pages = (14, 9, 6, 9, 5, 0, 6, 28)
         state = {}
 
         def tap(key: str):
@@ -368,6 +368,11 @@ class V060Trial(zsp.Trial):
                     n_home = 8 if dev else 7
                     ids = (list(range(0x7F70, 0x7F70 + n_home)) if page == home
                            else [*range(0x7FA0, 0x7FA0 + pages[category] - 1), 0x7FF3])
+                    if page==actual==child and pages[category]>15:
+                        # menu.snapshot samples only 16 children including the header.
+                        content=int(state["content"],16)
+                        state["rows"]=[ident for _,ident,draw in menu.children(q,content+0xc8,36)
+                                       if draw==stock.ROW_DRAW]
                     # Note: Nikon's W_GRAY (0x403BCB68) decrements page->count for each grayed row,
                     # while `rows` always lists all rendered rows on the page.
                     if (actual == page and pos == row and
@@ -581,7 +586,7 @@ class V060Trial(zsp.Trial):
         tap("ok")  # toggle Live Film Preview W_PILL ON
         time.sleep(0.7)
         save_960x640(self.scanout, self.live, SHOT_DIR / "03_v060_emulora_zh.png", self.folder, "emulora")
-        move(stock.HELLO, 7, 1)
+        move(stock.HELLO, 8, 1)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"21_emulora_back.png",self.folder,"film_back")
         move(stock.HELLO,1,1)
@@ -928,6 +933,31 @@ class V060Trial(zsp.Trial):
             save_960x640(self.scanout,self.live,SHOT_DIR/"20_f2_dev_home.png",self.folder,"f2_home")
             self.summary["stock_font_only"]=True
             return
+        if self.shot_prefix=="dev-cold":
+            import v060
+            hooks={}
+            for tag,site,_ in v060.WIND_SITES:
+                insn=q.words(site,1)[0]
+                target=site+4*((insn & 0x3ffffff)-0x4000000)
+                ensure(insn>>26==5 and 0x401f4fa0<=target<0x401f8000,f"wind hook {tag}")
+                hooks[tag]=hex(target)
+            gate=menu.ptr(q.words(boot.CTRL+0x7a0,2))
+            ensure(gate and not menu.ptr(q.words(gate+0x68,2)), "legacy config armed wind")
+            move(stock.MAIN,1)
+            view("wind-menu","right",stock.HELLO,0,1)
+            move(stock.HELLO,7,1)
+            tap("ok")
+            time.sleep(1.5)
+            record=menu.ptr(q.words(gate+0x68,2))
+            ensure(0xa00000000<=record<0xa40000000, f"wind trace not armed {record:#x}")
+            save_960x640(self.scanout,self.live,SHOT_DIR/"wind_trace.png",self.folder,"wind_trace")
+            tap("ok")
+            time.sleep(2)
+            ensure(menu.ptr(q.words(gate+0x68,2))==record,"wind trace pointer changed")
+            self.summary["wind"]=dict(branches=hooks,trace=hex(record),pool=pool(q))
+            ensure(pool(q)>=FLOOR,"wind preload Pool 0")
+            save_960x640(self.scanout,self.live,SHOT_DIR/"wind_check.png",self.folder,"wind_check")
+            view("wind-leave","left",stock.MAIN,1)
         # Verify 8 rows on v060-dev (row 7 = Dev & Diagnostics)
         move(stock.MAIN, 7)
         time.sleep(0.4)
@@ -939,6 +969,10 @@ class V060Trial(zsp.Trial):
         move(stock.HELLO,13,7)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"15_dev_hud.png",self.folder,"hud")
+        if self.shot_prefix=="dev-cold":
+            move(stock.HELLO,26,7)
+            time.sleep(.5)
+            save_960x640(self.scanout,self.live,SHOT_DIR/"wind_diag.png",self.folder,"wind_diag")
         telemetry=q.words(boot.CTRL+0x650,4)
         ensure(q.words(boot.CTRL+0x670,1)==[0x52433241] and telemetry[:3]==[1,0,s1[3]],
                f"AF telemetry mismatch {telemetry}")
@@ -951,8 +985,8 @@ class V060Trial(zsp.Trial):
 def build_base_files(profile: str, subject_dir: Path | None) -> tuple[dict, dict]:
     root = ROOT / "build" / profile
     manifest = json.loads((root / "manifest.json").read_bytes())
-    ensure(manifest.get("candidate") == "BH-02e" and manifest.get("version") == "0.7.0" and
-           manifest["experimental_no_go"] and not manifest["hardware_target"], "BH-02e build required")
+    ensure(manifest.get("candidate") == "v0.7.0" and manifest.get("version") == "0.7.0" and
+           manifest["experimental_no_go"] and not manifest["hardware_target"], "v0.7.0 build required")
     keys = (card.FRAG, card.RECIPE, card.BOOT, card.PORT)
     ensure(not any(k.endswith(("/hello.wlm","/demo.wlm")) for k in manifest["files"]), "WLM in BH-02e")
     files = {k: (root / k).read_bytes() for k in keys}
@@ -1005,6 +1039,10 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
     if mode in (4,5,6):
         files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,100 if name=="r3-dev" else 96 if mode==4 else 4))
         files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",1,mode==4,mode!=4,0))
+    if name=="dev-cold":
+        from wind_test_wav import pair, motor
+        for part, data in pair(motor()).items():
+            files["FENESTRA/EMULORA/"+part]=data
     run_args = argparse.Namespace(
         p0=args.p0, li=args.li, qemu=args.qemu, lab=args.lab,
         profile=profile, m1_profile=profile, case=name,
@@ -1037,6 +1075,11 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
            d["li_units"] == 13369 and d["shell_banner"], f"QEMU guest fault in {name}")
 
     disk_path = reuse_disk[0] if reuse_disk is not None else created_disk["card"][0]
+    if name=="dev-cold":
+        saved=read_exfat_fenestra_files(disk_path)["V060.CFG"]
+        ensure(len(saved)==20 and saved[:8]==struct.pack("<4sI",b"KV60",3) and
+               saved[12]==2 and saved==with_crc(saved[:16]), "wind settings CRC or migration")
+        trial.summary["wind"]["config"]=saved.hex()
     if mode == 1:
         # Verify UX.CFG v2 (32 B) and V060.CFG (20 B) written cleanly on exFAT!
         fen_files = read_exfat_fenestra_files(disk_path)

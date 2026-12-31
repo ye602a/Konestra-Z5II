@@ -48,14 +48,14 @@ static inline unsigned wave_rows(unsigned page) {
 #ifdef Z5_V060
     static const uint8_t rows[W_HOME_COUNT]={
         14, /* W_AF: slots 0..8, status, BH-02d pill, Wolf Icon pill, BHP1, Back */
-        8,  /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, Back */
+        9,  /* W_COLOR: Preview, Stock, Strength, Tone, Warmth, PC Entry, Hide C20, Wind, Back */
         6,  /* W_SHOOT: Batt HUD, Focal HUD, Grid9, LongExp, FocusBox, Back */
         9,  /* W_WIRELESS: Power pill, QR, P2F pill, RAW pill, Mode, Status, Progress, Stop, Back */
         5,  /* W_SYSTEM: QWERTY, USB-C, HL Meter, Fn3, Back */
         0,  /* W_SAFE: direct W_PILL toggle on Home */
         6,  /* W_ABOUT: 5 info lines + Back */
 #ifdef Z5_DEV
-        15, /* Pool, AF, BHP1, 2A, HUD, AT probe + Back */
+        28, /* Pool, AF, BHP1, 2A, HUD, AT, 13 wind samples + Back */
 #endif
     };
 #else
@@ -78,7 +78,7 @@ static inline unsigned wave_action(unsigned page,unsigned row) {
 #ifdef Z5_V060
     static const uint8_t film[]={
         UX_ACT_PREVIEW,UX_ACT_RECIPE,UX_ACT_STRENGTH,UX_ACT_TONE,UX_ACT_WARMTH,
-        UX_ACT_PC_ENTRY,UX_ACT_HIDE
+        UX_ACT_PC_ENTRY,UX_ACT_HIDE,UX_ACT_WIND
     };
     static const uint8_t shoot[]={
         UX_ACT_BATT_HUD,UX_ACT_FOCAL_HUD,UX_ACT_GRID9,UX_ACT_LONGEXP,UX_ACT_FOCUSBOX
@@ -115,12 +115,12 @@ static inline const char *wave_control(bool zh,unsigned action) {
          "Strength","Tone / Fade","Warmth","Bind Mode","Battery % HUD",
          "Picture Control Entry",
          "Focal Length HUD","Native 9-Grid","Long-Exp Cursor","Focus Box Color",
-         "USB-C Playback Unlock","Highlight Metering","Fn1+Fn2 -> Fn3"},
+         "USB-C Playback Unlock","Highlight Metering","Fn1+Fn2 -> Fn3","Film Wind"},
         {"PC 英文输入","隐藏创意校准","实时色彩预览","色彩配方",
          "效果强度","影调与淡色","色温调整","应用到","取景电量 %",
          "优化校准入口",
          "取景焦距显示","原厂 9 档网格","长曝光游标样式","对焦框配色",
-         "USB-C 回放解锁","高亮测光微调","Fn1+Fn2 模拟 Fn3"}
+         "USB-C 回放解锁","高亮测光微调","Fn1+Fn2 模拟 Fn3","过片音"}
     };
 #else
     static const char *const controls[][UX_ACTIONS]={

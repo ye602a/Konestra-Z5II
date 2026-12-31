@@ -1,4 +1,5 @@
 #include "unlocks_cfg.h"
+_Static_assert(offsetof(UnlocksRuntimeGate, wind_trace)==0x68, "U243 trace ABI");
 
 /* Compile-time verification of ABI offsets shared with asm/nor_trampolines.S */
 _Static_assert(sizeof(UxUnlocksCfg) == 32u, "UxUnlocksCfg must be 32 bytes");
@@ -217,7 +218,7 @@ void unlocks_gate_init(UnlocksRuntimeGate *gate) {
     gate->fn_hl_program     = 0u;
     gate->fn_hl_direct      = 0u;
     gate->fn_fn3_filter     = 0u;
-    gate->fn_reserved       = 0u;
+    atomic_init(&gate->wind_trace, 0u);
 }
 
 void unlocks_gate_apply_cfg(UnlocksRuntimeGate *gate, const UxUnlocksCfg *cfg) {
