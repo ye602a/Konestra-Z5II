@@ -102,6 +102,9 @@ V060_HELP(COLOR_PC_ENTRY,
     u"全局生效：所有优化校准。\n仅自然：只在自然模式下生效。\nC1-C9 可按槽匹配\nC01-C09 配方。",
     "All PCs applies to every Picture\nControl. Neutral only grades Neutral.\nC1-C9 binds custom slots to recipes\nC01-C09.")
 
+V060_HELP(COLOR_WIND,
+    u"记录快门信号时间。\n检查 WAV 时读取并校验音频。\n测试版无声，原有声音不变。",
+    "Log shutter signal times.\nCheck WAV validates the SD file.\nSilent test. Stock audio unchanged.")
 V060_HELP(COLOR_HIDE_C20,
     u"隐藏尼康菜单与 i 菜单中 20\n个预设创意优化校准，缩短滚\n动列表，方便快速切换常用与\n自定义配方。不修改已拍照片。",
     "Hide the 20 preset Creative Picture\nControls from menus and i-menu for\nfaster browsing. Non-destructive and\nreverts on card removal.")

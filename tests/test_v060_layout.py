@@ -26,25 +26,41 @@ def require(cond: bool, msg: str) -> None:
         raise AssertionError(msg)
 
 
-def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
+def check_rc3_sd(profile: str, root: Path, eg: bytes, replayed: bytes) -> None:
     # Published RC2 fingerprints. A matching count alone does not prove +0U.
     pinned = {
         "v060-release": "2719b82ad4d8513817fe171eea74e358645a59402626a1e4e6860bc0deb26652",
         "v060-dev": "066317c22b4e9855c0b6599930067ad9bd006814c21a11eae5b48f6af87d18ca",
     }
-    require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
+    # Removing only the W2 append, its U210 press branch in the original U31
+    # veneer, and the seven checked U243 sites MUST recover the exact 23U plugin.
+    base=bytearray(replayed)
+    low=0x401f0000-zp.EG_BASE_VA
+    require(struct.unpack_from("<I",base,low+0x4d74)[0] ==
+            zp.encode_arm64_b(0x401f4d74,0x401f4fa0), "press branch")
+    struct.pack_into("<I",base,low+0x4d74,0xb9402611)
+    base[low+0x4f9c:low+0x8000]=eg[low+0x4f9c:low+0x8000]
+    for _,va,word in v060.WIND_SITES:
+        struct.pack_into("<I",base,va-zp.EG_BASE_VA,word)
+    tag=json.loads((root/"manifest.json").read_bytes())["build_tag"].encode()
+    require(len(tag)==11 and base.count(tag)==1, "U31 build identifier")
+    old={"v060-dev":b"v5-5b8a8ed6","v060-release":b"v5-75739c22"}
+    base=base.replace(tag,old[profile])
+    previous,_=zp.pack_saplugin_v6(eg,bytes(base))
+    require(hashlib.sha256(previous).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
+    require(len(zp.replay_saplugin_v6(previous,eg)[1]["touched_phys_nor_units"])==23,"23U baseline")
     manifest = json.loads((root / "manifest.json").read_bytes())
-    require(manifest.get("candidate") == "RC3" and manifest["experimental_no_go"] and
-            not manifest["hardware_target"], "RC3 candidate and hardware gate")
+    require(manifest.get("candidate") == "W2-WIND-OBS" and manifest["experimental_no_go"] and
+            not manifest["hardware_target"], "W2 candidate and hardware gate")
     port = (root / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
     # The legacy card denylist must still name both sample files.
     require(not any(x.name.lower() in ("demo.wlm", "hello.wlm")
                     for x in (root / "FENESTRA").rglob("*")), "sample packaged")
     for word in ("FurryKON AF", "(Spektra)", "WebDrop", "胶片模拟", "胶片快门", "快门音",
-                 "Frame Guides", "构图参考线", "Shutter & Wind Sound", "SOUNDS", ".WAV", "屏幕测试", "Hello 测试"):
+                 "Frame Guides", "构图参考线", "Shutter & Wind Sound", "SOUNDS", "屏幕测试", "Hello 测试"):
         require(all(word.encode(enc) not in port for enc in ("utf-8", "utf-16le")),
                 f"{profile} retired text present: {word}")
-    for word in ("主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
+    for word in ("过片音", "Film Wind", "WIND.WAV", "NO_WIND_AUDIO.FLG", "主体识别", "Subject Detection", "Emulora (SpektraFilm)", "无线快传",
                  "Wireless Transfer", "立即停止", "Stop Transfer", "内存不足 未应用",
                  "Low RAM / Stock AF", "已保存 重启生效"):
         require(word.encode() in port, f"{profile} missing {word}")
@@ -81,7 +97,7 @@ def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
     require([va for va in endpoints if va]==([0xa162d4000,0xa165ff000] if profile=="v060-dev" else []),
             "fixed Dev AT diagnostic endpoints")
     require((b"HUD unit / err" in port)==(profile=="v060-dev"),"Dev diagnostics isolation")
-    print(f"  [OK] {profile} RC2 NOR identical, RC3 product names, no audio, AT={list(map(hex,endpoints))}")
+    print(f"  [OK] {profile} 23U baseline recovered, W2 observation + WAV, AT={list(map(hex,endpoints))}")
 
 
 def check_lr_veneer(eg: bytes, u31: bytes) -> None:
@@ -247,7 +263,7 @@ def check_mr01(u31: bytes) -> None:
 
 def check_layout_and_zplugins(p0_path: Path) -> None:
     eg = zp.load_stock_eg(p0_path)
-    # Verify all 28 new v0.6.0 hook pre-images directly against C 1.20 ROM and check 0-byte overlap
+    # Verify all 35 W2 hook pre-images directly against C 1.20 ROM and check 0-byte overlap
     seen_vas: dict[int, str] = {}
     for name, va, kind, sym, stock_u32 in v060.HOOKS:
         require(va not in seen_vas, f"overlap at {va:#x}: {name} vs {seen_vas.get(va)}")
@@ -255,18 +271,18 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         got_u32 = struct.unpack_from("<I", eg, va - 0x40160000)[0]
         require(got_u32 == stock_u32,
                 f"pre-image mismatch for {name}@{va:#x}: got {got_u32:#010x}, want {stock_u32:#010x}")
-    require(len(seen_vas) == 28, f"expected 28 v0.6.0 hook sites, got {len(seen_vas)}")
+    require(len(seen_vas) == 35, f"expected 35 W2 hook sites, got {len(seen_vas)}")
     # Also verify disjointness from v050/v051/v052 base hook sites
     for bname, info_h in v050.hooks("v060-dev").items():
         bva = info_h[0]
         require(bva not in seen_vas, f"overlap with base hook {bname}@{bva:#x} vs {seen_vas.get(bva)}")
         seen_vas[bva] = bname
-    print(f"  [OK] Pre-images & overlap: 28/28 v0.6.0 sites + {len(seen_vas) - 28} base sites verified against P0 (0 overlap)")
+    print(f"  [OK] Pre-images & overlap: 35/35 W2 sites + {len(seen_vas) - 35} base sites verified against P0 (0 overlap)")
 
     expected_units = [
-        31,46,47,51,56,60,65,71,82,98,128,201,207,210,212,214,215,216,228,252,256,263,269,
+        31,46,47,51,56,60,65,71,82,98,128,201,207,210,212,214,215,216,228,243,252,256,263,269,
     ]
-    require(len(expected_units) == 23, "must be exact 23U")
+    require(len(expected_units) == 24, "must be exact 24U")
     require(29 not in expected_units, "U29 MUST be 0")
     require(83 not in expected_units, "U83 MUST be 0")
 
@@ -276,8 +292,8 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         zpath = bdir / f"{prof}.zplugin"
         require(zpath.is_file(), f"missing {zpath}")
         raw = zpath.read_bytes()
-        check_rc3_sd(prof, bdir, raw)
         replayed, info = zp.replay_saplugin_v6(raw, eg)
+        check_rc3_sd(prof, bdir, eg, replayed)
         require(info["touched_phys_nor_units"] == expected_units,
                 f"{prof} replayed NOR units mismatch: {info['touched_phys_nor_units']}")
         hist = zp.m5a_history(raw)
@@ -317,7 +333,7 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
             off = forbidden_u * 0x10000 - 0x160000
             require(replayed[off:off + 0x10000] == eg[off:off + 0x10000],
                     f"{prof} touched forbidden U{forbidden_u}!")
-        print(f"  [OK] {prof}: 23U exact, U29=0, U83=0, records={hist['records']}, "
+        print(f"  [OK] {prof}: 24U exact, U29=0, U83=0, records={hist['records']}, "
               f"saphist2={hist['saphist2']} B ({hist['saphist2_free']} B free)")
 
 
@@ -448,7 +464,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
 
     help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
     notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
-    require(len(notes) == 51, "bilingual help list incomplete")
+    require(len(notes) == 52, "bilingual help list incomplete")
     for name, zh, en in notes:
         for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
@@ -484,7 +500,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
     if missing:
         chars = "".join(chr(c) for c in missing)
         raise AssertionError(f"Missing {len(missing)} glyphs in F2+U47: {chars} ({[hex(c) for c in missing]})")
-    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+51-help chars, "
+    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+52-help chars, "
           f"0 missing (F2={len(f2_cps)} + U47={len(u47_cps)} = {len(covered)}, 0 overlap)")
 
 

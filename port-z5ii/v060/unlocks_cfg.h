@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdatomic.h>
 
 /*
  * Konestra-Z5II v0.6.0 Community Unlocks Configuration & Runtime Gate
@@ -94,7 +95,7 @@ typedef struct {
  *   +0x50: uintptr_t fn_hl_program   (DDR C handler for 0x40D7C818)
  *   +0x58: uintptr_t fn_hl_direct    (DDR C handler for 0x40D7EE68 & 0x40D84140)
  *   +0x60: uintptr_t fn_fn3_filter   (DDR C handler for 0x40D2AB8C)
- *   +0x68: uintptr_t fn_reserved
+ *   +0x68: resident WindTrace pointer (0 = disabled)
  */
 #define UNLOCKS_GATE_MAGIC 0x56303630u
 
@@ -118,7 +119,7 @@ typedef struct {
     uintptr_t fn_hl_program;
     uintptr_t fn_hl_direct;
     uintptr_t fn_fn3_filter;
-    uintptr_t fn_reserved;
+    _Atomic uintptr_t wind_trace;
 } UnlocksRuntimeGate;
 
 /* Config lifecycle & serialization */

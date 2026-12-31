@@ -95,6 +95,10 @@ static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOpti
     const UxUnlocksCfg *uc=v060_unlocks_cfg();
     const V060ExtraCfg *ec=v060_extra_cfg();
     switch (action) {
+    case UX_ACT_WIND: {
+        static const char *const modes[][3]={{"Off","Trace","Check WAV"},{"关","仅记录","检查 WAV"}};
+        return modes[zh][ec->reserved_audio%3u];
+    }
     case UX_ACT_PC_ENTRY: return pc_entry[zh][ec->pc_entry%3u];
     case UX_ACT_LONGEXP:  return longexp[zh][ec->longexp%5u];
     case UX_ACT_FOCUSBOX: return fbox[zh][uc->focus_box_color%3u];
@@ -597,6 +601,19 @@ static void dev_labels(bool zh) {
     at[n++]=' ';
     v060_par_text(at+n,v060_translate(UINT64_C(0xa165ff000)));
     label(LABEL_ROW+13,at);
+    static const char *const names[]={"Press us ","Start us ","End us ","A us ","B us ",
+        "Timer us ","Count us ","Op9 us ","Submit us ","Done us ","Skip ","Error ","WAV bytes "};
+    uint64_t marks[13];
+    v060_wind_diagnostics(marks);
+    for (unsigned i=0;i<13;i++) {
+        char text[TITLE_MAX], digits[20];
+        unsigned k=append(text,0,names[i]), len=0;
+        uint64_t x=marks[i];
+        do { digits[len++]=(char)('0'+x%10); x/=10; } while (x);
+        while (len) text[k++]=digits[--len];
+        text[k]=0;
+        label(LABEL_ROW+14+i,text);
+    }
 }
 #else
 static unsigned wave_app(unsigned row) {

@@ -163,13 +163,14 @@ static void test_menu_ui_and_help(void) {
     CHECK(!strcmp(home[V060_W_WIRELESS].label_en,"Wireless Transfer") &&
           !strcmp(wd[0].label_zh,"无线快传") && !strcmp(wd[0].label_en,"Wireless Transfer") &&
           !strcmp(wd[7].label_zh,"立即停止") && !strcmp(wd[7].label_en,"Stop Transfer"),"transfer names");
-    CHECK(v060_page_row_count(V060_W_COLOR)==8 &&
-          v060_page_rows(V060_W_COLOR)[7].help_id==V060_H_BACK,"E3 removed, Back is last");
+    CHECK(v060_page_row_count(V060_W_COLOR)==9 &&
+          v060_page_rows(V060_W_COLOR)[7].help_id==V060_H_COLOR_WIND &&
+          v060_page_rows(V060_W_COLOR)[8].help_id==V060_H_BACK,"independent wind before Back");
     V060State st={0};
-    CHECK(v060_page_row_count(V060_W_DEV)==15 && v060_row_is_gray(V060_W_DEV,13,&st) &&
+    CHECK(v060_page_row_count(V060_W_DEV)==28 && v060_row_is_gray(V060_W_DEV,13,&st) &&
           v060_page_rows(V060_W_DEV)[13].help_id==V060_H_DEV_AT &&
-          !v060_row_is_gray(V060_W_DEV,14,&st),"read-only AT row then Back");
-    CHECK(V060_HELP_COUNT == 51, "exact 51 bilingual help notes");
+          v060_row_is_gray(V060_W_DEV,26,&st) && !v060_row_is_gray(V060_W_DEV,27,&st),"wind rows then Back");
+    CHECK(V060_HELP_COUNT == 52, "exact 52 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
     /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN */

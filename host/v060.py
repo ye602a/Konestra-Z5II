@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Konestra-Z5II v0.6.0 unified 23U RC3 builder (RC2 NOR + SD changes)."""
+"""Konestra-Z5II v0.6.0 W2 wind research builder (24U, observation only)."""
 from pathlib import Path
 import shutil
 import struct
@@ -7,12 +7,12 @@ import subprocess
 import v052
 
 DEV, RELEASE = "v060-dev", "v060-release"
-EXTRA = [56, 65, 82, 210, 212, 216, 263]
+EXTRA = [56, 65, 82, 210, 212, 216, 243, 263]
 UNITS = {p: sorted(v052.UNITS[v052.DEV] + EXTRA) for p in (DEV, RELEASE)}
 PORT = Path(__file__).resolve().parents[1] / "port-z5ii"
 BASE = v052.BASE
 TRAMP_BASE = 0x401F4800
-# All 28 new v0.6.0 hook sites: (id, va, kind, tramp_symbol, stock_u32)
+# Original 28 v0.6.0 hook sites: (id, va, kind, tramp_symbol, stock_u32)
 HOOKS = (
     # E1 Dedicated Picture Control (+1U U263, reuses U228)
     ("E1_still_pc_rec",   0x4107F158, "B",  "tramp_e1_still_pc",       0xA9BE53F5),
@@ -51,8 +51,22 @@ HOOKS = (
     ("LE_u65_observer",   0x40418668, "B",  "tramp_longexp_u65",       0xF9400FF6),
 )
 
+# Each new branch replays exactly one instruction and returns to site + 4.
+WIND_SITES = (
+    ("start",  0x40F37454, 0xD289E608),
+    ("end",    0x40F3752C, 0xD289E608),
+    ("a",      0x40F379CC, 0xB9400288),
+    ("b",      0x40F37AD0, 0xB9400288),
+    ("timer",  0x40F37614, 0xD289E608),
+    ("count",  0x40F336E4, 0xF9000168),
+    ("result", 0x40F344C0, 0xB9000109),
+)
+HOOKS += tuple(("wind_" + name, va, "B", "tramp_wind_" + name, word)
+               for name, va, word in WIND_SITES)
+
 # Stock C 1.20 continuation & target symbols referenced by v060_trampolines.S
 STOCK_SYMS = {
+    **{"wind_resume_" + name: va + 4 for name, va, _ in WIND_SITES},
     "z5ii_4107f15c": 0x4107F15C,
     "z5ii_4107f368": 0x4107F368,
     "z5ii_40e4ddf0": 0x40E4DDF0,
@@ -72,6 +86,7 @@ STOCK_SYMS = {
 
 V060_C_SOURCES = (
     "v060_menu_ui.c",
+    "film_wind.c",
     "emulora_e1_pc.c",
     "unlocks_cfg.c",
     "usb_c_unlock.c",
@@ -128,7 +143,7 @@ def low(out):
 
 
 def apply(image, stock, code, layout):
-    """Apply 16U v052 base + all 28 new v0.6.0 hooks with strict 0-overlap and pre-image checks."""
+    """Apply 16U v052 base + v060 + wind hooks with strict 0-overlap and pre-image checks."""
     from build_m1_zplugin import encode_arm64_b as branch, EG_BASE_VA as origin
     v052.apply(image, stock, code, layout)
     tramps = layout["v060"]

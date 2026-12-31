@@ -594,7 +594,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         manifest.update(sd_only=True, nor_units=[31, 51, 128, 214])
     if "profile" in recipe:
         if recipe["profile"] in v050.v060.UNITS:
-            manifest["candidate"] = "RC3"
+            manifest["candidate"] = "W2-WIND-OBS"
         manifest["m1_profile"] = recipe["profile"]
         manifest["build_tag"] = recipe["build_tag"]
     # This flag describes the payload target. The enclosing QEMU bundle

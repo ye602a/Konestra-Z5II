@@ -35,6 +35,8 @@ static const V060HelpEntry k_help_table[V060_HELP_COUNT] = {
 /* ============================================================================
  * 2. Multi-Choice Value Tables (STRICT: 0 boolean "开/关" or "ON/OFF"!)
  * ============================================================================ */
+static const char *const wind_zh[] = { "关", "仅记录", "检查 WAV" };
+static const char *const wind_en[] = { "Off", "Trace", "Check WAV" };
 static const char *const k_val_strength[] = { "100%", "80%", "60%", "40%", "20%", "0%" };
 
 static const char *const k_val_tone_zh[] = { "标准", "柔和淡色", "低对比", "高对比" };
@@ -99,7 +101,7 @@ static const V060RowSpec k_af_rows[] = {
     { "返回上级",           "Back",               V060_KIND_ACTION, V060_H_BACK,         0, NULL, NULL },
 };
 
-/* Subpage 1: Full Emulora / SpektraFilm (8 rows) */
+/* Subpage 1: Full Emulora / SpektraFilm (9 rows) */
 static const V060RowSpec k_color_rows[] = {
     { "实时色彩预览",   "Live Film Preview",     V060_KIND_PILL,   V060_H_COLOR_PREVIEW,  0, NULL, NULL },
     { "色彩配方",       "Film Stock",            V060_KIND_VALUE,  V060_H_COLOR_STOCK,    0, NULL, NULL },
@@ -108,6 +110,7 @@ static const V060RowSpec k_color_rows[] = {
     { "色温调整",       "Warmth",                V060_KIND_VALUE,  V060_H_COLOR_WARMTH,   5, k_val_warmth_zh, k_val_warmth_en },
     { "优化校准入口",   "Picture Control Entry", V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY, 3, k_val_pc_entry_zh, k_val_pc_entry_en },
     { "隐藏创意校准",   "Hide Creative 20",      V060_KIND_PILL,   V060_H_COLOR_HIDE_C20, 0, NULL, NULL },
+    { "过片音", "Film Wind", V060_KIND_VALUE, V060_H_COLOR_WIND, 3, wind_zh, wind_en },
     { "返回上级",       "Back",                  V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
 
@@ -153,7 +156,7 @@ static const V060RowSpec k_about_rows[] = {
     { "返回上级",                     "Back",                         V060_KIND_ACTION, V060_H_BACK,          0, NULL, NULL },
 };
 
-/* Subpage 6: System Diagnostics (15 rows, Dev build only) */
+/* Subpage 6: System Diagnostics (28 rows, Dev build only) */
 static const V060RowSpec k_dev_rows[] = {
     { "Pool 0", "Pool 0", V060_KIND_INFO, V060_H_DEV_POOL, 0, NULL, NULL },
     { "AF slot / result", "AF slot / result", V060_KIND_INFO, V060_H_DEV_ZSP, 0, NULL, NULL },
@@ -169,6 +172,19 @@ static const V060RowSpec k_dev_rows[] = {
     { "Format / LV app", "Format / LV app", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "Collisions / paints", "Collisions / paints", V060_KIND_INFO, V060_H_DEV_HUD, 0, NULL, NULL },
     { "AT", "AT", V060_KIND_INFO, V060_H_DEV_AT, 0, NULL, NULL },
+    { "Press us", "Press us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Start us", "Start us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "End us", "End us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "A us", "A us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "B us", "B us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Timer us", "Timer us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Count us", "Count us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Op9 us", "Op9 us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Submit us", "Submit us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Done us", "Done us", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Skip", "Skip", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "Error", "Error", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
+    { "WAV bytes", "WAV bytes", V060_KIND_INFO, V060_H_COLOR_WIND, 0, NULL, NULL },
     { "返回上级",         "Back",                V060_KIND_ACTION, V060_H_BACK,      0, NULL, NULL },
 };
 
@@ -252,6 +268,7 @@ static const V060RowTiny k_tiny_color[] = {
     { V060_KIND_VALUE,  V060_H_COLOR_WARMTH },
     { V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY },
     { V060_KIND_PILL,   V060_H_COLOR_HIDE_C20 },
+    { V060_KIND_VALUE, V060_H_COLOR_WIND },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 static const V060RowTiny k_tiny_shoot[] = {
@@ -303,6 +320,19 @@ static const V060RowTiny k_tiny_dev[] = {
     { V060_KIND_INFO, V060_H_DEV_HUD },
     { V060_KIND_INFO, V060_H_DEV_HUD },
     { V060_KIND_INFO, V060_H_DEV_AT },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
+    { V060_KIND_INFO, V060_H_COLOR_WIND },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 #define ARR_LEN(a) ((unsigned)(sizeof(a) / sizeof((a)[0])))
@@ -449,7 +479,7 @@ bool v060_row_is_gray(unsigned page_id, unsigned row_idx, const V060State *st) {
         return false;
     }
     if (page_id == V060_W_ABOUT) return row_idx < 5u;
-    if (page_id == V060_W_DEV) return row_idx < 14u;
+    if (page_id == V060_W_DEV) return row_idx < 27u;
     return false;
 }
 

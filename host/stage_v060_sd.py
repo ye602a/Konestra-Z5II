@@ -92,7 +92,7 @@ def stage(profile, files):
     root = out / "FENESTRA"
     manifest = json.loads((out / "manifest.json").read_bytes())
     if (manifest["m1_profile"] != profile or not manifest["experimental_no_go"]
-            or manifest.get("candidate") != "RC3"):
+            or manifest.get("candidate") not in ("RC3", "W2-WIND-OBS")):
         raise ValueError("unexpected profile or acceptance status")
     if any(p.name.lower() in ("demo.wlm", "hello.wlm") for p in root.rglob("*")):
         raise ValueError("remove sample modules before staging RC3")
