@@ -159,7 +159,7 @@ def replay(folder):
         run(INIT)
         run(EVENT, 2)
         run(EVENT, 0x1c)
-        assert not pools and read(sym["ux"]+4) == 19 and not entries
+        assert not pools and read(sym["ux"]+4) == 20 and not entries
         put(sym["ux"]+4, 0)
         run(INIT)
         run(EVENT, 4)

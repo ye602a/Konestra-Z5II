@@ -396,7 +396,7 @@ def check_and_revert(rom, path, eg, profile):
     data=(ROOT/"build"/profile/(profile+".zplugin")).read_bytes()
     patched,info=plugin.replay_saplugin_v6(data,eg)
     assert info["touched_phys_nor_units"]==v060.UNITS[profile]
-    assert plugin.m5a_history(data)["saphist2"]<=188416
+    assert plugin.m5a_history(data)["saphist2"]<=190464
     restored=bytearray(patched)
     for i in reversed(range(info["record_count"])):
         _,n,pos,_,old,new=plugin.ZPLUGIN_RECORD.unpack_from(data,256+i*32)

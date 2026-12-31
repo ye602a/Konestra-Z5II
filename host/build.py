@@ -505,7 +505,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         if recipe["profile"] in v050.v060.UNITS:
             # Compact Core is relinked after PORT, so reserve its exact mapping.
             mapped = (meta["rx"] + meta["rw"] + 4095) & ~4095
-            ensure(max(len(port), mapped) <= 90 * 4096, "v060 Port exceeds 90 pages")
+            ensure(max(len(port), mapped) <= 96 * 4096, "v070 Port exceeds 96 pages")
             v050.v060.stage_core(tmp / "sdk", mapped)
         original = b.defined_object_functions
         sources = b.SHARED

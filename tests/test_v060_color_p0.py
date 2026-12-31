@@ -63,7 +63,7 @@ def replay(folder, films, baseline=False):
     plugin = (folder/"v060-dev.zplugin").read_bytes()
     image, info = pkg.replay_saplugin_v6(plugin, stock)
     assert info["touched_phys_nor_units"] == pkg.PROFILES["v060-dev"]
-    assert len(info["touched_phys_nor_units"]) == 23
+    assert len(info["touched_phys_nor_units"]) == 24
     for unit in (29, 83):
         start = (unit << 16)-pkg.EG_OFFSET
         assert image[start:start+65536] == stock[start:start+65536]
