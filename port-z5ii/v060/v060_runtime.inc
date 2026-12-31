@@ -651,16 +651,21 @@ static bool wolf_widget_mapped(uintptr_t address) {
 static void v060_wolf_tick(void) {
     static uint64_t next;
     if (!af_lv_attempts || now_ms()<next) return;
+    if (!e7_same_stamp(af_lv_stamp,af_stamp)) { af_lv_attempts=0; return; }
     next=now_ms()+250;
     if (!ticket() || !batt_hud_in_liveview() || !v060_panel_live()) return;
     v60_gui_lock();
-    /* APPLV may still be constructing the object when AF commits. */
-    if (ticket() && batt_hud_in_liveview() && *(volatile uint32_t *)0xa02834398ull==1) {
+    /* APPLV may still be constructing the object when AF commits.
+     * Re-check e7_same_stamp under owner synchronization per RFC v0.2 6f3a1d7. */
+    if (!e7_same_stamp(af_lv_stamp,af_stamp)) {
+        af_lv_attempts=0;
+    } else if (ticket() && batt_hud_in_liveview() && *(volatile uint32_t *)0xa02834398ull==1) {
         --af_lv_attempts;
         af_icon_update();
         Z5Refresh a=z5_icon_before_query(&af_icons,Z5_POOL_A,0,0);
         Z5Refresh b=z5_icon_before_query(&af_icons,Z5_POOL_B,0,0);
         if (a<=Z5_INVALIDATED && b<=Z5_INVALIDATED && ticket() &&
+            e7_same_stamp(af_lv_stamp,af_stamp) &&
             wolf_lv_request(wolf_widget_mapped)) af_lv_attempts=0;
     }
     v60_gui_unlock();

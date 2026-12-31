@@ -20,6 +20,7 @@ static bool af_reserved;
 #ifdef Z5_V060
 _Static_assert(P0_MODEL<=AF_DRAM_BYTES,"model exceeds DRAM lease");
 static _Atomic unsigned af_stage_owner;
+static E7Stamp af_lv_stamp;
 static unsigned af_lv_attempts;
 static void af_refresh_icons(void) {
     af_icon_update();
@@ -29,7 +30,8 @@ static void af_refresh_icons(void) {
     if (ticket()) {
         (void)z5_icon_before_query(&af_icons,Z5_POOL_A,0,0);
         (void)z5_icon_before_query(&af_icons,Z5_POOL_B,0,0);
-        af_lv_attempts=48; /* At most 12 seconds of visible LiveView. */
+        af_lv_stamp=af_stamp;
+        af_lv_attempts=e7_same_stamp(af_lv_stamp,af_stamp) ? 48u:0u; /* At most 12 seconds of visible LiveView. */
     }
     v60_gui_unlock();
 }
@@ -333,6 +335,7 @@ static int32_t af_bind(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline
     if (advanced) bh02d.on_deactivate(&af_context,E7_STOP_SWITCH);
 #endif
     if (advanced) {
+        if (!e7_af_revision_ok(&bh02d)) return E7_REJECT;
         E7Zsp2 *z=&t->subject.source;
         E7Session s={.epoch=(unsigned)af_lease,.subject_id=z->id_key,.model=z->model,
             .enabled=bh02d.capabilities,.min_eye_px=bh02d.requested_min_eye_px,
@@ -416,6 +419,10 @@ static void af_isolate(void *ctx,uint64_t resources) {
     bh_end(&af_probe);
     zsp_log.active=0;
     zsp_log.revoked=1;
+    af_stamp=(E7Stamp){0};
+#ifdef Z5_V060
+    af_lv_attempts=0;
+#endif
     af_icon_update();
 }
 static const E7SubjectPortV0 af_port={
