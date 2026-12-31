@@ -2,6 +2,8 @@
 /* All three pack sites are called AFTER DDF0, before the native submit.
  * The selected S2 payload distinguishes a still job from a Live View job,
  * including initialisation. The site alone does not. */
+#include "emulora15_mipu.h"
+
 static unsigned color_match(uintptr_t v,bool still,unsigned policy,unsigned *slot) {
     *slot=0;
     if (!policy) return 0;
@@ -32,7 +34,8 @@ static unsigned color_match(uintptr_t v,bool still,unsigned policy,unsigned *slo
 /* Both FE (E64C84) and BE (E77874/E774D8) use engine zero.
  * Only that engine needs a second logical snapshot. */
 static UxTable still_stock;
-static bool color_initialized[2][2],color_has_m[2][2];
+static _Alignas(16) uint16_t stock_h0[2][6][32], still_stock_h0[6][32];
+static bool color_initialized[2][2],color_has_m[2][2],color_has_h0[2][2];
 static bool color_last_still[2];
 
 static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
@@ -40,31 +43,42 @@ static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
         (UX_Q(v+0x460) && !UX_Q(v+0x458));
     bool dirty=ux.dirty[e];
     UxTable *stock=still && !e ? &still_stock:&ux.stock[e];
-    if (e) color_initialized[e][!still]=color_has_m[e][!still]=false;
+    uint16_t (*h0)[32]=still && !e ? still_stock_h0:stock_h0[e];
+    if (e) color_initialized[e][!still]=color_has_m[e][!still]=color_has_h0[e][!still]=false;
     bool init=color_initialized[e][still];
     uintptr_t src[E1_CHANNELS];
     unsigned supplied=0;
     for (unsigned i=0;i<E1_CHANNELS;i++) {
         src[i]=UX_Q(y+e1_offsets[i]);
         if (!src[i]) continue;
-        if (!ux_readable(src[i],e1_bytes(i))) return UXP_SOURCE|(1u<<(22+i));
+        if (!ux_readable(src[i],e1_bytes(i))) return UXP_SOURCE|(1u<<(22+(i>9?9:i)));
         supplied|=1u<<i;
     }
-    /* Capture even while disabled or on a different PC. Only the
-     * first omission of a lane needs a synthetic identity. Never turn
-     * an identity into a claim that a native matrix was observed. */
-    for (unsigned i=0,pos=0;i<E1_CHANNELS;pos+=e1_bytes(i++)) {
-        if (src[i]) memcpy((uint8_t *)stock+pos,(const void *)src[i],e1_bytes(i));
-        else if (!init && i) {
-            if (i<=6) {
-                for (unsigned k=0;k<32;k++) stock->h[i-1][k]=(i==1 || i==4) ? 256:0;
-            } else {
-                for (unsigned k=0;k<65;k++) stock->rgb[i-7][k]=(uint16_t)(k==64 ? 4095:k*64);
-            }
+    /* Capture BOTH Set 0 (lanes 1..6, 0x388..0x3D8) and Set 1 (lanes 7..12, 0x390..0x3E0)
+     * independently so disable/restore recovers Nikon's exact original dual-bank state. */
+    if (src[0]) memcpy(stock,(const void *)src[0],20u);
+    bool h0_updated=false;
+    for (unsigned r=0;r<6u;r++) {
+        if (src[1u+r]) { memcpy(h0[r],(const void *)src[1u+r],64u); h0_updated=true; }
+        else if (!init) {
+            for (unsigned k=0;k<32u;k++) h0[r][k]=(r==0 || r==3) ? 256:0;
+            h0_updated=true;
+        }
+        if (src[7u+r]) memcpy(stock->h[r],(const void *)src[7u+r],64u);
+        else if (!init) {
+            for (unsigned k=0;k<32u;k++) stock->h[r][k]=(r==0 || r==3) ? 256:0;
         }
     }
+    for (unsigned c=0;c<3u;c++) {
+        if (src[13u+c]) memcpy(stock->rgb[c],(const void *)src[13u+c],130u);
+        else if (!init) {
+            for (unsigned k=0;k<65u;k++) stock->rgb[c][k]=(uint16_t)(k==64 ? 4095:k*64);
+        }
+    }
+    if (h0_updated) batt_hud_dcache_cvac(h0,sizeof still_stock_h0);
     color_initialized[e][still]=true;
     if (src[0]) color_has_m[e][still]=true;
+    if (supplied&0x7eu) color_has_h0[e][still]=true;
 #ifdef Z5_DEV
     if (src[0]) ux.observed_ctrl=stock->control;
 #endif
@@ -93,16 +107,22 @@ static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
     EmuEngine *state=&em.engine[e];
     unsigned gen=state->generation;
     UxTable *dst=(gen&1)?&state->alternate:&ux.inherited[e];
-    /* Reuse a fully cleaned bank on stable sparse jobs. A fresh
-     * native LUT, physical pipe switch or settings edit invalidates it. */
     bool reuse=!why && dirty && !matrix && !v60.matrix_owned[e] &&
-        !(supplied&0x3feu) && color_last_still[e]==still &&
+        !(supplied&0xfffeu) && color_last_still[e]==still &&
         state->options==options && state->recipe==index && state->slot==slot;
     bool release_m=v60.matrix_owned[e] && (!matrix || why) && !src[0];
     if (reuse) dst=(gen&1)?&ux.inherited[e]:&state->alternate;
     else if (why) *dst=*stock;
     else {
-        em_synth(dst,stock,film,100-20*opt.step,opt.tone,em_warmth(opt.warmth));
+        Em15SynthOpts e15 = {
+            .strength_pct   = (uint16_t)(100u - 20u * opt.step),
+            .tone           = (uint8_t)opt.tone,
+            .warmth         = (int8_t)em_warmth(opt.warmth),
+            .light_less_q10 = 0u,
+            .zero_chroma    = (uint8_t)em15_is_zero_chroma_table((const Em15Table *)film),
+            .use_pchip      = 1u,
+        };
+        em15_synth((Em15Table *)dst, (const Em15Table *)stock, (const Em15Table *)film, &e15);
         state->options=options;
         state->recipe=index;
         state->slot=slot;
@@ -111,15 +131,19 @@ static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
         const UxTable *old=still || e ? &ux.stock[e]:&still_stock;
         memcpy(dst,old,e1_bytes(0));
     }
-    /* FE50 has already consumed the flags. CA2974 checks these pointers
-     * directly and sets 0x10. Re-publish on sparse frames too. Leave
-     * Nikon's other bank, M1/WB and any fresh stock restore lanes alone. */
     if (draft && film_draft!=draft) return UXP_RETIRED;
     if (!reuse) batt_hud_dcache_cvac(dst,sizeof *dst);
-    e1_publish(y,dst);
+    /* Mirror BOTH Set 0 (0x388..0x3D8 -> HW 0x3000..0x3280) and Set 1 (0x390..0x3E0 -> HW 0x3040..0x32C0). */
+    em15_publish_dual(y, (const Em15Table *)dst, matrix || release_m);
     if ((!matrix || why) && !release_m) UX_Q(y+e1_offsets[0])=src[0];
-    if (why) for (unsigned i=1;i<E1_CHANNELS;i++)
-        if (src[i]) UX_Q(y+e1_offsets[i])=src[i];
+    if (why) {
+        /* Restore original Set 0 snapshot if separate from Set 1, then exact supplied lanes. */
+        for (unsigned r=0;r<6u;r++)
+            UX_Q(y+e1_offsets[1u+r])=src[1u+r] ? src[1u+r]
+                : (color_has_h0[e][still] ? (uintptr_t)h0[r] : (uintptr_t)dst->h[r]);
+        for (unsigned i=7;i<E1_CHANNELS;i++)
+            if (src[i]) UX_Q(y+e1_offsets[i])=src[i];
+    }
     v60.matrix_owned[e]=!why && matrix;
     color_last_still[e]=still;
     if (!reuse) state->generation=gen+1;

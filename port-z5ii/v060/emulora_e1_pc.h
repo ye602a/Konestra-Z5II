@@ -2,7 +2,7 @@
 #pragma once
 #include "../z5_atomic.h"
 #include <stddef.h>
-enum { E1_BYTES=0x158, E1_CHANNELS=10, E1_TABLE_BYTES=794, E1_TAGS=6 };
+enum { E1_BYTES=0x158, E1_CHANNELS=16, E1_TABLE_BYTES=794, E1_TAGS=6 };
 typedef struct {
     uintptr_t record, lr;
     unsigned serial, session, lid;

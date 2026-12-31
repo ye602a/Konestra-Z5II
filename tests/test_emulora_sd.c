@@ -39,7 +39,7 @@ static void *af_alloc(void *ctx,unsigned n) {
 static unsigned policy;
 static unsigned film_pending_policy(void) { return policy; }
 static void film_restore_policy(unsigned tag) { if (tag) policy=tag-1; }
-static _Atomic unsigned af_preview_refs,em_writer;
+static _Atomic unsigned af_preview_refs,em_writer,film_draft;
 enum { FX_OK=0 };
 static int fx_port_task_delay_ticks(unsigned t) { (void)t; return FX_OK; }
 static unsigned v060_bind(void) { return 0; }

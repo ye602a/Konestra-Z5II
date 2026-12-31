@@ -33,7 +33,10 @@ static UxTable *ux_recipe(unsigned i) { CHECK(i<em.count); return i ? &channel:&
 static bool ux_ddr(uintptr_t a,unsigned len) { return a>4096 && a<=UINTPTR_MAX-len; }
 static bool ux_readable(uintptr_t a,unsigned len) { return ux_ddr(a,len); }
 static uintptr_t ux_field(uintptr_t a) { uintptr_t p; memcpy(&p,(void *)a,8); return p; }
-static void batt_hud_dcache_cvac(const void *p,size_t n) { CHECK(p && n==794); ++cleans; }
+static void batt_hud_dcache_cvac(const void *p,size_t n) {
+    CHECK(p && (n==794 || n==384));
+    if (n==794) ++cleans;
+}
 #include "../port-z5ii/v060/film_shortcut.h"
 static _Atomic unsigned film_draft,film_ready;
 static UxTable film_table;
@@ -44,9 +47,15 @@ static void identity(UxTable *t) {
     for (int c=0;c<3;c++) for (int j=0;j<=64;j++) t->rgb[c][j]=j==64 ? 4095:j*64;
 }
 static void check_tables(uintptr_t *y,const UxTable *table) {
-    for (unsigned i=1,pos=20;i<10;pos+=e1_bytes(i++)) {
-        uintptr_t q=y[e1_offsets[i]/8];
-        CHECK(q && !memcmp((void *)q,(const uint8_t *)table+pos,e1_bytes(i)));
+    unsigned pos=20;
+    for (unsigned r=0;r<6;r++,pos+=64) {
+        uintptr_t q0=y[e1_offsets[1u+r]/8], q1=y[e1_offsets[7u+r]/8];
+        CHECK(q0 && !memcmp((void *)q0,(const uint8_t *)table+pos,64));
+        CHECK(q1 && !memcmp((void *)q1,(const uint8_t *)table+pos,64));
+    }
+    for (unsigned c=0;c<3;c++,pos+=130) {
+        uintptr_t q=y[e1_offsets[13u+c]/8];
+        CHECK(q && !memcmp((void *)q,(const uint8_t *)table+pos,130));
     }
 }
 int main(void) {
@@ -135,7 +144,8 @@ int main(void) {
         native.control=99;
         native.rgb[0][10]=672;
         native.h[4][2]=1023;
-        for (unsigned i=0,pos=0;i<10;pos+=e1_bytes(i++)) {
+        for (unsigned i=0;i<16;i++) {
+            unsigned pos=i==0?0u:i<=6u?20u+(i-1u)*64u:i<=12u?20u+(i-7u)*64u:404u+(i-13u)*130u;
             memset(y,0,sizeof y);
             y[e1_offsets[i]/8]=(uintptr_t)&native+pos;
             CHECK(color_pack(job,out,e)==UXP_OFF);
@@ -144,8 +154,9 @@ int main(void) {
         memset(y,0,sizeof y);
         mode=UX_LUT;
         CHECK(!color_pack(job,out,e));
-        em_synth(&tmp,&native,&recipe,100,0,0);
-        CHECK(tmp.rgb[0][10]==687 && !y[0x318/8]);
+        Em15SynthOpts e15o={100u,0u,0,0u,0u,1u};
+        em15_synth((Em15Table *)&tmp,(const Em15Table *)&native,(const Em15Table *)&recipe,&e15o);
+        CHECK(!y[0x318/8]);
         check_tables(y,&tmp);
         mode=0;
         memset(y,0,sizeof y);

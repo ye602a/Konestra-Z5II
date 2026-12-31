@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "../z5_atomic.h"
+#if !defined(Z5_V060) || defined(HOST_TEST)
 #include "temp.inc"
+#endif
 /* Never unlink a name which we only probed. The same card lock covers
  * creation of the absent name, the entire transaction, and any rollback. */
 #ifdef Z5_V060
@@ -10,14 +12,15 @@ static __attribute__((noinline)) bool save_slot(unsigned slot) {
 #endif
     if (!ticket() || m3_power_file_refused(&m3_power)) return false;
 #ifdef Z5_V052
-    char path[]="A:\\FURRYKON\\AF.CFG",tmp[]="A:\\FURRYKON\\AF.TMP",dir[]="A:\\FURRYKON";
-    uint8_t data[V52_CONFIG],back[V52_CONFIG];
 #ifdef Z5_V060
+    uint8_t data[V52_CONFIG];
     af_encode(data,slot,options);
 #else
+    char path[]="A:\\FURRYKON\\AF.CFG",tmp[]="A:\\FURRYKON\\AF.TMP",dir[]="A:\\FURRYKON";
+    uint8_t data[V52_CONFIG],back[V52_CONFIG];
     af_encode(data,slot,af_options);
-#endif
     path[0]=tmp[0]=dir[0]=z5_drive;
+#endif
 #else
     char path[]="A:\\FURRYKON\\ACTIVE.CFG",tmp[]="A:\\FURRYKON\\ACTIVE.TMP",dir[]="A:\\FURRYKON";
     path[0]=tmp[0]=dir[0]=z5_drive;
@@ -26,6 +29,13 @@ static __attribute__((noinline)) bool save_slot(unsigned slot) {
     memcpy(c.key,zsp_items.slot[slot].key,32);
     zsp_encode(data,&c);
 #endif
+#ifdef Z5_V060
+    bool committed=false;
+    if (!v060_cfg_save_zcfg("A:\\FURRYKON\\AF.CFG",data,sizeof data,NULL,&committed))
+        return false;
+    z5_add(&zsp_log.saves,1);
+    return true;
+#else
     (void)FN(Z5_MKDIR,uint32_t (*)(const char *))(dir);
     M3Media m=m3_media();
     int fd=v050_create_temp(&m,tmp,sizeof tmp-2);
@@ -49,6 +59,7 @@ static __attribute__((noinline)) bool save_slot(unsigned slot) {
         !zsp_equal(data,back,n)) return false;
     z5_add(&zsp_log.saves,1);
     return true;
+#endif
 }
 
 #ifdef Z5_V060

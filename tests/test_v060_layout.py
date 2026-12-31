@@ -489,11 +489,16 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
     help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
     notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
     require(len(notes) == 53, "bilingual help list incomplete")
+    # M-02 (R294): verify v060_help_resolve falls back to fid=2-safe English when !v060_font_online().
+    require("if (language == 8 && v060_font_online())" in ui_c,
+            "M-02: v060_help_resolve must gate Chinese help on v060_font_online()")
     for name, zh, en in notes:
         for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
             require(not missing_chars, f"unrenderable help {name}: {missing_chars}")
             require(len(text.split("\\n")) <= 8, f"too many lines in {name}")
+        en_only_missing = set(map(ord, en.replace("\\n", ""))) - f2_cps
+        require(not en_only_missing, f"fid=2 fallback missing {name}: {en_only_missing}")
     labels=(ROOT / "port-z5ii" / "m2_menu.c").read_text(encoding="utf-8")
     fallback=labels.split("static const char *stock_font_label",1)[1].split("if (s &&",1)[0]
     for text in re.findall(r',"([^"]+)"\}',fallback):

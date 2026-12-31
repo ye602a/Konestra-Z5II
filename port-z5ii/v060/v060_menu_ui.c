@@ -3,6 +3,8 @@
  * Strictly zero .data and zero .bss (100% const .rodata + pure functions). */
 #include "v060_menu_ui.h"
 
+extern bool v060_font_online(void);
+
 /* ============================================================================
  * 1. Immutable Bilingual [?] Help Bank (.rodata UTF-16LE, 0 B Resources RAM)
  * ============================================================================ */
@@ -506,7 +508,7 @@ bool v060_help_resolve(int32_t language,
         return true;
     }
     const V060HelpEntry *e = &k_help_table[(unsigned)(text_id - (int32_t)V060_LABEL_HELP_BASE)];
-    if (language == 8) {
+    if (language == 8 && v060_font_online()) {
         if (out_ptr) *out_ptr = e->zh;
         if (out_bytes) *out_bytes = e->zh_bytes;
         return true;

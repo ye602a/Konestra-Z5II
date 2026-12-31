@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#if !defined(Z5_V060) || defined(HOST_TEST)
 #include "temp.inc"
+#endif
 #ifdef Z5_V052
 /* EM52 owns preview/hide and the five Emulora selectors. UX51 owns
  * QWERTY, Guides, and LiveView Battery % HUD (bit 5, default OFF).
@@ -17,6 +19,7 @@ static bool ux_power(void) {
     return slot->valid==1 && slot->charge_pct>10 && slot->charge_pct<=100 &&
         !(m3_power.exhausted && m3_power.exhausted(&s));
 }
+#if !defined(Z5_V060) || defined(HOST_TEST)
 static bool ux_verify(const char *path,const uint8_t *want,unsigned bytes) {
 #ifdef Z5_V060
     uint8_t back[40];
@@ -27,9 +30,12 @@ static bool ux_verify(const char *path,const uint8_t *want,unsigned bytes) {
     return ticket() && !load(NULL,guard,path,back,bytes,&n) &&
         n==bytes && zsp_equal(back,want,n) && ticket();
 }
+#endif
 #ifdef Z5_V060
 static bool ux_atomic_save(const char *path_in,const char *tmp_in,unsigned tmp_len,
                            const uint8_t *data,unsigned size,bool *committed) {
+    (void)tmp_in; (void)tmp_len;
+#ifdef HOST_TEST
     char path[32],tmp[32];
     memcpy(path,path_in,tmp_len+1);
     memcpy(tmp,tmp_in,tmp_len+1);
@@ -49,6 +55,9 @@ static bool ux_atomic_save(const char *path_in,const char *tmp_in,unsigned tmp_l
     }
     *committed=true;
     return ux_verify(path,data,size);
+#else
+    return v060_cfg_save_zcfg(path_in,data,size,ux_power,committed);
+#endif
 }
 static bool film_save(unsigned mode,EmuOptions v,bool *committed) {
     EmuConfig ec=em_encode(v,mode,em.key[v.index],zsp_crc);
@@ -101,7 +110,11 @@ static void ux_restore_cfg(void) {
     if (!valid) em.count=0;
     if (!ticket()) return;
     n=0;
+#ifdef HOST_TEST
     int rc=load(NULL,guard,film,(uint8_t *)&ec,sizeof ec,&n);
+#else
+    int rc=v060_cfg_load_zcfg(film,(uint8_t *)&ec,sizeof ec,&n);
+#endif
     if (rc!=1) {
         mode&=~(unsigned)EM_SWITCH;
         if (!rc && em_config_ok(&ec,n,zsp_crc)) {
@@ -178,7 +191,10 @@ static void ux_tick(void) {
         ux.mode=mode;
         v060_sync_gates();
         atomic_store(&em_writer,0);
+        if (action==UX_ACT_FILM_SAVE) atomic_store(&film_draft,0);
         z5_add(&ux.saves,1);
+    } else if (action==UX_ACT_FILM_SAVE) {
+        atomic_store(&film_draft,0);
     }
     ux.error=error;
     ux.request=0;

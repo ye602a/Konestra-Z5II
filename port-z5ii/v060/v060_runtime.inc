@@ -76,7 +76,7 @@ static void v060_cfg_restore_all(unsigned *mode_io) {
     unsigned n = 0u;
     char ux_path[] = "A:\\FENESTRA\\UX.CFG";
     ux_path[0] = z5_drive;
-    if (ticket() && !load(NULL, guard, ux_path, raw, sizeof raw, &n) && n >= 16u) {
+    if (ticket() && !v060_cfg_load_zcfg(ux_path, raw, sizeof raw, &n) && n >= 16u) {
         UxUnlocksCfg tmp;
         if (unlocks_cfg_decode(raw, n, &tmp)) {
             v60.unlocks_cfg = tmp;
@@ -87,7 +87,7 @@ static void v060_cfg_restore_all(unsigned *mode_io) {
     ex_path[0] = z5_drive;
     V060ExtraCfg ex;
     n = 0u;
-    if (ticket() && !load(NULL, guard, ex_path, (uint8_t *)&ex, sizeof ex, &n) &&
+    if (ticket() && !v060_cfg_load_zcfg(ex_path, (uint8_t *)&ex, sizeof ex, &n) &&
         n == sizeof ex && v060_extra_decode(&ex)) {
         v60.extra_cfg = ex;
     }
@@ -769,8 +769,16 @@ static void v060_shutdown_retire(void) {
 }
 
 /* Called under GUI mutex inside v050_unpublish() when all pages (incl. Page 7) are dormant! */
+static unsigned v060_unpub_wait;
 bool v060_gui_on_unpublish(void) {
-    if (atomic_load(&film_ui.slot)) return false;
+    /* H-04: allow APPLV up to ~1 s (20 x 50 ms) to dispatch pc_refresh() on its own thread;
+     * if APPLV has already stopped during terminal shutdown, force-restore PC_TABLE so
+     * flush_task never stalls permanently before W(0x6a8) = 2. */
+    if (atomic_load(&film_ui.slot)) {
+        if (slim.stop && ++v060_unpub_wait >= 20u) pc_force_close_shutdown();
+        else return false;
+    }
+    v060_unpub_wait = 0u;
     if (!grid9_unpublish(&v60.grid9)) return false;
     atomic_store(&v60.font_online,0);
     if (font_v060_withdraw(1)) atomic_store(PTR(V60_CTRL_FONT_U47),0);

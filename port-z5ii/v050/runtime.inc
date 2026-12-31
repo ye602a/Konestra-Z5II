@@ -51,9 +51,23 @@ struct zsp_catalog zsp_items;
 /* Compare the owner's half of live SysC counters with the immutable
  * boot generation. A peer re-scan updates 0x6c8, never this reference. */
 static unsigned accepted;
+#ifdef Z5_V060
+#include "../v060/v060_cfg_atomic.inc"
+static Z5iiCardId boot_card_id;
+static bool v060_cid_live(void) {
+    if (!boot_card_id.cid_valid) return true;
+    Z5iiCardId now;
+    v060_read_card_id(&now);
+    return now.cid_valid && z5ii_cfg_cid_equal(now.cid, boot_card_id.cid);
+}
+#endif
 static bool owner_live(void) {
     return v050_generation(atomic_load(W(0x6a0)),atomic_load(W(0x6ac)),accepted) &&
-           same_card(NULL);
+           same_card(NULL)
+#ifdef Z5_V060
+           && v060_cid_live()
+#endif
+           ;
 }
 #ifdef Z5_V060
 static bool v050_producer_paused(void) {
@@ -158,6 +172,9 @@ static bool af_install(void);
 #endif
 static bool configure(void) {
     accepted=(unsigned)m3_media().generation;
+#ifdef Z5_V060
+    v060_read_card_id(&boot_card_id);
+#endif
     char lang[]="A:\\FENESTRA\\LANG.CFG", video[]="A:\\FENESTRA\\VORIENT.CFG";
     lang[0]=video[0]=z5_drive;
     uint8_t data[Z5_LANG_CFG_BYTES];
@@ -576,7 +593,10 @@ static void flush_task(void *unused) {
         v060_resume_af();
         v060_supervisor_tick();
 #endif
-        if (atomic_load(W(0x6d8))) continue;
+        if (atomic_load(W(0x6d8))) {
+            if (fx_port_task_delay_ticks(10)!=FX_OK) break;
+            continue;
+        }
         if (!ticket()) {
 #ifdef Z5_V060
             /* A standby request during startup belongs to the wake loop. */

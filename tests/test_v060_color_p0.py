@@ -24,6 +24,9 @@ STACK, STOP = 0x10180000, 0x101ff000
 FLAGS = (1, 3, 5, 7, 9, 11, 14, 15, 16)
 OFF = (0x40, 0xc0, 0x140, 0x1c0, 0x240, 0x2c0, 0x9de, 0xa60, 0xae2)
 DST = (0x3040, 0x30c0, 0x3140, 0x31c0, 0x3240, 0x32c0, 0x4000, 0x4084, 0x4108)
+FLAGS0 = (0, 2, 4, 6, 8, 10)
+OFF0 = (0x00, 0x80, 0x100, 0x180, 0x200, 0x280)
+DST0 = (0x3000, 0x3080, 0x3100, 0x3180, 0x3200, 0x3280)
 SITES = (0x40e4d89c, 0x40e4f348, 0x40e4f490)
 
 
@@ -213,14 +216,18 @@ def replay(folder, films, baseline=False):
             flags = t+(0x3d5a if still else 0x3c6d)
             for offset, raw in zip(OFF, unit):
                 u.mem_write(block+offset, raw)
+            for offset0, raw in zip(OFF0, unit[:6]):
+                u.mem_write(block+offset0, raw)
 
             def frame(mode, dirty, expect, strength=0):
                 put(ux, mode)
                 put(em, strength << 5)
                 for j in FLAGS:
                     put(flags+j, int(j in dirty), "B")
+                for j in FLAGS0:
+                    put(flags+j, int(j in dirty), "B")
                 # Do not let a previous successful frame hide skipped stores.
-                for off in DST:
+                for off in (*DST0, *DST):
                     u.mem_write(dest+off, b"\xa5"*(64 if off < 0x4000 else 132))
                 trace.clear()
                 masks.clear()
@@ -237,11 +244,18 @@ def replay(folder, films, baseline=False):
                             continue
                         got = bytes(u.mem_read(dest+off, len(data)))
                         assert got == data, (hex(site), selector, i, got[:12], data[:12], stats())
+                    # Emulora 1.5 (R292): verify H Set 0 (0x3000..0x3280) matches Set 1 when written!
+                    for i, (off0, data) in enumerate(zip(DST0, expect[:6])):
+                        if data is None or (None in expect and FLAGS0[i] not in dirty):
+                            continue
+                        got0 = bytes(u.mem_read(dest+off0, len(data)))
+                        if got0 != data:
+                            raise AssertionError(f"Set 0 mismatch {site:#x} sel={selector} r={i}")
                     for off, data in zip(DST[-3:], expect[-3:]):
                         if data is not None:
                             assert u.mem_read(dest+off+130, 2) == bytes(2)
                 else:
-                    for off in DST:
+                    for off in (*DST0, *DST):
                         length = 64 if off < 0x4000 else 132
                         assert u.mem_read(dest+off, length) == b"\xa5"*length
 

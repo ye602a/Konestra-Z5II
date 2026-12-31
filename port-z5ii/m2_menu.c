@@ -738,7 +738,7 @@ static void subject_labels(void) {
     const char *airplane="默认飞机", *disabled="已停用";
     const char *switching="切换中 按此更新", *legacy="传统主体 754";
 #else
-    const char *airplane="原厂飞机", *disabled="已撤防";
+    const char *airplane="原厂飞机", *disabled="已停用";
     const char *switching="切换中 按此刷新", *legacy="旧卡主体 754";
 #endif
     unsigned active=atomic_load(&zsp_log.active);

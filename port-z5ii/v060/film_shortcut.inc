@@ -25,6 +25,7 @@ static const uintptr_t pc_native[10]={
 static struct {
     _Atomic unsigned armed,slot;
     unsigned row,prior_context;
+    unsigned failed_idx, staged_idx;
 } film_ui __attribute__((used));
 extern bool film_labels(unsigned d,unsigned row,const char *name);
 static bool pc_live(void) {
@@ -59,41 +60,46 @@ static void pc_paint(void) {
 static void pc_draw(bool first) {
     unsigned d=film_draft;
     if (!d || !film_labels(d,film_ui.row,em.title[d&31])) return;
-    for (unsigned aux=0;aux<2;aux++) for (unsigned i=0;i<FILM_WIDGETS;i++) {
+    for (unsigned aux=0;aux<2;aux++) {
         uintptr_t view=aux ? PC_AUX:PC_PRIMARY;
         uintptr_t pool=UX_Q(view+0x48),root=UX_Q(view+0x18);
-        uintptr_t w=FN(0x403a280c,uintptr_t (*)(uintptr_t,unsigned,unsigned))(pool,0,i);
-        unsigned id=V060_LABEL_ROW+FILM_LABEL+i;
-        bool value=i>=FILM_LINES;
-        unsigned line=value ? i-FILM_LINES+1:i;
-        bool active=line==film_ui.row+1;
-        /* Native inline RGBA pairs, with the LCD and EVF sharing a 720x480 layout. */
-        UX_U(w+0x2c)=UX_U(w+0x34)=2;
-        UX_U(w+0x30)=active || !line ? 0xffdc47ff:line==FILM_LINES-1 ? 0xcccfd3ff:0xffffffff;
-        UX_U(w+0x38)=active ? 0x423718f0:!line ? 0x0d0e10f8:0x15171be0;
-        if (first) {
-            UX_U(w)=0x7ea0u+i;
-            UX_U(w+8)=id;
-            UX_U(w+12)=2;
-            unsigned x=aux ? 280:0,y=(aux ? 240:0)+12+line*50;
-            unsigned right=(!line || line>=FILM_ROWS || value) ? 696:348;
-            UX_U(w+16)=UX_U(w+0xc0)=x+(value ? 348:24)+(y<<16);
-            UX_U(w+20)=UX_U(w+0xc4)=x+right+((y+47)<<16);
-            UX_B(w+0x28)=UX_B(w+0x3c)=1;
-            UX_Q(w+0x40)=root;
-            FN(0x403fe724,PcPtr)(w);
-            FN(0x403fd6f8,PcLink)(root,w);
-        } else FN(0x403fe43c,void (*)(uintptr_t,unsigned,unsigned))(w,id,2);
-        FN(0x403fe62c,void (*)(uintptr_t,unsigned,unsigned))(w,1,0xff);
+        if (!pool || !root) return; /* M-03: guard partial 0x404be724 failure */
+        for (unsigned i=0;i<FILM_WIDGETS;i++) {
+            uintptr_t w=FN(0x403a280c,uintptr_t (*)(uintptr_t,unsigned,unsigned))(pool,0,i);
+            if (!w) return;
+            unsigned id=V060_LABEL_ROW+FILM_LABEL+i;
+            bool value=i>=FILM_LINES;
+            unsigned line=value ? i-FILM_LINES+1:i;
+            bool active=line==film_ui.row+1;
+            /* Native inline RGBA pairs, with the LCD and EVF sharing a 720x480 layout. */
+            UX_U(w+0x2c)=UX_U(w+0x34)=2;
+            UX_U(w+0x30)=active || !line ? 0xffdc47ff:line==FILM_LINES-1 ? 0xcccfd3ff:0xffffffff;
+            UX_U(w+0x38)=active ? 0x423718f0:!line ? 0x0d0e10f8:0x15171be0;
+            if (first) {
+                UX_U(w)=0x7ea0u+i;
+                UX_U(w+8)=id;
+                UX_U(w+12)=2;
+                unsigned x=aux ? 280:0,y=(aux ? 240:0)+12+line*50;
+                unsigned right=(!line || line>=FILM_ROWS || value) ? 696:348;
+                UX_U(w+16)=UX_U(w+0xc0)=x+(value ? 348:24)+(y<<16);
+                UX_U(w+20)=UX_U(w+0xc4)=x+right+((y+47)<<16);
+                UX_B(w+0x28)=UX_B(w+0x3c)=1;
+                UX_Q(w+0x40)=root;
+                FN(0x403fe724,PcPtr)(w);
+                FN(0x403fd6f8,PcLink)(root,w);
+            } else FN(0x403fe43c,void (*)(uintptr_t,unsigned,unsigned))(w,id,2);
+            FN(0x403fe62c,void (*)(uintptr_t,unsigned,unsigned))(w,1,0xff);
+        }
     }
     pc_paint();
 }
 static bool pc_swap(unsigned slot,uintptr_t from,uintptr_t to) {
     return atomic_load(&PC_TABLE[slot])==to || z5_compare64(&PC_TABLE[slot],&from,to);
 }
-static void pc_close(void) {
+static void pc_close_ex(bool keep_draft) {
     if (!atomic_load(&film_ui.slot)) { FN(0x404b7610,PcVoid)(); return; }
-    film_draft=0;
+    if (!keep_draft) film_draft=0;
+    else atomic_store(&film_draft, atomic_load(&film_draft) & ~(unsigned)FILM_OPEN);
     atomic_store(&film_ui.slot,0);
     FN(0x404bce4c,PcVoid)();
     PC_CONTEXT=film_ui.prior_context;
@@ -102,6 +108,22 @@ static void pc_close(void) {
         (void)pc_swap(2,p,PC_ORIGINAL);
         (void)pc_swap(33,p,PC_ORIGINAL);
     }
+}
+static void pc_close(void) {
+    /* L-01: real C120 EXIT (0x4046FE98) calls pc_proxy[4] == pc_close() right after
+     * FILM_APPLY triggers 0x40415210. Preserve film_draft (minus FILM_OPEN) while
+     * UX_ACT_FILM_SAVE is in flight and the controller remains armed. */
+    pc_close_ex(atomic_load(&film_ui.armed) && ux_pending()==UX_ACT_FILM_SAVE+1u);
+}
+/* H-04: terminal shutdown fallback when APPLV stops dispatching pc_refresh(). */
+static void pc_force_close_shutdown(void) {
+    uintptr_t p=(uintptr_t)pc_proxy;
+    atomic_store(&film_ui.armed,0);
+    film_draft=0;
+    film_ui.failed_idx=film_ui.staged_idx=0;
+    (void)pc_swap(2,p,PC_ORIGINAL);
+    (void)pc_swap(33,p,PC_ORIGINAL);
+    atomic_store(&film_ui.slot,0);
 }
 static void pc_open(void) {
     unsigned s=PC_CURRENT;
@@ -127,20 +149,23 @@ static void pc_open(void) {
     film_draft=film_snapshot(ux_options(),ux_mode(),v60.policy);
     pc_draw(true);
 }
-static void pc_dismiss(unsigned request) {
-    film_draft=0;
+static void pc_dismiss_ex(unsigned request,bool keep_draft) {
+    if (!keep_draft) film_draft=0;
+    else atomic_store(&film_draft, atomic_load(&film_draft) & ~(unsigned)FILM_OPEN);
     /* The same parent request as C120's half-release path 404BA1F0.
      * If the page has already gone away do not close its successor. */
     if (film_ui.slot==PC_CURRENT)
         FN(0x40415210,PcPair)(4,PC_CONTEXT ? 0x108000:request);
-    if (film_ui.slot) pc_close();
+    if (film_ui.slot) pc_close_ex(keep_draft);
 }
+static void pc_dismiss(unsigned request) { pc_dismiss_ex(request,false); }
 static void pc_event(unsigned event) {
     if (!atomic_load(&film_ui.slot)) { FN(0x404b7854,PcOne)(event); return; }
     unsigned d=film_draft;
     if (!atomic_load(&film_ui.armed) || !pc_live()) { pc_dismiss(0x100000); return; }
     switch (film_input(&d,&film_ui.row,em.count,event)) {
     case FILM_EDIT:
+        if ((d&31)!=(film_draft&31)) film_ui.failed_idx=0;
         film_draft=d;
         pc_draw(false);
         return;
@@ -149,9 +174,12 @@ static void pc_event(unsigned event) {
         FN(0x404b6944,PcVoid)();
         return;
     case FILM_APPLY:
+        /* L-01: keep film_draft alive (minus FILM_OPEN) until ux_tick() publishes em.options
+         * so LiveView does not flash back to the previous stock for <=250 ms. */
         film_commit=d;
         if (!ux_request(UX_ACT_FILM_SAVE)) return;
-        /* Fall through */
+        pc_dismiss_ex(0x100000,true);
+        return;
     case FILM_CANCEL:
         pc_dismiss(0x100000);
         return;
@@ -197,6 +225,7 @@ static void pc_install(bool enable) {
     }
     atomic_store(&film_ui.armed,0);
     film_draft=0;
+    film_ui.failed_idx=film_ui.staged_idx=0;
     /* Never call Nikon GUI teardown (0x40415210 / 0x404bce4c) from flush_task:
      * poke APPLV's own update event flag (bit 4, same as timer 40479774) so
      * the GUI task runs pc_refresh() -> pc_dismiss() -> pc_close() on its own
@@ -220,15 +249,24 @@ static void pc_tick(void) {
     }
     unsigned d=film_draft;
     unsigned index=d&31;
-    if (!d || !(d&FILM_ON) || film_ready==index+1 || index==(ux_options()&31) ||
-        !ticket() || !m3_lock(true)) return;
-    bool loaded=em_demand_load(index);
-    m3_unlock(true);
+    if (!d) { film_ui.failed_idx=film_ui.staged_idx=0; return; }
+    if (!(d&FILM_ON) || film_ready==index+1 || index==(ux_options()&31) ||
+        film_ui.failed_idx==index+1 || !ticket()) return;
+    /* M-03: reuse em_stage.table if a prior tick loaded it while af_preview_refs was busy. */
+    bool loaded=(film_ui.staged_idx==index+1);
+    if (!loaded) {
+        if (!m3_lock(true)) return;
+        loaded=em_demand_load(index);
+        m3_unlock(true);
+        if (!loaded) { film_ui.failed_idx=index+1; return; }
+        film_ui.staged_idx=index+1;
+    }
     if (loaded && d==film_draft && ticket()) {
         em_writer=1;
         if (!af_preview_refs) {
             film_table=em_stage.table;
             film_ready=index+1;
+            film_ui.staged_idx=0;
         }
         em_writer=0;
     }

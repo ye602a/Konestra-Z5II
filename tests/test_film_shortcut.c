@@ -57,8 +57,8 @@ bool film_labels(unsigned d,unsigned row,const char *s) {
 }
 static uintptr_t page(unsigned a,unsigned b) { assert(a==(slot==2 ? 5u:4u) && b==0x67a); return 9; }
 static void change(uintptr_t *p) { assert(*p==9); }
-static void create(void) { assert(!pools); pools=1; primary[9]=1; secondary[9]=2; }
-static void destroy(void) { assert(pools); pools=0; primary[9]=secondary[9]=0; }
+static void create(void) { assert(!pools); pools=1; primary[3]=1; primary[9]=1; secondary[3]=2; secondary[9]=2; }
+static void destroy(void) { assert(pools); pools=0; primary[3]=primary[9]=secondary[3]=secondary[9]=0; }
 static uintptr_t widget(uintptr_t pool,unsigned group,unsigned i) {
     assert(!group && pool && pool<=2 && i<FILM_WIDGETS);
     return (uintptr_t)widgets[pool-1][i];
@@ -69,7 +69,9 @@ static void construct(uintptr_t w) { assert(w); }
 static void show(unsigned a,unsigned b) { assert(a==255 && b==1); }
 static void leave(unsigned a,unsigned req) {
     assert(a==4 && req==(slot==33 ? 0x108000u:0x100000u));
-    assert(!film_draft);
+    /* L-01: on FILM_APPLY, keep film_draft alive (minus FILM_OPEN) until ux_tick commits. */
+    if (pending==UX_ACT_FILM_SAVE+1) assert(film_draft && !(film_draft&FILM_OPEN));
+    else assert(!film_draft);
     pc_close();
 }
 static void stock_open(void) { opened++; }
@@ -152,7 +154,8 @@ int main(void) {
         pc_event(2); pc_close();
         assert(opened==before+3 && closed==opened && stock_keys==opened && !pending);
         pc_open(); pc_event(2); pc_event(0x1c);
-        assert(!film_draft && !pools && pending==UX_ACT_FILM_SAVE+1 && (film_commit&31)==1);
+        assert((film_draft && !(film_draft&FILM_OPEN)) && !pools && pending==UX_ACT_FILM_SAVE+1 && (film_commit&31)==1);
+        film_draft=0;
         pending=0;
         pc_open(); ev_pokes=0; running=false; pc_tick();
         assert(ev_pokes==1 && pools==1 && !film_ui.armed);
@@ -167,6 +170,15 @@ int main(void) {
     table[33]=7;
     pc_tick();
     assert(table[33]==7 && table[2]==PC_ORIGINAL && !film_ui.armed);
+    /* H-04: force-close terminal shutdown restores PC_TABLE and clears slot. */
+    table[33]=PC_ORIGINAL;
+    slot=2;
+    pc_tick();
+    pc_open();
+    assert(film_ui.slot==2 && pools==1);
+    pc_force_close_shutdown();
+    assert(!film_ui.slot && !film_ui.armed && !film_draft && table[2]==PC_ORIGINAL && table[33]==PC_ORIGINAL);
+    pools=0; primary[9]=secondary[9]=0;
     assert(!memcmp(original,pc_native,sizeof original) && drawn==labels);
-    puts("PASS controller, two slots, safe/off/busy, rollback, escape, OK, stop, eject and foreign owner");
+    puts("PASS controller, two slots, safe/off/busy, rollback, escape, OK, stop, eject, force-close and foreign owner");
 }

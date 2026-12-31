@@ -26,6 +26,9 @@
 #include "../port-z5ii/v060/grid_9_u82.h"
 #include "../port-z5ii/v060/font_slot1_v060.h"
 
+static bool g_font_online = true;
+bool v060_font_online(void) { return g_font_online; }
+
 static int g_failures = 0;
 
 #define CHECK(cond, msg) do { \
@@ -174,15 +177,21 @@ static void test_menu_ui_and_help(void) {
     CHECK(V060_HELP_COUNT == 53, "exact 53 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
-    /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN */
+    /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN,
+     * and falls back to EN when !v060_font_online() (M-02: 0 missing glyphs without HIF). */
     for (int i = 0; i < V060_HELP_COUNT; i++) {
-        const uint16_t *p_zh = NULL, *p_en = NULL;
-        uint32_t b_zh = 0, b_en = 0;
+        const uint16_t *p_zh = NULL, *p_en = NULL, *p_fb = NULL;
+        uint32_t b_zh = 0, b_en = 0, b_fb = 0;
         int32_t tid = (int32_t)(V060_LABEL_HELP_BASE + i);
+        g_font_online = true;
         CHECK(v060_help_resolve(8, tid, true, &p_zh, &b_zh) && p_zh && b_zh >= 4u,
-              "help ZH resolves");
+              "help ZH resolves when font online");
         CHECK(v060_help_resolve(0, tid, true, &p_en, &b_en) && p_en && b_en >= 4u,
               "help EN resolves");
+        g_font_online = false;
+        CHECK(v060_help_resolve(8, tid, true, &p_fb, &b_fb) && p_fb == p_en && b_fb == b_en,
+              "M-02: help ZH falls back to EN when font offline");
+        g_font_online = true;
         CHECK(v060_help_resolve(8, tid, false, &p_zh, &b_zh) && p_zh && *p_zh == 0u && b_zh == 0u,
               "help returns blank when inactive");
     }
@@ -256,10 +265,16 @@ static void test_emulora_e1_e2(void) {
     for (unsigned pass=0;pass<2;pass++) {
         uint8_t *data=pass?stock:alt;
         e1_publish((uintptr_t)y,data);
-        unsigned at=0;
-        for (unsigned i=0;i<E1_CHANNELS;i++) {
-            CHECK(y[e1_offsets[i]/8]==(uintptr_t)(data+at),"publish and restore all ten pointers");
-            at+=e1_bytes(i);
+        CHECK(y[e1_offsets[0]/8]==(uintptr_t)data,"publish M1");
+        unsigned at=20;
+        for (unsigned r=0;r<6;r++) {
+            CHECK(y[e1_offsets[1u+r]/8]==(uintptr_t)(data+at),"publish and restore H Set 0");
+            CHECK(y[e1_offsets[7u+r]/8]==(uintptr_t)(data+at),"publish and restore H Set 1");
+            at+=64;
+        }
+        for (unsigned c=0;c<3;c++) {
+            CHECK(y[e1_offsets[13u+c]/8]==(uintptr_t)(data+at),"publish and restore RGB65");
+            at+=130;
         }
         CHECK(at==794,"exact .2A bytes");
     }

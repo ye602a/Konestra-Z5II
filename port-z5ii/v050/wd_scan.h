@@ -182,14 +182,16 @@ static inline bool wd_drain_complete(uint32_t in_card_io, uint32_t active, uint3
  *  -1 = permanent retire (card aborted/lost, W(0x6a8)==2, or fatal stop)
  */
 #define WD_STANDBY_FAST_BOUNCE_MS 1500u
+#define WD_PRODUCER_STOP_TIMEOUT_MS 5000u
 
 static inline int wd_standby_decision(uint32_t stop_req, uint32_t cc, bool saw_ev11,
                                       uint64_t elapsed_ms, bool owner_ok, bool aborted,
                                       uint8_t producer_stopped) {
     if (aborted || !owner_ok || stop_req > 1u) return -1;
 #ifdef Z5_V060
-    /* A producer-only pause may precede event 11 on a warm abort. */
-    if (producer_stopped) return 0;
+    /* A producer-only pause may precede event 11 on a warm abort.
+     * Escalate to full v060_shutdown_retire() if it persists past timeout. */
+    if (producer_stopped) return elapsed_ms >= WD_PRODUCER_STOP_TIMEOUT_MS ? -1 : 0;
 #else
     if (producer_stopped) return -1;
 #endif

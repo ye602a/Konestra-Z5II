@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "device.inc"
 #include "v050/pool0_arbiter.h"
+#ifdef Z5_V060
+#include "../v060/z5ii_npu10_slot.h"
+#include "../v060/z5ii_npu10_cfg.h"
+static Npu10Cfg npu10_cfg;
+static uint32_t npu10_dirty_mask, npu10_active_mask;
+#endif
 
 struct E7Prepared {
     unsigned slot, options, token;
@@ -311,13 +317,200 @@ static int32_t af_transfer(E7Prepared *t,unsigned mode,uint64_t deadline) {
         if (!af_phase(t,phase,mode,deadline)) return E7_UNCERTAIN;
     return E7_OK;
 }
+#ifdef Z5_V060
+/* R296 BA2 / PR #40-equivalent rollback guard for all 10 stock PCNNP slots.
+ * Keeps Slot 9 (754) on full 5-layer FurryKON; enables +0U pure-SD hot-swap on
+ * Slots 0..8 (e.g. Slot 8 / 744 Birds) with single-writer dirty_slot_mask and
+ * verified ROM rollback before re-arming M5_READY=1. */
+static bool npu10_rom_rollback_slot(unsigned slot) {
+    const Npu10SlotDesc *d = npu10_get_slot(slot);
+    if (!d || M5_READY || !(M5_RESET & 1u)) return false;
+    if (slot == 9u) {
+        if (!af_owner || !m5_copy(af_owner, M5_STOCK)) return false;
+        npu10_dirty_mask &= ~(1u << 9u);
+        npu10_active_mask &= ~(1u << 9u);
+        return true;
+    }
+    const uint8_t *rom = (const uint8_t *)(uintptr_t)d->rom_va;
+    uint8_t *dst = (uint8_t *)(uintptr_t)npu10_slot_dram_va(d);
+    uint32_t pad = d->total_len - ((uint32_t)d->hdr_size + d->payload_len);
+    static const uint8_t zeros[16] = {0};
+    m5_write(dst, rom, d->hdr_size);
+    m5_write(dst + d->hdr_size, rom + d->hdr_size, d->payload_len);
+    if (pad) m5_write(dst + d->hdr_size + d->payload_len, zeros, pad);
+    m5_sync((uintptr_t)dst, d->total_len);
+    if (!af_readback(dst, rom, d->hdr_size) ||
+        unlocks_crc32(dst + d->hdr_size, d->payload_len) != d->stock_payload_crc32)
+        return false;
+    M5_DSB();
+    npu10_dirty_mask &= ~(1u << slot);
+    npu10_active_mask &= ~(1u << slot);
+    return true;
+}
+static bool npu10_rollback_all(void) {
+    bool ok = true;
+    for (unsigned s = 0u; s < NPU10_SLOT_COUNT; s++) {
+        if (npu10_dirty_mask & (1u << s)) {
+            if (!npu10_rom_rollback_slot(s)) ok = false;
+        }
+    }
+    return ok;
+}
+static bool npu10_apply_slot(unsigned slot, const uint8_t *buf, size_t len,
+                             const uint8_t live_cid[NPU10_CID_BYTES]) {
+    if (slot >= 9u || !buf || !live_cid || M5_READY || !(M5_RESET & 1u)) return false;
+    const Npu10SlotDesc *d = npu10_get_slot(slot);
+    if (!d) return false;
+    Npu10ValidationReport rep;
+    if (npu10_validate_container(buf, len, (int)slot, &rep) != NPU10_OK) return false;
+    if (!npu10_cfg_slot_runnable(&npu10_cfg, slot, live_cid, rep.payload_crc32, rep.payload_len))
+        return false;
+    Npu10StagePlan plan;
+    if (npu10_plan_stage(slot, rep.payload_len, false, &plan) != NPU10_OK) return false;
+    uint8_t hdr[NPU10_MAX_HDR_BYTES];
+    const uint8_t *rom_hdr = (const uint8_t *)(uintptr_t)d->rom_va;
+    if (npu10_build_pcnnp_hdr(d, rom_hdr, d->hdr_size, rep.payload_len, hdr, sizeof hdr) != NPU10_OK)
+        return false;
+    uint8_t *dst = (uint8_t *)(uintptr_t)npu10_slot_dram_va(d);
+    uint32_t pad = rep.total_len - ((uint32_t)d->hdr_size + rep.payload_len);
+    static const uint8_t zeros[16] = {0};
+    /* Fail-closed: mark dirty BEFORE mutating DRAM so BA2/PR#40 guard blocks re-arm on fault. */
+    npu10_dirty_mask |= (1u << slot);
+    m5_write(dst, hdr, d->hdr_size);
+    m5_write(dst + d->hdr_size, buf + rep.payload_off, rep.payload_len);
+    if (pad) m5_write(dst + d->hdr_size + rep.payload_len, zeros, pad);
+    m5_sync((uintptr_t)dst, rep.total_len);
+    bool ok = af_readback(dst, hdr, d->hdr_size) &&
+              unlocks_crc32(dst + d->hdr_size, rep.payload_len) == rep.payload_crc32;
+    M5_DSB();
+    if (!ok) { (void)npu10_rom_rollback_slot(slot); return false; }
+    npu10_active_mask |= (1u << slot);
+    return true;
+}
+static void npu10_cfg_path(char out[28], Npu10CfgFile which) {
+    const char *base = which == NPU10_FILE_COPY0 ? "A:\\FURRYKON\\NPU0.CFG"
+                     : which == NPU10_FILE_COPY1 ? "A:\\FURRYKON\\NPU1.CFG"
+                                                 : "A:\\FURRYKON\\NPUCFG.NEW";
+    unsigned i = 0u;
+    while (base[i] && i < 27u) { out[i] = base[i]; i++; }
+    out[i] = '\0';
+    out[0] = z5_drive;
+}
+static int npu10_io_read(void *ctx, Npu10CfgFile which, uint8_t *buf, size_t cap, size_t *out_len) {
+    (void)ctx;
+    *out_len = 0u;
+    if (!ticket()) return -1;
+    char p[28];
+    npu10_cfg_path(p, which);
+    uint32_t got = 0u;
+    int rc = load(NULL, guard, p, buf, (uint32_t)cap, &got);
+    if (rc == 1) return 1;
+    if (rc == 0) *out_len = got;
+    return rc == 0 ? 0 : -1;
+}
+static int npu10_io_write(void *ctx, Npu10CfgFile which, const uint8_t *buf, size_t len) {
+    (void)ctx;
+    if (!ticket()) return -1;
+    char p[28];
+    npu10_cfg_path(p, which);
+    M3Media m = m3_media();
+    if (!m3_mutable(&m) || m3_power_file_refused(&m3_power)) return -1;
+    int fd = FN(Z5_OPEN, Open)(p, 0x301u, 0);
+    if (fd < 0) return -1;
+    unsigned n = 0u;
+    bool ok = ticket() && !private_write(&m, fd, buf, (uint32_t)len, &n) && n == (uint32_t)len;
+    if (!owner_live()) return -1;
+    return (FN(Z5_CLOSE, Close)(fd) || !ok) ? -1 : 0;
+}
+static int npu10_io_remove(void *ctx, Npu10CfgFile which) {
+    (void)ctx;
+    if (!ticket()) return -1;
+    char p[28];
+    npu10_cfg_path(p, which);
+    return m3_remove(p) ? -1 : 0;
+}
+static void npu10_boot_check(void) {
+    if (!ticket() || !af_owner || !m3_lock(true)) return;
+    Npu10CfgIo nio = { NULL, npu10_io_read, npu10_io_write, npu10_io_remove };
+    Npu10CfgStatus st = npu10_cfg_load(&nio, &npu10_cfg);
+    if ((st != NPU10_CFG_OK && st != NPU10_CFG_RECOVERED_NEW && st != NPU10_CFG_DROPPED_BAD_NEW) ||
+        !npu10_cfg.master_enable) {
+        m3_unlock(true);
+        return;
+    }
+    Z5iiCardId card;
+    v060_read_card_id(&card);
+    if (!card.cid_valid) { m3_unlock(true); return; }
+    for (unsigned s = 0u; s < 9u; s++) {
+        const Npu10SlotCfg *sc = &npu10_cfg.slots[s];
+        if (!sc->enabled || !sc->filename[0]) continue;
+        char path[32] = "A:\\FURRYKON\\";
+        path[0] = z5_drive;
+        unsigned k = 0u;
+        while (sc->filename[k] && k < NPU10_CFG_NAME_MAX - 1u) { path[12u + k] = sc->filename[k]; k++; }
+        path[12u + k] = '\0';
+        enum AfStageResult loc = af_stage_claim(&af_stage_owner, v060_translate);
+        if (loc != AF_STAGE_DRAM) continue; /* +0U cave staging only (0 B Pool 0) */
+        uint8_t *stage = (uint8_t *)(uintptr_t)AF_DRAM_BASE;
+        uint32_t got = 0u;
+        int rc = load(NULL, guard, path, stage, NPU10_STAGE_BUDGET, &got);
+        if (rc == 0 && got >= 0x20u && fk_boot_ready() && m5_layout() &&
+            M5_READY == 1u && !(M5_RESET & 1u) &&
+            !af_owner->m.diag.conflict && !LOAD(af_owner->fk.ipu.gap) &&
+            af_close_word(&af_owner->fk.ipu.gate_word)) {
+            M5State *m = &af_owner->m;
+            unsigned idle = 0u;
+            if (z5_compare32((_Atomic unsigned *)&m->diag.owner, &idle, 1u)) {
+                M5_READY = 0u;
+                M5_DSB();
+                uint64_t ep = m5_revoke(m);
+                int prog = M5_DID_CLOSE;
+                m->intent = M5_STOCK;
+                m->diag.hs = M5_DISARMED;
+                m->diag.hs_epoch = ep;
+                bool stopped = m5_step(af_owner, M5_DRAIN, M5_STOCK, ep, &prog) &&
+                               m5_step(af_owner, M5_STOP, M5_STOCK, ep, &prog);
+                if (stopped) (void)npu10_apply_slot(s, stage, got, card.cid);
+                if (stopped && (npu10_dirty_mask & ~npu10_active_mask) == 0u &&
+                    m5_step(af_owner, M5_COLD, M5_STOCK, ep, &prog) &&
+                    m5_step(af_owner, M5_WAIT, M5_STOCK, ep, &prog) &&
+                    m5_commit(m, ep, 0u)) {
+                    M5_STORE(m->diag.phase, M5_IDLE);
+                    M5_DSB();
+                    M5_READY = 1u;
+                    M5_DSB();
+                    z5_and((_Atomic unsigned *)&af_owner->fk.ipu.gate_word, ~CLOSED);
+                } else {
+                    M5_STORE(m->diag.phase, M5_FAULT);
+                }
+                M5_STORE(m->diag.owner, 0u);
+            } else {
+                z5_and((_Atomic unsigned *)&af_owner->fk.ipu.gate_word, ~CLOSED);
+            }
+        }
+        memset(stage, 0, NPU10_STAGE_BUDGET);
+        batt_hud_dcache_cvac(stage, NPU10_STAGE_BUDGET);
+        atomic_store(&af_stage_owner, 0u);
+    }
+    m3_unlock(true);
+}
+#endif
 static int32_t af_apply(void *ctx,E7Prepared *t,uint64_t deadline) {
     (void)ctx;
+#ifdef Z5_V060
+    npu10_dirty_mask |= (1u << 9u);
+#endif
     return af_transfer(t,M5_ON,deadline);
 }
 static int32_t af_restore(void *ctx,E7Prepared *t,uint64_t deadline) {
     (void)ctx;
+#ifdef Z5_V060
+    int32_t rc=af_transfer(t,M5_STOCK,deadline);
+    if (rc==E7_OK) { npu10_dirty_mask &= ~(1u << 9u); npu10_active_mask &= ~(1u << 9u); }
+    return rc;
+#else
     return af_transfer(t,M5_STOCK,deadline);
+#endif
 }
 static int32_t af_verify(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline) {
     (void)ctx;
@@ -349,6 +542,14 @@ static int32_t af_bind(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline
     return E7_OK;
 }
 static void af_open(Resident *r,E7Prepared *t) {
+#ifdef Z5_V060
+    /* PR #40 / BA2 reset guard: never re-arm M5_READY=1 with un-rolled-back dirty slots. */
+    if ((npu10_dirty_mask & ~npu10_active_mask) != 0u) {
+        M5_STORE(r->m.diag.phase,M5_FAULT);
+        M5_STORE(r->m.diag.owner,0);
+        return;
+    }
+#endif
     uint64_t elapsed=af_clock()-t->started;
     if (elapsed>r->fk.telemetry.max_gate_us) r->fk.telemetry.max_gate_us=(uint32_t)elapsed;
     M5_STORE(r->m.diag.phase,M5_IDLE);
@@ -388,6 +589,9 @@ static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health
     if (on) {
         af_loaded=t->work.candidate;
         af_loaded_rank=t->subject.models[1].asset;
+#ifdef Z5_V060
+        npu10_active_mask |= (1u << 9u);
+#endif
     }
     m->profile=on; m->proof=7; m->live++;
     if (on) ++m->diag.commits; else ++m->diag.restores;
@@ -414,6 +618,9 @@ static void af_isolate(void *ctx,uint64_t resources) {
     z5_or((_Atomic unsigned *)&r->fk.ipu.gate_word,CLOSED);
     M5_READY=0;
     (void)m5_revoke(&r->m);
+#ifdef Z5_V060
+    if ((M5_RESET & 1u) != 0u) (void)npu10_rollback_all();
+#endif
     M5_STORE(r->m.diag.phase,M5_FAULT);
     af_advanced=0;
     bh_end(&af_probe);
@@ -491,8 +698,15 @@ static void initial_slot(void) {
     path[0]=z5_drive;
     unsigned n=0,slot,options;
     if (!m3_lock(true)) { zsp_log.result=Z_BUSY; return; }
+#ifdef Z5_V060
+    int rc=v060_cfg_load_zcfg(path,data,sizeof data,&n);
+#else
     int rc=load(NULL,guard,path,data,sizeof data,&n);
+#endif
     m3_unlock(true);
+#ifdef Z5_V060
+    npu10_boot_check();
+#endif
     if (rc==1) return;
     if (rc || !af_decode(data,n,&slot,&options)) { zsp_log.result=Z_CONFIG; return; }
     af_options=options;

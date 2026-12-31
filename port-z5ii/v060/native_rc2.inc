@@ -20,7 +20,7 @@ static void v060_grid_load(void) {
     char path[]="A:\\FENESTRA\\GRID9.CFG";
     path[0]=z5_drive;
     unsigned n=0;
-    bool ok=ticket() && !load(NULL,guard,path,(uint8_t *)&cfg,sizeof cfg,&n) &&
+    bool ok=ticket() && !v060_cfg_load_zcfg(path,(uint8_t *)&cfg,sizeof cfg,&n) &&
         n==sizeof cfg && cfg.version==1 && cfg.photo<9 && cfg.video<9 &&
         cfg.crc==unlocks_crc32(&cfg,12);
     for (unsigned m=0;m<2;m++) {

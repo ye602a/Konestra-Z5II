@@ -267,6 +267,38 @@ static bool marker_ready(""")
     src = once(src, "    atomic_store(PTR(0x6c0),0);",
                "    atomic_store(PTR(0x760),0);\n    atomic_store(PTR(0x768),0);")
     # Do not change m2_full.c, which participates in the historic M5 build ID.
+    # M-04 (R294): replace O(N^2) dir re-open in Safe Format enumerate() with a
+    # single cached streaming cursor in the disposable v060 projection.
+    src = once(src, "static int enumerate(const char *dir,uint32_t skip,z5_entry *out,const char *key,uint64_t *token) {\n    int32_t fd=-1;\n    if (*dir!=z5_drive || !usable(guard) ||\n        FN(Z5_DIR_OPEN,uint32_t (*)(const char *,int32_t *))(dir,&fd) || fd<0) return -1;\n    int rc=-1;",
+"""static int32_t list_fd=-1;
+static uint32_t list_pos;
+static uint64_t list_hash;
+static void list_reset(void) {
+    if (list_fd>=0) { if (usable(guard)) (void)FN(Z5_DIR_CLOSE,Close)(list_fd); list_fd=-1; }
+    list_pos=0u; list_hash=0u;
+}
+static int enumerate(const char *dir,uint32_t skip,z5_entry *out,const char *key,uint64_t *token) {
+    int32_t fd=-1;
+    if (*dir!=z5_drive || !usable(guard)) { list_reset(); return -1; }
+    bool stream=!key;
+    uint64_t dh=1469598103934665603ULL;
+    if (stream) for (const char *p=dir;*p;p++) { dh^=(uint8_t)*p; dh*=1099511628211ULL; }
+    if (stream && list_fd>=0 && list_hash==dh && skip==list_pos) { fd=list_fd; skip=0u; }
+    else {
+        list_reset();
+        if (FN(Z5_DIR_OPEN,uint32_t (*)(const char *,int32_t *))(dir,&fd) || fd<0) return -1;
+        if (stream) { list_fd=fd; list_hash=dh; list_pos=0u; }
+    }
+    int rc=-1;""")
+    src = once(src, "    return FN(Z5_DIR_CLOSE,Close)(fd) || !usable(guard) ? -1 : rc;\n}\nstatic int list(",
+"""    if (stream) {
+        if (!rc && usable(guard)) { list_pos++; return 0; }
+        list_reset();
+        return !usable(guard) ? -1 : rc;
+    }
+    return FN(Z5_DIR_CLOSE,Close)(fd) || !usable(guard) ? -1 : rc;
+}
+static int list(""")
     src = src.replace("atomic_fetch_add(", "z5_add(").replace("atomic_fetch_or(", "z5_or(")
     src = src.replace("atomic_compare_exchange_strong(", "z5_compare32(")
     for key in ("LOCKS","FORMAT_CALLS"):

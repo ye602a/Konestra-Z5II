@@ -159,7 +159,10 @@ def replay(folder):
         run(INIT)
         run(EVENT, 2)
         run(EVENT, 0x1c)
-        assert not pools and read(sym["ux"]+4) == 20 and not entries
+        # L-01: keep film_draft alive (minus FILM_OPEN bit 0x20000) until ux_tick commits.
+        d_apply = read(sym["film_draft"])
+        assert not pools and d_apply and not (d_apply & 0x20000) and read(sym["ux"]+4) == 20 and not entries
+        put(sym["film_draft"], 0)
         put(sym["ux"]+4, 0)
         run(INIT)
         run(EVENT, 4)

@@ -1,13 +1,30 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "emulora_e1_pc.h"
 
-const uint16_t e1_offsets[]={0x318,0x390,0x3a0,0x3b0,0x3c0,0x3d0,0x3e0,0x3f8,0x400,0x408};
-unsigned e1_bytes(unsigned i) { return !i?20u:i<=6?64u:130u; }
+/* Both interleaved 32-sector H banks verified from P0_read1.bin (0x40E4FE50 & 0x40CA2974):
+ *   0: M1 (20 B)
+ *   1..6:  H Set 0 (even flags 0,2,4,6,8,10 -> HW 0x3000..0x3280)
+ *   7..12: H Set 1 (odd flags  1,3,5,7,9,11 -> HW 0x3040..0x32C0)
+ *   13..15: RGB65 (130 B each -> HW 0x4000/0x4084/0x4108) */
+const uint16_t e1_offsets[E1_CHANNELS]={
+    0x318,
+    0x388,0x398,0x3a8,0x3b8,0x3c8,0x3d8,
+    0x390,0x3a0,0x3b0,0x3c0,0x3d0,0x3e0,
+    0x3f8,0x400,0x408
+};
+unsigned e1_bytes(unsigned i) { return !i?20u:i<=12u?64u:130u; }
 void e1_publish(uintptr_t y,const void *data) {
     uintptr_t p=(uintptr_t)data;
-    for (unsigned i=0;i<E1_CHANNELS;i++) {
-        *(uintptr_t *)(y+e1_offsets[i])=p;
-        p+=e1_bytes(i);
+    *(uintptr_t *)(y+e1_offsets[0])=p;
+    p+=20u;
+    for (unsigned r=0;r<6u;r++) {
+        *(uintptr_t *)(y+e1_offsets[1u+r])=p; /* Set 0 */
+        *(uintptr_t *)(y+e1_offsets[7u+r])=p; /* Set 1 */
+        p+=64u;
+    }
+    for (unsigned c=0;c<3u;c++) {
+        *(uintptr_t *)(y+e1_offsets[13u+c])=p;
+        p+=130u;
     }
 }
 static bool lock_tags(EmE1Context *c) {

@@ -660,7 +660,7 @@ def build(p0, *, menu=False, m1=None, m2=False, fk754=None, m3=False, approved=(
             payload = sdk / "src/card_payload.c"
             psrc = payload.read_text()
             ensure(psrc.count("INITIAL_BUF_CAP=112u*1024u") == 1, "v060 BOOT read cap patch")
-            cap_kib = 288 if m1 == v050.v060.RELEASE else 300
+            cap_kib = 300
             payload.write_text(psrc.replace("INITIAL_BUF_CAP=112u*1024u", f"INITIAL_BUF_CAP={cap_kib}u*1024u"))
         elif m1 in v050.v052.UNITS:
             # Keep NOR loader.fragment identical to 66_ (BOOT.BIN < 112 KiB),
