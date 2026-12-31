@@ -1189,32 +1189,42 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
            not d["first_rtos_fault"] and not d["stops"] and d["data_readback"] and
            d["li_units"] == 13369 and d["shell_banner"], f"QEMU guest fault in {name}")
 
+    def unwrap_zcfg(raw: bytes, label: str) -> bytes:
+        ensure(len(raw) >= 40 and raw[:4] == b"ZCFG", f"{label}: missing ZCFG header ({len(raw)} B)")
+        ver, flags, plen, seq, mgen = struct.unpack_from("<HHIII", raw, 4)
+        crc = struct.unpack_from("<I", raw, 36)[0]
+        ensure(ver == 1 and plen == len(raw) - 40 and seq >= 1, f"{label}: bad ZCFG meta v={ver} plen={plen} seq={seq}")
+        calc = zlib.crc32(raw[:36] + raw[40:]) & 0xFFFFFFFF
+        ensure(calc == crc, f"{label}: ZCFG CRC mismatch {calc:#x} != {crc:#x}")
+        return raw[40:]
+
     disk_path = reuse_disk[0] if reuse_disk is not None else created_disk["card"][0]
     if name=="dev-cold":
-        saved=read_exfat_fenestra_files(disk_path)["V060.CFG"]
+        saved=unwrap_zcfg(read_exfat_fenestra_files(disk_path)["V060.CFG"], "V060.CFG")
         ensure(len(saved)==20 and saved[:8]==struct.pack("<4sI",b"KV60",3) and
                saved[12]==2 and saved==with_crc(saved[:16]), "wind settings CRC or migration")
         trial.summary["wind"]["config"]=saved.hex()
     if name=="film-shortcut":
-        cfg = read_exfat_fenestra_files(disk_path).get("EMULORA.CFG", b"")
+        cfg = unwrap_zcfg(read_exfat_fenestra_files(disk_path).get("EMULORA.CFG", b""), "EMULORA.CFG")
         expect = with_crc(struct.pack("<4sIIII", b"EM52", 2, 4, 0x2011,
                                       zlib.crc32(b"02_Portra400.2A")))
         ensure(cfg==expect, f"EM52 readback {cfg.hex()} != {expect.hex()}")
         trial.summary["film_cfg"]=cfg.hex()
     if mode == 1:
-        # Verify UX.CFG v2 (32 B) and V060.CFG (20 B) written cleanly on exFAT!
+        # Verify UX.CFG v2 (32 B) and V060.CFG (20 B) written cleanly on exFAT (ZCFG wrapped)!
         fen_files = read_exfat_fenestra_files(disk_path)
         print("  [EXFAT] FENESTRA files:", {k: len(v) for k, v in fen_files.items()}, flush=True)
-        ensure("UX.CFG" in fen_files and len(fen_files["UX.CFG"]) == 32, f"missing 32B UX.CFG v2: {list(fen_files)}")
-        ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1 and fen_files["UX.CFG"][15]==0, "UX.CFG v2 usb_c_unlock mismatch")
-        ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
-        ex=fen_files["V060.CFG"]
+        ux_raw = unwrap_zcfg(fen_files.get("UX.CFG", b""), "UX.CFG")
+        ensure(len(ux_raw) == 32, f"missing 32B UX.CFG v2: {len(ux_raw)}")
+        ensure(ux_raw[:4] == b"UX62" and ux_raw[12] == 1 and ux_raw[15]==0, "UX.CFG v2 usb_c_unlock mismatch")
+        ex = unwrap_zcfg(fen_files.get("V060.CFG", b""), "V060.CFG")
+        ensure(len(ex) == 20, f"missing 20B V060.CFG: {len(ex)}")
         ensure(ex[8]==1 and ex[12]==0 and ex[13:16]==bytes((0,0,1)) and
                struct.unpack_from("<I",ex,16)[0]==zlib.crc32(ex[:16]),"retired audio byte or CFG drift")
         trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
         trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])
     if mode==6:
-        cfg=read_exfat_fenestra_files(disk_path).get("GRID9.CFG",b"")
+        cfg=unwrap_zcfg(read_exfat_fenestra_files(disk_path).get("GRID9.CFG",b""), "GRID9.CFG")
         print("  [GRID9] SD selection",cfg.hex(),flush=True)
         ensure(len(cfg)==16 and struct.unpack_from("<II",cfg)==(1,8) and
                zlib.crc32(cfg[:12])==struct.unpack_from("<I",cfg,12)[0],"GRID9 persistence")
