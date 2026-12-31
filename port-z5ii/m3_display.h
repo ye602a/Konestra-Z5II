@@ -34,7 +34,10 @@ void z5_scene_fallback(unsigned index,unsigned commands);
 #ifdef Z5_V052
 #include "v050/qr_min.h"
 #include "v050/qr_modal_ui.h"
-/* FPW Atelier Darkroom QR + Live Info Modal (632x422 visible panel, +0U, 0 B Pool 0 heap).
+#ifdef Z5_V060
+bool z5_erase_qr(void);
+#endif
+/* FPW Atelier Darkroom QR + Live Info Modal (632x422 visible panel, +0U, temporary scratch).
  * Locks to exact scrolled visible viewport via 0x4034c668, draws matte #0D0D0E backdrop,
  * AA-OFF crisp QR on left + Google Sans Flex / SourceHanSansSC-Medium info panel on right.
  */

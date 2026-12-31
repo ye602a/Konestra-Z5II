@@ -26,13 +26,16 @@
 #define WD_DCACHE_CLEAN    0x40D30B3Cull
 #define WD_DCACHE_INVAL    0x40D30BC4ull
 
-/* Verified Z5II C 1.20 P0 READ-ONLY ctrlWM & property addresses (R267 C-1/C-2):
- * Real-HW builds are strictly passive BORROW-ONLY and NEVER call ctrlWM mutation routines
- * (0x40D0EDC8/EF40/EF78, 0x40D10D88/DD4/E20, 0x40D3191C, 0x40C7B6DC are 100% absent!).
- */
-#define WD_WM_STATE_BASE   0xA03318360ull  /* Read-only status: +0x00 wm_init, +0x0B wm_flags */
-#define WD_PROP_GET_U32    0x40FE72ACull   /* Lockless read-only stock property getter */
-#define WD_PROP_WIFI_PHASE 0x3A09u         /* Read-only stock Wi-Fi phase property ID */
+/* C 1.20 only. Older releases and loopback builds never switch rails. */
+#define WD_WM_STATE_BASE   0xA03318360ull
+#if defined(Z5_V060) && !defined(Z5_WD_QEMU_LOOPBACK)
+#define WD_AUTO_WIFI 1
+#define WD_WM_MODULE       0x40D0EDC8ull
+#define WD_WM_RADIO_ON     0x40D0EF40ull
+#define WD_WM_RADIO_OFF    0x40D0EF78ull
+#define WD_NAS_SLEEP       0x40710784ull
+#define WD_USB_CONNECTED   0x4073A654ull
+#endif
 
 /* Verified Z5II C 1.20 P0 Playback Photo Inheritance addresses (R237 §5.1 & local disasm) */
 #define WD_PB_PROP_GET     0x403F8D44ull
@@ -218,15 +221,10 @@ static WdP2fEngine wd_p2f;
 #endif
 static FxPortTaskScope wd_task_scope;
 static void *wd_task_stack;
-/* R266/R267 [C-4]: Explicit worker lifecycle, shutdown latch, lock-free fast-exit hint,
+/* Explicit worker lifecycle, shutdown latch,
  * and non-overwriting pinned-SHM reclaim table. */
 static _Atomic uint32_t wd_worker_state;    /* 0=IDLE, 1=RUNNING, 2=DRAINING */
 static _Atomic uint32_t wd_shutdown_latched;
-static _Atomic uintptr_t wd_active_shm_va;  /* Published while kboot_up for lock-free fast-exit */
-static _Atomic uint32_t wd_active_sess_id;
-static _Atomic uint32_t wd_active_cmd_seq;
-static _Atomic uint32_t wd_fast_exit_sent;
-
 typedef struct {
     void    *raw;
     uint8_t *shm;
@@ -257,10 +255,8 @@ static _Atomic uint32_t wd_qr_active_sess;  /* 0 when invalidated; matches wd_qr
 static _Atomic uint32_t wd_qr_gen;          /* monotonic snapshot generation */
 static _Atomic uint32_t wd_qr_painted_sess;
 static _Atomic uint32_t wd_qr_painted_gen;
-
-/* R246 C-1: ZERO SD Port callbacks or RAM buffers are ever registered in ctrlWM!
- * wm_radio_on/wm_radio_off always receive NULL callback + ROM-resident country pointer.
- */
+static _Atomic uint32_t wd_qr_settle;
+static uint64_t wd_qr_ok_ms; /* GUI owner only */
 
 /* R246 H-1: Post Nikon native Z5_SCENE_EVENT so GUI thread executes z5_scene_gui_draw()
  * -> wd_gui_check_qr_repaint() safely without any button press or cross-thread OpenVG call! */
@@ -285,8 +281,7 @@ static void wd_snapshot_ctrlwm(void) {
     const volatile uint8_t *wm = (const volatile uint8_t *)WD_WM_STATE_BASE;
     atomic_store(&wd.wm_init_snap, wm[0x000]);
     atomic_store(&wd.wm_flags_snap, wm[0x00B]);
-    uint8_t phase = (uint8_t)FN(WD_PROP_GET_U32, uint32_t (*)(uint32_t))(WD_PROP_WIFI_PHASE);
-    atomic_store(&wd.wm_phase_snap, phase ? phase : wm[0x078]);
+    atomic_store(&wd.wm_phase_snap,wm[0x078]);
 }
 
 static void wd_publish_fx11(void) {
@@ -351,12 +346,19 @@ static bool wd_runtime_alive(void) {
 }
 
 static bool wd_is_terminal_shutdown(void) {
-    return !wd_runtime_alive() ||
-           (*(const volatile uint8_t *)0xa03d34711 == 1u) ||
+    return atomic_load(&wd_shutdown_latched) || !wd_runtime_alive() ||
+           (*(const volatile uint8_t *)0xa03d34711 != 0u) ||
            (FN(WD_LINUX_SUSPENDED, uint8_t (*)(void))() != 0u);
 }
 
-static void wd_clear_session_telemetry(bool keep_done_bytes) {
+static void wd_clear_session_telemetry(void) {
+    atomic_store(&wd.ch0_ready,0u);
+    atomic_store(&wd.coh_rounds,0u);
+    atomic_store(&wd.coh_mode,0u);
+    atomic_store(&wd.coh_err,0u);
+    atomic_store(&wd.downloads_ok,0u);
+    atomic_store(&wd.switch_ap_req,0u);
+    atomic_store(&wd.push_peer_req,0u);
     atomic_store(&wd.wifi_state, 0u);
     atomic_store(&wd.wlan_ip, 0u);
     atomic_store(&wd.serve_port, 0u);
@@ -370,13 +372,21 @@ static void wd_clear_session_telemetry(bool keep_done_bytes) {
     atomic_store(&wd.qr_overlay_on, 0u);
     atomic_store(&wd.qr_stage_painted, 0u);
     atomic_store(&wd.qr_repaint_req, 0u);
-    if (!keep_done_bytes) {
-        atomic_store(&wd.bytes_sent, 0u);
-    }
-    wd.pin_str[0] = '\0';
-    wd.ap_ssid[0] = '\0';
-    wd.ap_psk[0] = '\0';
-    wd.url_token[0] = '\0';
+    atomic_store(&wd_qr_settle,0u);
+    atomic_store(&wd.bytes_sent, 0u);
+    atomic_store(&wd.photo_src, 0u);
+    atomic_store(&wd.photo_total_bytes, 0u);
+    atomic_store(&wd.pb_key_used, 0u);
+    atomic_store(&wd.radio_owner, WD_RADIO_NONE);
+    atomic_store(&wd.wm_on_ok, 0u);
+    atomic_store(&wd.wm_off_ok, 0u);
+    atomic_store(&wd.net_down_ok, 0u);
+    atomic_store(&wd.wm_no_autowifi, 0u);
+    wd.photo_name[0]=0;
+    memset(wd.pin_str,0,sizeof wd.pin_str);
+    memset(wd.ap_ssid,0,sizeof wd.ap_ssid);
+    memset(wd.ap_psk,0,sizeof wd.ap_psk);
+    memset(wd.url_token,0,sizeof wd.url_token);
     wd.ap_client_ip[0] = '\0';
     wd.gw_ip[0] = '\0';
 }
@@ -387,8 +397,12 @@ static bool wd_card_ok(void) {
            !(atomic_load(&settings) & M3_SAFE);
 }
 
+static bool wd_fast_stop(void) {
+    return atomic_load(W(0x6a8)) != 0u || wd_is_terminal_shutdown();
+}
+
 static bool wd_should_abort(void) {
-    if (wd_is_terminal_shutdown()) {
+    if (wd_fast_stop()) {
         atomic_store(&wd.stop_req, 1u);
         return true;
     }
@@ -888,20 +902,13 @@ typedef struct {
     uint64_t hb;
     bool ch0_dispatched;  /* R235 C-1: set BEFORE WD_CH0_SEND_CMD3! */
     bool kboot_up;
-    bool coh_ok;
-    bool sendd_staged;
     uint32_t radio_owner; /* enum wd_radio_owner */
-    bool rail_owner;      /* R265 [P0-1]: true ONLY when WE powered BCM43455 rail via 0x40D0EDC8 */
-    bool net_started;     /* true when kboot launched STA or AP daemons */
-    /* Route 1 Phase 2 (R256): persistent transport across P2F burst without Wi-Fi reconnect */
+#ifdef WD_AUTO_WIFI
+    WdWmLease lease;
+#endif
+    bool net_started;     /* radio acquired or Linux launched an owned network */
     bool allow_lo;
-    bool transport_ready;
     bool auto_flipped_s2;     /* R266 M-2: auto-flip Stage 1->2 AT MOST ONCE per session! */
-    uint32_t active_sess_mode;
-    uint32_t active_sess_flags;
-    char locked_peer_ip[24];
-    uint32_t locked_peer_port;
-    bool locked_peer_https;
     uint32_t pending_p2f_seq; /* R257 L-2: full 32-bit monotonic seq passed in ctrl.p2f_seq */
     bool p0_claimed;          /* M1: Pool 0 P0_WIRELESS mutual exclusion with P0_SWAP/P0_SCAN */
 } WdConn;
@@ -927,36 +934,6 @@ static void wd_issue_cmd_raw(WdConn *c, uint32_t cmd, uint32_t sess, uint32_t mo
     ctrl->reserved    = 0u;
     __asm__ volatile("dmb sy" ::: "memory");
     ctrl->seq         = c->seq;
-    atomic_store_explicit(&wd_active_cmd_seq, c->seq, memory_order_release);
-    wd_dcache_clean((const void *)ctrl, sizeof(*ctrl));
-}
-
-/* R267 [C-3]: Lock-free, zero-sleep one-shot DAEMON_EXIT hint for terminal shutdown (< 1 ms).
- * Atomic CAS on wd_fast_exit_sent prevents duplicate seq writes between flush_task & worker. */
-static void wd_send_fast_exit_once(void) {
-    uintptr_t shm_va = atomic_load_explicit(&wd_active_shm_va, memory_order_acquire);
-    if (!shm_va) return;
-    uint32_t zero = 0u;
-    if (!z5_compare32(&wd_fast_exit_sent, &zero, 1u)) return;
-    volatile kshm_rtos_ctrl_t *ctrl = (volatile kshm_rtos_ctrl_t *)(shm_va + KSHM_CTRL_OFF);
-    uint32_t next_seq = atomic_load_explicit(&wd_active_cmd_seq, memory_order_acquire) + 1u;
-    uint32_t sess = atomic_load_explicit(&wd_active_sess_id, memory_order_acquire);
-    ctrl->magic       = KSHM_CTRL_MAGIC;
-    ctrl->version     = KSHM_VERSION;
-    ctrl->cmd         = KSHM_CMD_DAEMON_EXIT;
-    ctrl->session_id  = sess;
-    ctrl->mode        = 0u;
-    ctrl->data_off    = 0u;
-    ctrl->data_len    = 0u;
-    ctrl->file_size   = 0u;
-    ctrl->chunk_crc32 = 0u;
-    ctrl->flags       = 0u;
-    ctrl->rtos_hb     = ctrl->rtos_hb + 1u;
-    ctrl->p2f_seq     = 0u;
-    ctrl->reserved    = 0u;
-    __asm__ volatile("dmb sy" ::: "memory");
-    ctrl->seq         = next_seq;
-    atomic_store_explicit(&wd_active_cmd_seq, next_seq, memory_order_release);
     wd_dcache_clean((const void *)ctrl, sizeof(*ctrl));
 }
 
@@ -967,7 +944,7 @@ static bool wd_issue_cmd(WdConn *c, uint32_t cmd, uint32_t sess, uint32_t mode,
                          uint32_t crc, uint32_t flags) {
     /* R267 [C-3]: ZERO post-abort dispatch! Check terminal shutdown on all non-EXIT cmds,
      * and check wd_should_abort() + wd_check_external_preempt() before every business cmd! */
-    if (cmd != KSHM_CMD_DAEMON_EXIT && wd_is_terminal_shutdown()) {
+    if (cmd != KSHM_CMD_DAEMON_EXIT && wd_fast_stop()) {
         atomic_store(&wd.stop_req, 1u);
         return false;
     }
@@ -987,15 +964,29 @@ static void wd_bump_hb(WdConn *c) {
 }
 
 static bool wd_check_external_preempt(WdConn *c) {
-    if (wd_is_terminal_shutdown()) {
+    if (wd_fast_stop()) {
         atomic_store(&wd.stop_req, 1u);
         return true;
     }
     if (!c || c->allow_lo || !c->kboot_up) return false;
+#ifdef WD_AUTO_WIFI
+    if (FN(WD_USB_CONNECTED,uint32_t (*)(void))()) {
+        atomic_store(&wd.stop_req,1u);
+        return true;
+    }
+#endif
     wd_snapshot_ctrlwm();
     uint8_t wm_init = (uint8_t)atomic_load(&wd.wm_init_snap);
     uint8_t wm_flags = (uint8_t)atomic_load(&wd.wm_flags_snap);
-    if (wd_should_preempt_borrow(c->radio_owner, c->allow_lo, wm_init, wm_flags)) {
+    if (wd_should_preempt_borrow(c->radio_owner, c->allow_lo, wm_init, wm_flags) ||
+        (c->radio_owner==WD_RADIO_OWNER_ON && (!wm_init || !(wm_flags&2u)))) {
+#ifdef WD_AUTO_WIFI
+        /* Stock already took the interface away. A later stock start
+         * must not inherit our ownership or a forced NET_DOWN. */
+        c->lease.radio_owner=false;
+        c->lease.rail_owner=false;
+        c->net_started=false;
+#endif
         atomic_store(&wd.stop_req, 1u);
         return true;
     }
@@ -1010,7 +1001,7 @@ static bool wd_wait_ack(WdConn *c, uint32_t timeout_ms, bool abortable,
     volatile kshm_linux_stat_t *stat_shm = (volatile kshm_linux_stat_t *)(c->shm + KSHM_STAT_OFF);
     uint64_t t0 = now_ms(), last_hb = t0;
     while (now_ms() - t0 < timeout_ms) {
-        if (wd_is_terminal_shutdown()) {
+        if (wd_fast_stop()) {
             atomic_store(&wd.stop_req, 1u);
             return false;
         }
@@ -1094,10 +1085,7 @@ static void wd_invalidate_qr_snapshot(void) {
     uint32_t seq = atomic_load_explicit(&wd_qr_seq, memory_order_relaxed);
     atomic_store_explicit(&wd_qr_seq, (seq + 1u) | 1u, memory_order_release);
     atomic_thread_fence(memory_order_release);
-    wd_qr_snap.session_id = 0u;
-    wd_qr_snap.gen = 0u;
-    wd_qr_snap.s1_ready = 0u;
-    wd_qr_snap.s2_ready = 0u;
+    memset(&wd_qr_snap,0,sizeof wd_qr_snap);
     atomic_thread_fence(memory_order_release);
     atomic_store_explicit(&wd_qr_seq, (seq + 2u) & ~1u, memory_order_release);
     atomic_store(&wd_qr_painted_sess, 0u);
@@ -1127,12 +1115,12 @@ static void wd_publish_qr_snapshot(uint32_t session_id, const char *ssid, const 
     wd_qr_snap.session_id = session_id;
     wd_qr_snap.gen = next_gen;
     if (ssid && ssid[0] && psk && psk[0]) {
-        wd_format_wifi_qr(s1, sizeof(s1), ssid, psk);
-        r1 = qr_min_encode_text(s1, QR_ECC_L, &wd_qr_snap.m1) ? 1u : 0u;
+        r1 = wd_format_wifi_qr(s1, sizeof(s1), ssid, psk) &&
+             qr_min_encode_text(s1, QR_ECC_L, &wd_qr_snap.m1) ? 1u : 0u;
     }
     if (ip_be32) {
-        wd_format_url_qr(s2, sizeof(s2), ip_be32, port ? port : KSHM_DEFAULT_PORT, token);
-        r2 = qr_min_encode_text(s2, QR_ECC_L, &wd_qr_snap.m2) ? 1u : 0u;
+        r2 = wd_format_url_qr(s2, sizeof(s2), ip_be32, port ? port : KSHM_DEFAULT_PORT, token) &&
+             qr_min_encode_text(s2, QR_ECC_L, &wd_qr_snap.m2) ? 1u : 0u;
     }
     wd_qr_snap.s1_ready = (uint8_t)r1;
     wd_qr_snap.s2_ready = (uint8_t)r2;
@@ -1180,40 +1168,82 @@ static void wd_update_qr_snapshot_client(uint32_t session_id, const char *client
     atomic_store_explicit(&wd_qr_gen, next_gen, memory_order_release);
 }
 
-/* =========================================================================
- * R267 [C-1 / C-2]: 100% Read-Only Passive BORROW Radio Check
- *   - NEVER mutates ctrlWM or PMIC rails on physical Nikon Z5II!
- *   - Eliminates ALL ctrlWM slot/callback races and BT SnapBridge rail risks
- *     by construction (zero calls to 0x40D0EDC8/EF40/EF78 or 0x40D10D88/DD4/E20).
- * ========================================================================= */
-static bool wd_ctrlwm_check_borrow(WdConn *c, bool allow_lo) {
-    wd_snapshot_ctrlwm();
-    uint8_t wm_init = (uint8_t)atomic_load(&wd.wm_init_snap);
-    uint8_t wm_flags = (uint8_t)atomic_load(&wd.wm_flags_snap);
-    bool linux_susp = FN(WD_LINUX_SUSPENDED, uint8_t (*)(void))() != 0u;
-    uint32_t arb = wd_radio_arbitrate(wm_init, wm_flags, linux_susp, false);
-
-    if (arb == 1u) {
-        c->radio_owner = WD_RADIO_BORROW;
-        c->rail_owner = false;
-        atomic_store(&wd.radio_owner, WD_RADIO_BORROW);
-        wd_publish_fx11();
-        return true;
-    }
-    c->radio_owner = WD_RADIO_NONE;
-    c->rail_owner = false;
-    atomic_store(&wd.radio_owner, WD_RADIO_NONE);
-    wd_publish_fx11();
-    return allow_lo; /* Real HW: allow_lo is always false -> clean WD_STATE_NO_WIFI! */
+#ifdef WD_AUTO_WIFI
+/* Nikon's NAS sleep mask at A047BFC40 is reference-counted by bit under
+ * A047BFC44. Its 34 stock calls use bits 0..10. Reserve bit 31 so that
+ * releasing our claim never clears a concurrent stock 0x80000 inhibit. */
+static void wd_sleep(bool on) {
+    FN(WD_NAS_SLEEP,void (*)(uint32_t,uint32_t))(0x80000000u,on);
 }
 
-/* R267 [C-1..C-4 / M-1] Strict Ordered Teardown Barrier:
- *   1. Terminal shutdown -> fast_shutdown (< 1 ms, zero locks/waits, lock-free DAEMON_EXIT hint).
- *   2. Real-HW BORROW: NEVER calls NET_DOWN or ctrlWM writes; sends SESS_ABORT + DAEMON_EXIT only!
- *   3. QEMU-only mock AP/STA: sends NET_DOWN when net_started && radio_owner != BORROW.
- *   4. Frees 256 KiB share_mem ONLY on release-ordered exact-seq EXITED ACK; otherwise records
- *      in non-overwriting wd_pinned_shm[] for later safe reclaim!
- */
+static WdWmStatus wd_wm_read(void) {
+    const volatile uint8_t *wm=(const volatile uint8_t *)WD_WM_STATE_BASE;
+    const volatile uint64_t *slots=(const volatile uint64_t *)(WD_WM_STATE_BASE+0x308);
+    return (WdWmStatus){wm[0],wm[11],
+        slots[0] || slots[1] || slots[2] || *(const volatile uint8_t *)0xA03316F18ull,
+        wd_fast_stop()};
+}
+
+static bool wd_wm_cancelled(void) {
+    return wd_should_abort() || FN(WD_USB_CONNECTED,uint32_t (*)(void))()!=0;
+}
+
+static WdWmResult wd_wm_call(unsigned cmd,const void *req) {
+    uintptr_t fn=cmd==WD_WM_ON ? WD_WM_RADIO_ON :
+                 cmd==WD_WM_OFF ? WD_WM_RADIO_OFF : WD_WM_MODULE;
+    WdWmStatus s=wd_wm_read();
+    if (s.busy || s.stopping) return WD_WM_SKIPPED;
+    if (cmd==WD_WM_RAIL && (s.flags || s.rail!=*(const uint32_t *)req)) return WD_WM_SKIPPED;
+    if (cmd==WD_WM_ON && (!s.rail || (s.flags & 2))) return WD_WM_SKIPPED;
+    if (cmd==WD_WM_OFF && !(s.flags & 2)) return WD_WM_SKIPPED;
+    /* ROM replaces NULL with its own sync callback. No SD pointer is
+     * retained by ctrlWM. Never enter from the GUI or power callbacks. */
+    bool starting=cmd==WD_WM_ON || (cmd==WD_WM_RAIL && !s.rail);
+    if ((starting && wd_wm_cancelled()) || wd_fast_stop()) return WD_WM_SKIPPED;
+    return FN(fn,uint32_t (*)(const void *,void *))(req,NULL)==1u ? WD_WM_OK : WD_WM_FAILED;
+}
+
+static const WdWmOps wd_wm_ops={wd_wm_read,wd_wm_call,wd_sleep,wd_wm_cancelled};
+
+static bool wd_passive_only(void) {
+    char flag[]="A:\\FENESTRA\\NO_AUTOWIFI.FLG";
+    flag[0]=z5_drive;
+    if (!wd_card_lock()) return true;
+    int32_t fd=wd_card_ok() ? FN(Z5_OPEN,Open)(flag,0,0) : -1;
+    if (fd>=0 && same_card(NULL)) (void)FN(Z5_CLOSE,Close)(fd);
+    wd_card_unlock();
+    return (uint32_t)fd!=0x80000010u; /* Only ENOENT permits powering up. */
+}
+#endif
+
+static bool wd_ensure_radio(WdConn *c) {
+    wd_snapshot_ctrlwm();
+#ifdef WD_AUTO_WIFI
+    bool passive=wd_passive_only();
+    atomic_store(&wd.wm_no_autowifi,passive);
+    atomic_store(&wd.state,WD_STATE_RADIO_ON);
+    wd_publish_fx11();
+    /* The stock request at 4071086c uses property 3A09. The cached
+     * tuning byte at +78 can be zero until the first radio start. */
+    if (wd_wm_cancelled()) return false;
+    uint8_t phase=(uint8_t)FN(0x40FE72ACull,uint32_t (*)(uint32_t))(0x3a09u);
+    if (!phase) phase=(uint8_t)atomic_load(&wd.wm_phase_snap);
+    c->radio_owner=wd_wm_begin(&c->lease,&wd_wm_ops,passive,phase);
+    if (c->lease.radio_owner) c->net_started=true;
+    atomic_store(&wd.wm_on_ok,c->radio_owner==WD_RADIO_OWNER_ON);
+    wd_snapshot_ctrlwm();
+    if (!passive && !c->radio_owner) atomic_store(&wd.last_err,WD_ERR_RADIO_ON_FAIL);
+#else
+    c->radio_owner=wd_radio_arbitrate(atomic_load(&wd.wm_init_snap),
+                        atomic_load(&wd.wm_flags_snap),wd_fast_stop(),true);
+#endif
+    atomic_store(&wd.radio_owner,c->radio_owner);
+    wd_publish_fx11();
+    return c->radio_owner!=WD_RADIO_NONE || c->allow_lo;
+}
+
+/* Only the worker waits. Only confirmed OWNER NET_DOWN + EXITED can
+ * authorize radio shutdown. Pin unacknowledged Linux memory as before. */
 static void wd_teardown(WdConn *c, bool fast_shutdown) {
     wd_invalidate_qr_snapshot();
     if (!c->shm_raw) {
@@ -1221,12 +1251,15 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
             (void)pool0_wireless_end(&pool0);
             c->p0_claimed = false;
         }
-        wd_clear_session_telemetry(false);
+        wd_clear_session_telemetry();
         return;
     }
-    bool fast = fast_shutdown || wd_is_terminal_shutdown();
+    bool fast = fast_shutdown || wd_fast_stop();
+    bool completed=atomic_load(&wd.state)==WD_STATE_DONE;
     atomic_store(&wd.state, WD_STATE_STOPPING);
+    bool modal=atomic_load(&wd.qr_overlay_on)!=0;
     atomic_store(&wd.qr_overlay_on, 0);
+    if (modal && !fast) wd_post_gui_repaint();
     atomic_store(&wd.qr_stage, 0);
     atomic_store(&wd.qr_stage_painted, 0);
     atomic_store(&wd.qr_repaint_req, 0);
@@ -1234,44 +1267,45 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
 
     bool exited_ack = false;
     uint32_t exit_seq = 0u;
-    bool standby_pause = (!fast && atomic_load(W(0x6a8)) == 1u);
+    bool net_down=false;
+    bool need_down=c->net_started;
+    uint32_t down_flags=KSHM_NET_DOWN_FLAG_OWNER;
+#ifdef WD_AUTO_WIFI
+    /* On a cancelled rail-only start, ask for the Linux barrier without
+     * downing a stock interface that appeared during rail settle. */
+    need_down=need_down || c->lease.rail_owner;
+    if (!c->lease.radio_owner) down_flags=0;
+#endif
 
     if (c->kboot_up && !fast) {
         kshm_linux_stat_t st;
         if (wd_issue_cmd(c, KSHM_CMD_SESS_ABORT, c->sess_id, 0, 0, 0, 0, 0, 0)) {
-            (void)wd_wait_ack(c, standby_pause ? 300u : 1200u, false, &st);
+            (void)wd_wait_ack(c, 1200u, false, &st);
         }
-#ifdef Z5_WD_QEMU_LOOPBACK
-        if (c->net_started && c->radio_owner != WD_RADIO_BORROW && !wd_is_terminal_shutdown()) {
-            if (wd_issue_cmd(c, KSHM_CMD_NET_DOWN, 0, 0, 0, 0, 0, 0, 0) &&
-                wd_wait_ack(c, standby_pause ? 700u : 2500u, false, &st) &&
+        if (need_down && c->radio_owner != WD_RADIO_BORROW && !wd_fast_stop()) {
+            if (wd_issue_cmd(c, KSHM_CMD_NET_DOWN, 0, 0, 0, 0, 0, 0,
+                             down_flags) &&
+                wd_wait_ack(c, 2500u, false, &st) &&
                 st.ack_seq == c->seq &&
-                st.state == KSHM_STATE_NET_DOWN) {
+                st.state == KSHM_STATE_NET_DOWN && st.err_code==KSHM_OK) {
+                net_down=true;
                 atomic_store(&wd.net_down_ok, 1u);
             }
             c->net_started = false;
         }
-#endif
-        if (!wd_is_terminal_shutdown()) {
+        if (!wd_fast_stop()) {
             wd_issue_cmd_raw(c, KSHM_CMD_DAEMON_EXIT, c->sess_id, 0, 0, 0, 0, 0, 0);
             exit_seq = c->seq;
-            if (wd_wait_ack(c, standby_pause ? 700u : 2500u, false, &st) &&
+            if (wd_wait_ack(c, 2500u, false, &st) &&
                 wd_is_confirmed_exit_ack(exit_seq, st.magic, st.ack_seq, st.state)) {
                 exited_ack = true;
             }
-        } else {
-            wd_send_fast_exit_once();
-            exit_seq = atomic_load_explicit(&wd_active_cmd_seq, memory_order_acquire);
         }
-    } else if (c->kboot_up && fast) {
-        /* R267 [C-3]: Non-blocking lock-free single-shot exit directly; zero waits! */
-        wd_send_fast_exit_once();
-        exit_seq = atomic_load_explicit(&wd_active_cmd_seq, memory_order_acquire);
     } else if (c->ch0_dispatched && !fast) {
         volatile kshm_linux_stat_t *stat_shm = (volatile kshm_linux_stat_t *)(c->shm + KSHM_STAT_OFF);
         uint64_t t0 = now_ms();
-        uint32_t wait_ms = standby_pause ? 800u : 1500u;
-        while (now_ms() - t0 < wait_ms && !wd_is_terminal_shutdown()) {
+        uint32_t wait_ms = 1500u;
+        while (now_ms() - t0 < wait_ms && !wd_fast_stop()) {
             wd_dcache_inval((const void *)stat_shm, sizeof(*stat_shm));
             __asm__ volatile("dmb sy" ::: "memory");
             if (stat_shm->magic == KSHM_STAT_MAGIC && stat_shm->state == KSHM_STATE_IDLE) {
@@ -1279,7 +1313,7 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
                 kshm_linux_stat_t st;
                 wd_issue_cmd_raw(c, KSHM_CMD_DAEMON_EXIT, 0, 0, 0, 0, 0, 0, 0);
                 exit_seq = c->seq;
-                if (wd_wait_ack(c, standby_pause ? 700u : 2000u, false, &st) &&
+                if (wd_wait_ack(c, 2000u, false, &st) &&
                     wd_is_confirmed_exit_ack(exit_seq, st.magic, st.ack_seq, st.state)) {
                     exited_ack = true;
                 }
@@ -1289,9 +1323,22 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
         }
     }
 
-    atomic_store_explicit(&wd_active_shm_va, 0u, memory_order_release);
-    atomic_store_explicit(&wd_active_sess_id, 0u, memory_order_release);
+    if (c->ch0_dispatched && !exit_seq) {
+        wd_issue_cmd_raw(c,KSHM_CMD_DAEMON_EXIT,c->sess_id,0,0,0,0,0,0);
+        exit_seq=c->seq;
+    }
 
+#ifdef WD_AUTO_WIFI
+    bool owned=c->lease.radio_owner;
+    if (!wd_wm_end(&c->lease,&wd_wm_ops,net_down,exited_ack,fast || wd_fast_stop())) {
+        atomic_store(&wd.last_err,WD_ERR_NET_DOWN_TMO);
+    } else if (owned && net_down && exited_ack) atomic_store(&wd.wm_off_ok,1u);
+    wd_snapshot_ctrlwm();
+#else
+    (void)net_down;
+#endif
+    if (c->kboot_up && !exited_ack && !fast && !wd_fast_stop() &&
+        atomic_load(&wd.last_err)==WD_ERR_NONE) atomic_store(&wd.last_err,WD_ERR_NET_DOWN_TMO);
     if (wd_can_free_shm(c->ch0_dispatched, c->kboot_up, exited_ack)) {
         FN(WD_LINUX_SHM_FREE, void (*)(void *))(c->shm_raw);
         z5_add(&wd.shm_freed, 1);
@@ -1304,19 +1351,13 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
     c->shm = NULL;
     c->ch0_dispatched = false;
     c->kboot_up = false;
-    c->coh_ok = false;
-    c->sendd_staged = false;
     c->net_started = false;
     c->radio_owner = WD_RADIO_NONE;
-    c->rail_owner = false;
-    c->transport_ready = false;
     c->auto_flipped_s2 = false;
-    c->active_sess_mode = 0u;
-    c->active_sess_flags = 0u;
-    c->locked_peer_ip[0] = '\0';
-    c->locked_peer_port = 0u;
-    c->locked_peer_https = false;
-    wd_p2f_clear_queue(&wd_p2f);
+    /* A completed file is terminal even for P2F. Keep the pending FIFO,
+     * never the AP, IP, daemon or sleep claim, for the next item. */
+    if (!completed || fast || atomic_load(&wd.stop_req))
+        wd_p2f_clear_queue(&wd_p2f);
     wd_p2f_sync_telemetry();
     atomic_store(&wd.kboot_pid, 0);
     atomic_store(&wd.shm_off, 0);
@@ -1324,7 +1365,7 @@ static void wd_teardown(WdConn *c, bool fast_shutdown) {
         (void)pool0_wireless_end(&pool0);
         c->p0_claimed = false;
     }
-    wd_clear_session_telemetry(false);
+    wd_clear_session_telemetry();
 }
 
 static bool wd_boot_kboot(WdConn *c) {
@@ -1416,6 +1457,11 @@ static bool wd_boot_kboot(WdConn *c) {
     }
     wd_dcache_clean(cmd_buf, (uint32_t)patched + 1u);
 
+    if (wd_should_abort()) {
+        FN(WD_LINUX_SHM_FREE, void (*)(void *))(cmd_buf);
+        atomic_store(&wd.last_err, WD_ERR_EJECTED);
+        return false;
+    }
     c->ch0_dispatched = true;
     __asm__ volatile("dmb sy" ::: "memory");
     (void)FN(WD_CH0_SEND_CMD3, int (*)(void *))(cmd_buf);
@@ -1430,10 +1476,6 @@ static bool wd_boot_kboot(WdConn *c) {
         wd_dcache_inval((const void *)stat_shm, sizeof(*stat_shm));
         if (stat_shm->magic == KSHM_STAT_MAGIC && stat_shm->state == KSHM_STATE_IDLE) {
             c->kboot_up = true;
-            atomic_store_explicit(&wd_fast_exit_sent, 0u, memory_order_release);
-            atomic_store_explicit(&wd_active_cmd_seq, c->seq, memory_order_release);
-            atomic_store_explicit(&wd_active_sess_id, c->sess_id, memory_order_release);
-            atomic_store_explicit(&wd_active_shm_va, (uintptr_t)c->shm, memory_order_release);
             atomic_store(&wd.kboot_pid, stat_shm->pid);
             wd_bump_hb(c);
             return true;
@@ -1494,7 +1536,6 @@ static bool wd_run_coherence_gate(WdConn *c) {
         atomic_store(&wd.coh_mode, out.coh_mode);
         if ((r & 63u) == 63u) wd_publish_fx11();
     }
-    c->coh_ok = true;
     wd_publish_fx11();
     return true;
 }
@@ -1587,7 +1628,6 @@ static bool wd_stage_sendd(WdConn *c) {
             return false;
         }
     }
-    c->sendd_staged = true;
     return true;
 }
 
@@ -1641,7 +1681,6 @@ static bool wd_stream_file_session(WdConn *c, const char *photo_path, const char
     kshm_linux_stat_t st;
     kshm_out_t out;
     c->sess_id++;
-    atomic_store_explicit(&wd_active_sess_id, c->sess_id, memory_order_release);
     if (!wd_issue_cmd(c, KSHM_CMD_SESS_START, c->sess_id, mode, 0, 0, fsize, 0, 0) ||
         !wd_wait_ack(c, 15000u, true, &st)) {
         if (!wd_is_terminal_shutdown() && wd_card_lock()) {
@@ -1681,7 +1720,7 @@ static bool wd_stream_file_session(WdConn *c, const char *photo_path, const char
     if (out.url_token[0]) wd_copy_str(wd.url_token, sizeof wd.url_token, out.url_token);
     wd_publish_qr_snapshot(c->sess_id, wd.ap_ssid, wd.ap_psk,
                            atomic_load(&wd.wlan_ip), atomic_load(&wd.serve_port), wd.url_token);
-    if (atomic_load(&wd.qr_stage) == 0u) {
+    if (!atomic_load(&wd_qr_s1_ready) || atomic_load(&wd.qr_stage) == 0u) {
         atomic_store(&wd.qr_stage, atomic_load(&wd_qr_s1_ready) ? 1u : (atomic_load(&wd_qr_s2_ready) ? 2u : 0u));
     }
     atomic_store(&wd.state, WD_STATE_SERVING);
@@ -1934,30 +1973,17 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
 
     uint32_t p2f_flag = (is_p2f || atomic_load(&wd.p2f_mode) != WD_P2F_OFF) ? KSHM_META_FLAG_P2F_FEED : 0u;
 
-    /* 2. R267 [C-1/C-2/H-2]: 100% read-only passive BORROW check (preserve existing QEMU owner if any) */
-    if (c->radio_owner != WD_RADIO_OWNER_ON) {
-#ifdef Z5_V060
-        /* A previous daemon may still be leaving. Each attempt takes a
-         * new passive snapshot. Never resurrect an earlier IP or owner. */
-        bool ready=wd_ctrlwm_check_borrow(c,allow_lo);
-        for (unsigned retry=0;retry<3 && !ready;retry++) {
-            if (wd_should_abort() || fx_port_task_delay_ticks(50)!=FX_OK) return false;
-            ready=wd_ctrlwm_check_borrow(c,allow_lo);
-        }
-        if (!ready) {
-#else
-        if (!wd_ctrlwm_check_borrow(c, allow_lo)) {
-#endif
-            atomic_store(&wd.state, WD_STATE_NO_WIFI);
-            wd_publish_fx11();
-            return true;
-        }
+    if (!wd_ensure_radio(c)) {
+        if (wd_should_abort() || atomic_load(&wd.last_err)==WD_ERR_RADIO_ON_FAIL) return false;
+        atomic_store(&wd.state, WD_STATE_NO_WIFI);
+        wd_publish_fx11();
+        return true;
     }
 
     kshm_linux_stat_t st;
     kshm_out_t out;
 
-    /* 3. Query wlan0 (Real-HW: STRICTLY BORROW_ONLY; never calls STA_JOIN/AP_START/NET_DOWN!) */
+    /* BORROW needs a routed address. OWNER needs only the enumerated interface. */
     uint32_t q_flags = (c->radio_owner == WD_RADIO_BORROW && !allow_lo) ? KSHM_META_FLAG_BORROW_ONLY : 0u;
 #ifdef Z5_V060
     for (unsigned attempt=0;;attempt++) {
@@ -1969,51 +1995,55 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     }
     wd_read_out(c, &out);
 #ifdef Z5_V060
-    if (!q_flags || attempt==2 || st.ack_seq!=c->seq ||
-        wd_borrow_query_usable(c->seq,st.ack_seq,out.wifi_state,out.wlan_ip_be32)) break;
+    if (attempt==2 || st.ack_seq!=c->seq || st.state==KSHM_STATE_EXITED ||
+        (q_flags ? wd_borrow_query_usable(c->seq,st.ack_seq,out.wifi_state,out.wlan_ip_be32)
+                 : out.wlan0_present || allow_lo)) break;
     if (wd_should_abort() || fx_port_task_delay_ticks(100)!=FX_OK ||
-        !wd_ctrlwm_check_borrow(c,false)) break;
+        wd_check_external_preempt(c)) return false;
     }
 #endif
     atomic_store(&wd.wifi_state, out.wifi_state);
     atomic_store(&wd.wlan_ip, out.wlan_ip_be32);
 
 #ifndef Z5_WD_QEMU_LOOPBACK
-    /* REAL-HW PRODUCTION PATH: Passive BORROW-ONLY!
-     * Serve ONLY if WIFI_QUERY confirmed matching ack_seq + KSHM_WIFI_UP + non-zero non-loopback IP;
-     * otherwise immediately return WD_STATE_NO_WIFI without EVER touching wlan0 or ctrlWM! */
-    if (c->radio_owner != WD_RADIO_BORROW ||
-        !wd_borrow_query_usable(c->seq, st.ack_seq, out.wifi_state, out.wlan_ip_be32)) {
-        atomic_store(&wd.wifi_state, KSHM_WIFI_NO_WLAN0);
-        atomic_store(&wd.wlan_ip, 0u);
-        atomic_store(&wd.state, WD_STATE_NO_WIFI);
-        wd_publish_fx11();
-        return true;
-    }
-#ifdef Z5_V060
-    /* Only explicit WIFI.CFG credentials for the currently reported ESSID
-     * can enable the optional first QR. No secrets cross the Linux mailbox. */
-    out.ap_ssid[sizeof out.ap_ssid-1]=0;
-    wd_copy_str(wd.ap_ssid,sizeof wd.ap_ssid,out.ap_ssid);
-    memset(wd.ap_psk,0,sizeof wd.ap_psk);
-    for (unsigned i=0;wd.ap_ssid[0] && i<cfg.net_count && i<KSHM_MAX_STA_NETS;i++) {
-        unsigned j=0;
-        while (j<sizeof wd.ap_ssid && wd.ap_ssid[j] && wd.ap_ssid[j]==cfg.nets[i].ssid[j]) j++;
-        if (j<sizeof wd.ap_ssid && !wd.ap_ssid[j] && !cfg.nets[i].ssid[j]) {
-            wd_copy_str(wd.ap_psk,sizeof wd.ap_psk,cfg.nets[i].psk);
-            break;
+#ifdef WD_AUTO_WIFI
+    if (c->radio_owner==WD_RADIO_OWNER_ON) {
+        if (st.ack_seq!=c->seq || !out.wlan0_present ||
+            (st.state!=KSHM_STATE_IDLE && st.state!=KSHM_STATE_NO_WIFI)) {
+            atomic_store(&wd.last_err,WD_ERR_RADIO_ON_FAIL);
+            return false;
         }
-    }
+    } else
 #endif
-    atomic_store(&wd.net_mode, KSHM_NET_BORROW);
-    c->transport_ready = true;
-    c->active_sess_mode = KSHM_MODE_WEBDROP;
-    c->active_sess_flags = p2f_flag | KSHM_META_FLAG_BORROW_ONLY;
-    c->locked_peer_ip[0] = '\0';
-    c->locked_peer_port = KSHM_DEFAULT_PORT;
-    return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
-                                  p2f_flag | KSHM_META_FLAG_BORROW_ONLY,
-                                  NULL, KSHM_DEFAULT_PORT, NULL, NULL);
+    {
+        if (c->radio_owner != WD_RADIO_BORROW ||
+            !wd_borrow_query_usable(c->seq, st.ack_seq, out.wifi_state, out.wlan_ip_be32)) {
+            atomic_store(&wd.wifi_state, KSHM_WIFI_NO_WLAN0);
+            atomic_store(&wd.wlan_ip, 0u);
+            atomic_store(&wd.state, WD_STATE_NO_WIFI);
+            wd_publish_fx11();
+            return true;
+        }
+#ifdef Z5_V060
+        /* Only explicit WIFI.CFG credentials for the currently reported ESSID
+         * can enable the optional first QR. No secrets cross the Linux mailbox. */
+        out.ap_ssid[sizeof out.ap_ssid-1]=0;
+        wd_copy_str(wd.ap_ssid,sizeof wd.ap_ssid,out.ap_ssid);
+        memset(wd.ap_psk,0,sizeof wd.ap_psk);
+        for (unsigned i=0;wd.ap_ssid[0] && i<cfg.net_count && i<KSHM_MAX_STA_NETS;i++) {
+            unsigned j=0;
+            while (j<sizeof wd.ap_ssid && wd.ap_ssid[j] && wd.ap_ssid[j]==cfg.nets[i].ssid[j]) j++;
+            if (j<sizeof wd.ap_ssid && !wd.ap_ssid[j] && !cfg.nets[i].ssid[j]) {
+                wd_copy_str(wd.ap_psk,sizeof wd.ap_psk,cfg.nets[i].psk);
+                break;
+            }
+        }
+#endif
+        atomic_store(&wd.net_mode, KSHM_NET_BORROW);
+        return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
+                                      p2f_flag | KSHM_META_FLAG_BORROW_ONLY,
+                                      NULL, KSHM_DEFAULT_PORT, NULL, NULL);
+    }
 #else
     /* QEMU-ONLY TEST BUILD (P_D6280B_QEMU.BIN): exercises BORROW + Mode A STA + Mode B AP + Portal */
     if (c->radio_owner == WD_RADIO_BORROW && !allow_lo) {
@@ -2025,11 +2055,6 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
             return true;
         }
         atomic_store(&wd.net_mode, KSHM_NET_BORROW);
-        c->transport_ready = true;
-        c->active_sess_mode = KSHM_MODE_WEBDROP;
-        c->active_sess_flags = p2f_flag | KSHM_META_FLAG_BORROW_ONLY;
-        c->locked_peer_ip[0] = '\0';
-        c->locked_peer_port = KSHM_DEFAULT_PORT;
         return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
                                       p2f_flag | KSHM_META_FLAG_BORROW_ONLY,
                                       NULL, KSHM_DEFAULT_PORT, NULL, NULL);
@@ -2037,11 +2062,6 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     if (c->radio_owner == WD_RADIO_BORROW && allow_lo &&
         wd_borrow_query_usable(c->seq, st.ack_seq, out.wifi_state, out.wlan_ip_be32)) {
         atomic_store(&wd.net_mode, KSHM_NET_BORROW);
-        c->transport_ready = true;
-        c->active_sess_mode = KSHM_MODE_WEBDROP;
-        c->active_sess_flags = p2f_flag | KSHM_META_FLAG_BORROW_ONLY;
-        c->locked_peer_ip[0] = '\0';
-        c->locked_peer_port = KSHM_DEFAULT_PORT;
         return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
                                       p2f_flag | KSHM_META_FLAG_BORROW_ONLY,
                                       NULL, KSHM_DEFAULT_PORT, NULL, NULL);
@@ -2050,11 +2070,6 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     if (c->radio_owner == WD_RADIO_NONE && allow_lo &&
         cfg.net_count == 0u && cfg.mode == WD_CFG_AUTO) {
         atomic_store(&wd.net_mode, KSHM_NET_BORROW);
-        c->transport_ready = true;
-        c->active_sess_mode = KSHM_MODE_WEBDROP;
-        c->active_sess_flags = KSHM_META_FLAG_ALLOW_LOOPBACK | p2f_flag;
-        c->locked_peer_ip[0] = '\0';
-        c->locked_peer_port = KSHM_DEFAULT_PORT;
         return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
                                       KSHM_META_FLAG_ALLOW_LOOPBACK | p2f_flag,
                                       NULL, KSHM_DEFAULT_PORT, NULL, NULL);
@@ -2151,12 +2166,6 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
                 pip[pos] = '\0';
                 uint32_t pflags = (allow_lo ? KSHM_META_FLAG_ALLOW_LOOPBACK : 0u) |
                                   (pr.is_https ? KSHM_META_FLAG_HTTPS_PEER : 0u) | p2f_flag;
-                c->transport_ready = true;
-                c->active_sess_mode = KSHM_MODE_LOCALSEND_TLS;
-                c->active_sess_flags = pflags;
-                wd_copy_str(c->locked_peer_ip, sizeof(c->locked_peer_ip), pip);
-                c->locked_peer_port = pr.port;
-                c->locked_peer_https = (pr.is_https != 0u);
                 return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_LOCALSEND_TLS,
                                               pflags, pip, pr.port, NULL, NULL);
             }
@@ -2172,22 +2181,20 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
             return false;
         }
         if (cfg.mode == WD_CFG_STA) {
-            c->transport_ready = true;
-            c->active_sess_mode = KSHM_MODE_WEBDROP;
-            c->active_sess_flags = p2f_flag;
-            c->locked_peer_ip[0] = '\0';
-            c->locked_peer_port = KSHM_DEFAULT_PORT;
             return wd_stream_file_session(c, photo_path, photo_name, KSHM_MODE_WEBDROP,
                                           p2f_flag, NULL, KSHM_DEFAULT_PORT, NULL, NULL);
         }
     }
 
-    /* 5. Mode B: Auto-5GHz SoftAP (QEMU-only mock harness) */
+#endif
+#if defined(WD_AUTO_WIFI) || defined(Z5_WD_QEMU_LOOPBACK)
+    /* Auto-AP on an owned interface. KBOOT generates the actual SSID,
+     * PSK and URL token and verifies hostapd, DHCP and 192.168.42.1. */
     if (wd_should_abort() || wd_check_external_preempt(c)) {
         atomic_store(&wd.last_err, WD_ERR_EJECTED);
         return false;
     }
-    atomic_store(&wd.state, WD_STATE_AP_WAIT);
+    atomic_store(&wd.state, WD_STATE_RADIO_ON);
     wd_publish_fx11();
 
     bool want_portal = (cfg.mode == WD_CFG_PORTAL);
@@ -2200,6 +2207,11 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     meta->flags = ap_flags;
     meta->net_flags = ap_flags;
     meta->ap_band_pref = cfg.ap_band;
+#ifdef WD_AUTO_WIFI
+    static uint32_t ap_tag; /* Worker only. Keep the custom prefix verbatim. */
+    if (!ap_tag) ap_tag=(uint32_t)now_ms();
+    wd_ap_session_prefix(&cfg,++ap_tag);
+#endif
     wd_copy_str(meta->ap_prefix, sizeof(meta->ap_prefix), cfg.ap_prefix);
     wd_dcache_clean(meta, sizeof(*meta));
 
@@ -2210,6 +2222,13 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     }
     c->net_started = true;
     wd_read_out(c, &out);
+#ifdef WD_AUTO_WIFI
+    if (st.err_code!=KSHM_OK || !wd_ap_ready(out.wifi_state,out.wlan_ip_be32,
+                                              out.ap_ssid,out.ap_psk,out.url_token)) {
+        atomic_store(&wd.last_err,WD_ERR_AP_START_FAIL);
+        return false;
+    }
+#endif
     wd_copy_str(wd.ap_ssid, sizeof(wd.ap_ssid), out.ap_ssid);
     wd_copy_str(wd.ap_psk, sizeof(wd.ap_psk), out.ap_psk);
     wd_copy_str(wd.url_token, sizeof(wd.url_token), out.url_token);
@@ -2225,18 +2244,39 @@ static bool wd_run_smart_session_for(WdConn *c, const char *override_path,
     uint32_t sess_flags = KSHM_META_FLAG_TOKEN_AUTH |
                           (want_portal ? KSHM_META_FLAG_AP_PORTAL : 0u) |
                           (allow_lo ? KSHM_META_FLAG_ALLOW_LOOPBACK : 0u) | p2f_flag;
-    c->transport_ready = true;
-    c->active_sess_mode = sess_mode;
-    c->active_sess_flags = sess_flags;
-    c->locked_peer_ip[0] = '\0';
-    c->locked_peer_port = KSHM_DEFAULT_PORT;
     return wd_stream_file_session(c, photo_path, photo_name, sess_mode, sess_flags,
                                   NULL, KSHM_DEFAULT_PORT, NULL, wd.url_token);
 #endif
 }
 
-static bool wd_run_smart_session(WdConn *c) {
-    return wd_run_smart_session_for(c, NULL, NULL, WD_SRC_NONE, 0u, false);
+/* A transfer owns a complete KBOOT session. Manual and P2F attempts
+ * must both reach the same exit barrier, including DONE and NO_WIFI. */
+static uint32_t wd_run_transfer(WdConn *c,const WdP2fItem *item) {
+    wd_invalidate_qr_snapshot();
+    wd_clear_session_telemetry();
+    atomic_store(&wd.ever_started,1u);
+    atomic_store(&wd.active,1u);
+    atomic_store(&wd.last_err,WD_ERR_NONE);
+    atomic_store(&wd.last_detail,0u);
+    bool ok=wd_boot_kboot(c) && wd_run_coherence_gate(c) && wd_stage_sendd(c);
+    if (ok) ok=item ? wd_run_smart_session_for(c,item->path,item->name,
+                                                WD_SRC_PLAYBACK,item->resolved_key,true)
+                    : wd_run_smart_session_for(c,NULL,NULL,WD_SRC_NONE,0u,false);
+    uint32_t result=ok ? atomic_load(&wd.state) : WD_STATE_ERROR;
+    if (item) {
+        if (result==WD_STATE_DONE) wd_p2f_commit_sent(&wd_p2f,item);
+        else wd_p2f_abort_inflight(&wd_p2f);
+    }
+    wd_teardown(c,wd_is_terminal_shutdown());
+    if (atomic_load(&wd.last_err)==WD_ERR_NET_DOWN_TMO) result=WD_STATE_ERROR;
+    else if (atomic_load(&wd.stop_req) || atomic_load(&wd.last_err)==WD_ERR_EJECTED)
+        result=WD_STATE_OFF;
+    atomic_store(&wd.stop_req,0u);
+    atomic_store(&wd.active,0u);
+    atomic_store(&wd.state,result);
+    wd_p2f_sync_telemetry();
+    wd_publish_fx11();
+    return result;
 }
 
 static void wd_worker_task(void *unused) {
@@ -2247,7 +2287,7 @@ static void wd_worker_task(void *unused) {
     uint64_t p2f_backoff_until_ms = 0u;
     bool lo_checked = false;
 
-    while (wd_runtime_alive()) {
+    while (wd_runtime_alive() && !atomic_load(&wd_shutdown_latched)) {
         /* R257 M-3: Gate worker strictly on W(0x6a8) == 0 so standby / Network Menu
          * NEVER races wd_boot_kboot() before flush_task's wd_pause_standby() fires! */
         uint32_t standby_w6a8 = atomic_load(W(0x6a8));
@@ -2296,17 +2336,7 @@ static void wd_worker_task(void *unused) {
                 wd_p2f_poll_once(conn.allow_lo);
             }
         } else if (cur_p2f_mode == WD_P2F_OFF) {
-            /* R257 M-1 + R266 H-1: Toggling P2F to OFF clears stale queue & debounce AND
-             * tears down any resident kboot/OWNER connection left idle in DONE! */
-            bool changed = wd_p2f_handle_mode_off(&wd_p2f);
-            if (wd_should_teardown_p2f_off(cur_p2f_mode, conn.kboot_up || conn.shm_raw != NULL,
-                                           atomic_load(&wd.state), atomic_load(&wd.start_req))) {
-                wd_teardown(&conn, wd_is_terminal_shutdown());
-                atomic_store(&wd.active, 0);
-                atomic_store(&wd.state, WD_STATE_OFF);
-                changed = true;
-            }
-            if (changed) {
+            if (wd_p2f_handle_mode_off(&wd_p2f)) {
                 wd_p2f_sync_telemetry();
                 wd_publish_fx11();
             }
@@ -2315,116 +2345,18 @@ static void wd_worker_task(void *unused) {
         /* R266 [H-1]: Single-writer state owner with strict stop-priority! */
         if (atomic_load(&wd.stop_req) == 0u && atomic_load(&wd.start_req) && atomic_load(W(0x6a8)) == 0u) {
             atomic_store(&wd.start_req, 0);
-            wd_invalidate_qr_snapshot();
-            wd_clear_session_telemetry(false);
-            atomic_store(&wd.active, 1);
-            atomic_store(&wd.last_err, WD_ERR_NONE);
-            atomic_store(&wd.last_detail, 0);
-            atomic_store(&wd.state, WD_STATE_BOOTING);
-            wd_publish_fx11();
-            conn.transport_ready = false;
-            bool ok = true;
-            if (!conn.kboot_up) ok = wd_boot_kboot(&conn);
-            if (ok && !conn.coh_ok) ok = wd_run_coherence_gate(&conn);
-            if (ok && !conn.sendd_staged) ok = wd_stage_sendd(&conn);
-            if (ok) ok = wd_run_smart_session(&conn);
-            uint32_t post_st = atomic_load(&wd.state);
-            uint32_t keep_bytes = (ok && post_st == WD_STATE_DONE) ? atomic_load(&wd.bytes_sent) : 0u;
-            /* R265 [P0-2] Defect 1 fix: Single-shot session (P2F OFF) MUST tear down kboot &
-             * release 256 KiB share_mem immediately on DONE / NO_WIFI / ERROR (never linger!).
-             * P2F continuous mode only keeps transport alive on DONE; NO_WIFI/ERROR always tears down.
-             */
-            bool keep_p2f_transport = (ok && post_st == WD_STATE_DONE &&
-                                       atomic_load(&wd.p2f_mode) != WD_P2F_OFF &&
-                                       !wd_should_abort());
-            if (!keep_p2f_transport) {
-                uint32_t err = atomic_load(&wd.last_err);
-                wd_teardown(&conn, wd_is_terminal_shutdown());
-                atomic_store(&wd.active, 0);
-                if (!ok) {
-                    if (atomic_load(&wd.stop_req) || err == WD_ERR_EJECTED) {
-                        atomic_store(&wd.stop_req, 0);
-                        atomic_store(&wd.state, WD_STATE_OFF);
-                    } else {
-                        atomic_store(&wd.state, WD_STATE_ERROR);
-                    }
-                } else {
-                    atomic_store(&wd.state, post_st);
-                    if (post_st == WD_STATE_DONE) {
-                        atomic_store(&wd.bytes_sent, keep_bytes);
-                    }
-                }
-                wd_publish_fx11();
-            }
+            (void)wd_run_transfer(&conn,NULL);
         } else if (wd_p2f_can_dispatch(wd_runtime_alive(), wd_card_ok(),
                                        atomic_load(&wd.stop_req), atomic_load(W(0x6a8)),
                                        atomic_load(&wd.p2f_mode)) &&
                    wd_p2f.q_count > 0u) {
-            /* Drain 16-entry P2F FIFO sequentially across continuous session! */
             WdP2fItem item;
-            if (wd_p2f_pop(&wd_p2f, &item)) {
+            if (wd_p2f_pop(&wd_p2f,&item)) {
                 wd_p2f_sync_telemetry();
-                atomic_store(&wd.ever_started, 1);
-                atomic_store(&wd.active, 1);
-                atomic_store(&wd.last_err, WD_ERR_NONE);
-                atomic_store(&wd.last_detail, 0);
-                bool ok = true;
-                if (!conn.kboot_up) ok = wd_boot_kboot(&conn);
-                if (ok && !conn.coh_ok) ok = wd_run_coherence_gate(&conn);
-                if (ok && !conn.sendd_staged) ok = wd_stage_sendd(&conn);
-                if (ok) {
-                    if (conn.transport_ready) {
-                        wd_copy_str(wd.photo_name, sizeof(wd.photo_name), item.name);
-                        atomic_store(&wd.photo_src, WD_SRC_PLAYBACK);
-                        atomic_store(&wd.pb_key_used, item.resolved_key);
-                        ok = wd_stream_file_session(
-                            &conn, item.path, item.name,
-                            conn.active_sess_mode,
-                            conn.active_sess_flags | KSHM_META_FLAG_P2F_FEED,
-                            conn.locked_peer_ip[0] ? conn.locked_peer_ip : NULL,
-                            conn.locked_peer_port ? conn.locked_peer_port : KSHM_DEFAULT_PORT,
-                            NULL,
-                            wd.url_token[0] ? wd.url_token : NULL);
-                    } else {
-                        ok = wd_run_smart_session_for(&conn, item.path, item.name,
-                                                      WD_SRC_PLAYBACK, item.resolved_key, true);
-                    }
-                }
-                /* R257 M-2: Commit to volatile dedup ring & increment sent_total ONLY when
-                 * transfer genuinely reached WD_STATE_DONE (NEVER on WD_STATE_NO_WIFI or error)! */
-                uint32_t post_st = atomic_load(&wd.state);
-                if (ok && post_st == WD_STATE_DONE) {
-                    wd_p2f_commit_sent(&wd_p2f, &item);
-                    wd_p2f_sync_telemetry();
-                    wd_publish_fx11();
-                } else if (ok && post_st == WD_STATE_NO_WIFI) {
-                    wd_p2f_abort_inflight(&wd_p2f);
-                    wd_teardown(&conn, wd_is_terminal_shutdown());
-                    atomic_store(&wd.active, 0);
-                    atomic_store(&wd.state, WD_STATE_NO_WIFI);
-                    wd_p2f_sync_telemetry();
-                    wd_publish_fx11();
-                    p2f_backoff_until_ms = now_ms() + 5000u;
-                } else {
-                    uint32_t err = atomic_load(&wd.last_err);
-                    wd_p2f_abort_inflight(&wd_p2f);
-                    wd_teardown(&conn, wd_is_terminal_shutdown());
-                    atomic_store(&wd.active, 0);
-                    if (atomic_load(&wd.stop_req) || err == WD_ERR_EJECTED) {
-                        atomic_store(&wd.stop_req, 0);
-                        atomic_store(&wd.state, WD_STATE_OFF);
-                    } else {
-                        atomic_store(&wd.state, WD_STATE_ERROR);
-                        p2f_backoff_until_ms = now_ms() + 3000u;
-                    }
-                    wd_p2f_sync_telemetry();
-                    wd_publish_fx11();
-                }
+                uint32_t result=wd_run_transfer(&conn,&item);
+                if (result==WD_STATE_NO_WIFI) p2f_backoff_until_ms=now_ms()+5000u;
+                if (result==WD_STATE_ERROR) p2f_backoff_until_ms=now_ms()+3000u;
             }
-        } else if (conn.kboot_up) {
-            if (wd_check_external_preempt(&conn)) continue;
-            wd_bump_hb(&conn);
-            if (fx_port_task_delay_ticks(10) != FX_OK) break;
         } else {
             if (fx_port_task_delay_ticks(10) != FX_OK) break;
         }
@@ -2521,19 +2453,20 @@ static void wd_tick(void) {
         uint32_t stage = atomic_load(&wd.qr_stage);
         uint32_t cur_sess = atomic_load_explicit(&wd_qr_active_sess, memory_order_acquire);
         uint32_t cur_gen = atomic_load_explicit(&wd_qr_gen, memory_order_acquire);
-        if ((st == WD_STATE_SERVING || st == WD_STATE_AP_WAIT) &&
-            stage != 0u && cur_sess != 0u &&
-            (stage != atomic_load(&wd.qr_stage_painted) ||
-             cur_sess != atomic_load(&wd_qr_painted_sess) ||
-             cur_gen != atomic_load(&wd_qr_painted_gen))) {
-            atomic_store(&wd.qr_repaint_req, stage);
+        bool changed=qrm_dirty(cur_sess,stage,cur_gen,atomic_load(&wd_qr_painted_sess),
+                               atomic_load(&wd.qr_stage_painted),atomic_load(&wd_qr_painted_gen));
+        /* One trailing frame after the native row-release redraw. A
+         * steady modal has no ticker, progress repaint or reallocation. */
+        if (st==WD_STATE_SERVING && cur_sess && stage &&
+            (changed || atomic_load(&wd_qr_settle))) {
+            atomic_store(&wd.qr_repaint_req,changed ? stage : 3u);
             wd_post_gui_repaint();
         }
     }
 }
 
 void wd_request_toggle(void) {
-    if (!wd_card_ok() || atomic_load(&wd_shutdown_latched)) return;
+    if (!wd_card_ok() || wd_fast_stop()) return;
     atomic_store(&wd.ever_started, 1);
     /* R266 [H-1]: wd_worker_task is the SINGLE owner of wd.state transitions!
      * GUI thread NEVER clears stop_req and NEVER writes wd.state directly. */
@@ -2541,7 +2474,7 @@ void wd_request_toggle(void) {
                                     atomic_load(&wd.start_req),
                                     atomic_load(&wd.stop_req),
                                     atomic_load(&wd.active));
-    if (act == 1u) {
+    if (act == 1u && !atomic_load(&wd.active)) {
         atomic_store(&wd.start_req, 1u);
     } else if (act == 2u) {
         atomic_store(&wd.start_req, 0u);
@@ -2663,7 +2596,7 @@ static bool wd_snapshot_active_qr(QrMinMatrix *out_m, WdQrCardInfo *out_card,
 void wd_gui_paint_qr_if_active(void) {
     if (z5_aborted() || !atomic_load(&wd.qr_overlay_on)) return;
     uint32_t st = atomic_load(&wd.state);
-    if (st != WD_STATE_SERVING && st != WD_STATE_AP_WAIT) {
+    if (st != WD_STATE_SERVING) {
         atomic_store(&wd.qr_overlay_on, 0);
         return;
     }
@@ -2677,7 +2610,13 @@ void wd_gui_paint_qr_if_active(void) {
         card.zh         = (*(const volatile uint32_t *)0xa03058e28ull == 8u) ? 1u : 0u;
         /* R267 [M-1/M-2]: Update painted (sess, stage, gen) ONLY when z5_present_qr returns 0
          * (if deferred on degenerate viewport, next draw retries automatically!). */
-        if (z5_present_qr(&local_m, &card) == 0u) {
+        if (atomic_load(&wd.qr_overlay_on) &&
+            atomic_load(&wd_qr_active_sess)==snap_sess &&
+            z5_present_qr(&local_m, &card) == 0u) {
+            if (!atomic_load(&wd.qr_overlay_on) || atomic_load(&wd_qr_active_sess)!=snap_sess) {
+                wd_post_gui_repaint();
+                return;
+            }
             atomic_store(&wd.qr_stage_painted, picked);
             atomic_store(&wd_qr_painted_sess, snap_sess);
             atomic_store(&wd_qr_painted_gen, snap_gen);
@@ -2693,11 +2632,10 @@ void wd_gui_check_qr_repaint(void) {
     uint32_t stage = atomic_load(&wd.qr_stage);
     uint32_t cur_sess = atomic_load_explicit(&wd_qr_active_sess, memory_order_acquire);
     uint32_t cur_gen = atomic_load_explicit(&wd_qr_gen, memory_order_acquire);
-    if (req == 0u &&
-        stage == atomic_load(&wd.qr_stage_painted) &&
-        cur_sess == atomic_load(&wd_qr_painted_sess) &&
-        cur_gen == atomic_load(&wd_qr_painted_gen)) {
-        return;
+    if (!qrm_dirty(cur_sess,stage,cur_gen,atomic_load(&wd_qr_painted_sess),
+                   atomic_load(&wd.qr_stage_painted),atomic_load(&wd_qr_painted_gen))) {
+        if (req!=3u || !atomic_load(&wd_qr_settle)) return;
+        atomic_store(&wd_qr_settle,0u);
     }
     wd_gui_paint_qr_if_active();
     z5_add(&wd.qr_auto_repaints, 1u);
@@ -2706,6 +2644,9 @@ void wd_gui_check_qr_repaint(void) {
 __attribute__((noinline, used))
 void wd_toggle_qr_overlay(void) {
     uint32_t on = atomic_load(&wd.qr_overlay_on) ? 0u : 1u;
+    if (on && (atomic_load(&wd.state)!=WD_STATE_SERVING ||
+               !atomic_load(&wd_qr_active_sess) || !atomic_load(&wd.qr_stage))) return;
+    atomic_store(&wd_qr_settle,on);
     atomic_store(&wd.qr_overlay_on, on);
     if (!on) {
         atomic_store(&wd.qr_stage_painted, 0u);
@@ -2716,6 +2657,7 @@ void wd_toggle_qr_overlay(void) {
 
 __attribute__((noinline, used))
 void wd_qr_ok_action(void) {
+    if (!qrm_accept_ok(&wd_qr_ok_ms,now_ms())) return;
     if (!atomic_load(&wd.qr_overlay_on)) {
         wd_toggle_qr_overlay();
         return;
@@ -2735,6 +2677,7 @@ void wd_qr_ok_action(void) {
 }
 
 void wd_clear_qr_overlay(void) {
+    atomic_store(&wd_qr_settle,0u);
     atomic_store(&wd.qr_overlay_on, 0u);
     atomic_store(&wd.qr_stage_painted, 0u);
     atomic_store(&wd_qr_painted_sess, 0u);
@@ -2742,51 +2685,18 @@ void wd_clear_qr_overlay(void) {
     atomic_store(&wd.qr_repaint_req, 0u);
 }
 
+/* Power callbacks only signal. The worker owns the mailbox, including
+ * DAEMON_EXIT. Never race an in-flight command or a confirmed SHM free
+ * with a second writer and never wait on VFS, ctrlWM or the worker. */
 static void wd_pause_standby(void) {
-    wd_request_stop();
-    if (!atomic_load(&wd.task_started)) return;
-    /* R246 C-1 + R267 C-3: Exit immediately on terminal shutdown; zero m3_lock on shutdown! */
-    if (wd_is_terminal_shutdown()) {
-        wd_send_fast_exit_once();
-        return;
-    }
-    uint64_t t0 = now_ms();
-    while (now_ms() - t0 < 3000u && !wd_is_terminal_shutdown()) {
-        if (!atomic_load(&wd.in_card_io) && !atomic_load(&wd.active) &&
-            atomic_load(&wd.shm_off) == 0u) break;
-        if (fx_port_task_delay_ticks(2) != FX_OK) break;
-    }
-    if (!wd_is_terminal_shutdown() && owner_live() && m3_lock(true)) {
-        m3_unlock(true);
-    }
+    atomic_store(&wd.qr_overlay_on,0u);
+    atomic_store(&wd.start_req,0u);
+    if (atomic_load(&wd.task_started)) atomic_store(&wd.stop_req,1u);
 }
 
 static void wd_shutdown_drain(void) {
-    /* R267 [C-3/C-4]: Permanently latch shutdown so wd_ensure_worker() can NEVER respawn!
-     * On terminal shutdown: ZERO sleeps, ZERO locks, lock-free DAEMON_EXIT hint (< 1 ms)! */
-    atomic_store(&wd_shutdown_latched, 1u);
-    wd_request_stop();
-    if (wd_is_terminal_shutdown()) {
-        wd_send_fast_exit_once();
-        return;
-    }
-    if (!atomic_load(&wd.task_started) && atomic_load(&wd_worker_state) == 0u) return;
-    uint64_t t0 = now_ms();
-    while (now_ms() - t0 < 3000u && !wd_is_terminal_shutdown()) {
-        if (wd_drain_complete(atomic_load(&wd.in_card_io), atomic_load(&wd.active),
-                              atomic_load(&wd.task_started)) &&
-            atomic_load(&wd_worker_state) == 0u) {
-            break;
-        }
-        if (fx_port_task_delay_ticks(1) != FX_OK) break;
-    }
-    if (wd_is_terminal_shutdown()) {
-        wd_send_fast_exit_once();
-        return;
-    }
-    if (owner_live() && m3_lock(true)) {
-        m3_unlock(true);
-    }
+    atomic_store(&wd_shutdown_latched,1u);
+    wd_pause_standby();
 }
 
 #include "wd_view.h"

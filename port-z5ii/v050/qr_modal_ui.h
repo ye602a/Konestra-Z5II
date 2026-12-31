@@ -31,7 +31,7 @@ typedef struct {
     uint8_t  has_s2;      /* 1 if Stage-2 URL QR exists */
     uint8_t  pad;
     char     ssid[36];
-    char     psk[16];
+    char     psk[65];
     char     pin[16];
     char     photo_name[64];
     char     client_ip[20];
@@ -46,7 +46,7 @@ typedef struct {
 #define QRM_VIS_H        422
 #define QRM_MIN_VIS_W    200
 #define QRM_MIN_VIS_H    160
-#define QRM_QR_QUIET_MOD 2
+#define QRM_QR_QUIET_MOD 4
 #define QRM_QR_MAT_RGBA  0xF4F2EDFFu /* Matte warm off-white (#F4F2ED) matching Darkroom palette */
 
 typedef struct {
@@ -79,6 +79,38 @@ static inline bool qrm_intersect_viewport(int surf_w, int surf_h,
     out->w = vw;
     out->h = vh;
     return true;
+}
+/* ZUI_HELLO uses a logical content surface, not the 1024x682 LCD.
+ * Never replace a complete modal with a scaled QR during a scroll. */
+static inline bool qrm_modal_rect(int width,int height,bool visible,
+                                  const int16_t vis[4],QrmRect *r) {
+    if (!qrm_intersect_viewport(width,height,visible,vis,r) ||
+        r->w<QRM_VIS_W || r->h<QRM_VIS_H) return false;
+    r->x+=(r->w-QRM_VIS_W)/2;
+    r->y+=(r->h-QRM_VIS_H)/2;
+    r->w=QRM_VIS_W;
+    r->h=QRM_VIS_H;
+    return true;
+}
+
+/* The caller verifies the surface identity first. Erase the old footprint
+ * in its entirety on move or dismissal, even during viewport collapse. */
+static inline bool qrm_clear_previous(bool same_surface, bool erase, QrmRect old, QrmRect next) {
+    return same_surface && (erase || old.x!=next.x || old.y!=next.y);
+}
+
+/* Both native OK paths (695/730) may fire for the same press. Suppress
+ * the trailing edge even when the first event dismissed a one-step QR. */
+static inline bool qrm_accept_ok(uint64_t *previous, uint64_t now) {
+    if (*previous && now-*previous<200u) return false;
+    *previous=now;
+    return true;
+}
+
+static inline bool qrm_dirty(unsigned session,unsigned stage,unsigned gen,
+                             unsigned painted_session,unsigned painted_stage,unsigned painted_gen) {
+    return session && stage && (session!=painted_session ||
+                               stage!=painted_stage || gen!=painted_gen);
 }
 #endif /* Z5_QR_MODAL_UI_H */
 
@@ -389,7 +421,7 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
     /* 1. Full 632x422 matte FPW Atelier Obsidian backdrop (#0D0D0E) */
     bk->fill_rect(ctx, 0, 0, QRM_VIS_W, QRM_VIS_H, 0x0D0D0EFFu);
 
-    /* 2. Left QR Plinth (x=22..310, y=40..328) + crisp tight #F4F2ED 2-module matte border QR */
+    /* 2. Left QR Plinth (x=22..310, y=40..328) + crisp tight #F4F2ED 4-module quiet zone */
     bk->fill_rect(ctx, 22, 40, 288, 288, 0x2D2C29FFu); /* 1px hairline border */
     bk->fill_rect(ctx, 23, 41, 286, 286, 0x151518FFu); /* matte recessed darkroom plinth */
     bk->draw_qr(ctx, 27, 45, 278, qr);
@@ -441,13 +473,13 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
                       245u, 214u, 166u, 245u, 0);
     } else if (is_step1) {
         qrm_fill_circle(strip_buf, RW, 28u, 6, 14, 4, 224u, 68u, 38u, false);
-        unsigned p = qrm_cat(line, 0, sizeof(line), info->ap_band == 5u ? "5G AP  " : "2.4G AP  ");
+        unsigned p = qrm_cat(line, 0, sizeof(line), info->ap_band == 5u ? "5G AP  " : info->ap_band ? "2.4G AP  " : "WI-FI  ");
         qrm_cat(line, p, sizeof(line), zh ? "步 1/2" : "STEP 1/2");
         qrm_draw_utf8(strip_buf, RW, 28u, 18, 6, 15, line, 245u, 214u, 166u, 245u, 0);
     } else {
         qrm_fill_circle(strip_buf, RW, 28u, 6, 14, 4, 245u, 214u, 166u, false);
         qrm_draw_utf8(strip_buf, RW, 28u, 18, 6, 15,
-                      zh ? "已连入  步 2/2" : "CONNECTED  STEP 2/2",
+                      zh ? "步 2/2" : "STEP 2/2",
                       245u, 214u, 166u, 245u, 0);
     }
     bk->blit_strip(ctx, 344, 36, RW, 28u, strip_buf);
@@ -495,9 +527,11 @@ static void qrm_render_card(const QrmBackend *bk, void *ctx,
                   140u, 137u, 130u, 230u, 1);
     bk->blit_strip(ctx, 354, 194, 252u, 22u, strip_buf);
 
-    /* Well Field 2 Value (y=218, Amber-Gold #F5D6A6, 4+4 grouped!) */
+    /* Well Field 2 Value (y=218, Amber-Gold #F5D6A6, group PIN only) */
     qrm_fill_strip(strip_buf, 252u, 30u, 21u, 21u, 24u);
-    qrm_fmt_grouped_8(line, sizeof(line), is_step1 ? info->psk : info->pin);
+    /* An inserted space changes a manually entered WPA password. */
+    if (is_step1) qrm_cat(line,0,sizeof(line),info->psk);
+    else qrm_fmt_grouped_8(line,sizeof(line),info->pin);
     qrm_draw_utf8(strip_buf, 252u, 30u, 0, 4, 21, line, 245u, 214u, 166u, 255u, 1);
     bk->blit_strip(ctx, 354, 218, 252u, 30u, strip_buf);
 

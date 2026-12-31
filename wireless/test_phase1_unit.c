@@ -290,7 +290,11 @@ static void test_wifi_cfg_and_ctrlwm(void) {
     /* QR payload formatters */
     char qbuf[96];
     CHECK(wd_format_wifi_qr(qbuf, sizeof(qbuf), "Z5II-1A2B", "7K4M9P2R") > 0, "wifi qr fmt");
+#ifdef Z5_V060
+    CHECK(strcmp(qbuf, "WIFI:T:WPA;S:Z5II-1A2B;P:7K4M9P2R;;") == 0, "wifi qr exact");
+#else
     CHECK(strcmp(qbuf, "WIFI:S:Z5II-1A2B;T:WPA;P:7K4M9P2R;;") == 0, "wifi qr exact");
+#endif
     CHECK(wd_format_url_qr(qbuf, sizeof(qbuf), 0xC0A82A01u, 53317u, "a1b2c3d4") > 0, "url qr fmt");
     CHECK(strcmp(qbuf, "http://192.168.42.1:53317/?t=a1b2c3d4") == 0, "url qr exact");
 
@@ -1233,7 +1237,7 @@ int main(int argc, char **argv) {
     qr_lease=true;
     char join[96];
     CHECK(wd_format_wifi_qr(join,sizeof join,"unit;1","test:only") &&
-          strcmp(join,"WIFI:S:unit\\;1;T:WPA;P:test\\:only;;")==0,"QR escape");
+          strcmp(join,"WIFI:T:WPA;S:unit\\;1;P:test\\:only;;")==0,"QR escape");
 #endif
     const char *kboot_bin = argc > 1 ? argv[1] : NULL;
     const char *sendd_bin = argc > 2 ? argv[2] : NULL;

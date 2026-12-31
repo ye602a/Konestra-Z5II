@@ -398,7 +398,7 @@ static void qr_vg_blit_strip(void *vctx, int x, int y, unsigned w, unsigned h, c
     uint32_t img = FN(vgCreateImage, uint32_t (*)(uint32_t, int32_t, int32_t, uint32_t))
         (193u, (int32_t)w, (int32_t)h, 1u);
     if (!img) {
-        c->err |= FN(vgGetError, unsigned (*)(void))();
+        c->err |= 13u | FN(vgGetError, unsigned (*)(void))();
         return;
     }
     uint32_t stride = w * 4u;
@@ -426,7 +426,7 @@ static void qr_vg_blit_strip(void *vctx, int x, int y, unsigned w, unsigned h, c
 static struct {
     uintptr_t surface;
     unsigned kind,dev,target,w,h;
-    int x,y,width,height;
+    QrmRect box;
     bool erase;
 } qr_rect;
 #endif
@@ -453,25 +453,29 @@ static void paint_qr(FxNativeDisplay *d) {
     unsigned before = FN(vgGetError, unsigned (*)(void))();
     z5_or(&LOG(VG_BEFORE), before);
     if (!before) {
-        int16_t vis[4] = {0, 0, 0, 0};
-        bool has_vis = (FN(native_graphics_backing_rectangle, uint32_t (*)(uint32_t, uint32_t, uint32_t, void *))
-                            (device, kind, target, vis) & 1u) != 0u;
-        QrmRect vrect;
-        if (!qrm_intersect_viewport((int)d->width, (int)d->height, has_vis, vis, &vrect)) {
-            d->error = 15u;
-            FN(native_graphics_release, void (*)(void))();
-            return;
-        }
-        bool full_modal = (info != NULL) && (vrect.w >= QRM_VIS_W) && (vrect.h >= QRM_VIS_H);
-        int ox = vrect.x;
-        int oy = vrect.y;
-        int vw = vrect.w;
-        int vh = vrect.h;
-        if (full_modal) {
-            ox = vrect.x + (vrect.w - QRM_VIS_W) / 2;
-            oy = vrect.y + (vrect.h - QRM_VIS_H) / 2;
-            vw = QRM_VIS_W;
-            vh = QRM_VIS_H;
+        QrmRect vrect={0};
+#ifdef Z5_V060
+        bool same=qr_rect.surface==(uintptr_t)d->surface && qr_rect.kind==kind &&
+                  qr_rect.dev==device && qr_rect.target==target &&
+                  qr_rect.w==d->width && qr_rect.h==d->height;
+        if (qr_rect.erase) {
+            /* A collapsing viewport must not veto clearing the last frame. */
+            if (!same) {
+                FN(native_graphics_release, void (*)(void))();
+                return;
+            }
+            vrect=qr_rect.box;
+        } else
+#endif
+        {
+            int16_t vis[4]={0};
+            bool visible=(FN(native_graphics_backing_rectangle,
+                uint32_t (*)(uint32_t,uint32_t,uint32_t,void *))(device,kind,target,vis)&1u)!=0;
+            if (!qrm_modal_rect((int)d->width,(int)d->height,visible,vis,&vrect)) {
+                d->error=15u;
+                FN(native_graphics_release, void (*)(void))();
+                return;
+            }
         }
 
         const unsigned keys[]   = {0x1131, 0x1100, 0x1101, 0x1102, 0x1103, 0x1104, 0x1105, 0x1130, 0x1170};
@@ -490,26 +494,22 @@ static void paint_qr(FxNativeDisplay *d) {
         QrVgCtx ctx;
         memset(&ctx, 0, sizeof(ctx));
         ctx.d = d;
-        ctx.ox = ox;
-        ctx.oy = oy;
-        ctx.vw = vw;
-        ctx.vh = vh;
+        ctx.ox=vrect.x;
+        ctx.oy=vrect.y;
+        ctx.vw=vrect.w;
+        ctx.vh=vrect.h;
 #ifdef Z5_V060
-        if (qr_rect.erase) {
-            if (qr_rect.surface==(uintptr_t)d->surface && qr_rect.kind==kind &&
-                qr_rect.dev==device && qr_rect.target==target &&
-                qr_rect.w==d->width && qr_rect.h==d->height) {
-                FN(vgSeti,void (*)(unsigned,unsigned))(0x1104,0x2000); /* VG_BLEND_SRC */
-                ctx.ox=qr_rect.x;
-                ctx.oy=qr_rect.y;
-                qr_vg_fill_rect(&ctx,0,0,qr_rect.width,qr_rect.height,0);
-            }
-            goto restore_vg;
+        if (qrm_clear_previous(same,qr_rect.erase,qr_rect.box,vrect)) {
+            FN(vgSeti,void (*)(unsigned,unsigned))(0x1104,0x2000); /* VG_BLEND_SRC */
+            qr_vg_fill_rect(&ctx,qr_rect.box.x-ctx.ox,qr_rect.box.y-ctx.oy,
+                            qr_rect.box.w,qr_rect.box.h,0);
+            FN(vgSeti,void (*)(unsigned,unsigned))(0x1104,0x2001);
         }
+        if (qr_rect.erase) goto restore_vg;
         qr_rect.surface=(uintptr_t)d->surface;
         qr_rect.kind=kind; qr_rect.dev=device; qr_rect.target=target;
         qr_rect.w=d->width; qr_rect.h=d->height;
-        qr_rect.x=ox; qr_rect.y=oy; qr_rect.width=vw; qr_rect.height=vh;
+        qr_rect.box=vrect;
 #endif
         ctx.path = fx_native_vg_create_path(z5_display.vgCreatePath);
         ctx.paint_black = FN(vgCreatePaint, uint32_t (*)(void))();
@@ -520,14 +520,11 @@ static void paint_qr(FxNativeDisplay *d) {
             ctx.old_paint = FN(vgGetPaint, uint32_t (*)(uint32_t))(2u);
         }
 
-        if (full_modal) {
+        /* Never paint the matte/white quiet zone without usable dark ink. */
+        if (!ctx.path || !ctx.paint_black || !info) ctx.err=13u;
+        else {
             const QrmBackend bk = { qr_vg_fill_rect, qr_vg_blit_strip, qr_vg_draw_qr };
             qrm_render_card(&bk, &ctx, m, info, qr_strip_rgba);
-        } else {
-            int sz = (vw < vh ? vw : vh) - 16;
-            if (sz > 278) sz = 278;
-            qr_vg_fill_rect(&ctx, 0, 0, vw, vh, 0x0D0D0EFFu);
-            if (sz >= 80) qr_vg_draw_qr(&ctx, (vw - sz) / 2, (vh - sz) / 2, sz, m);
         }
         d->error |= ctx.err;
 
