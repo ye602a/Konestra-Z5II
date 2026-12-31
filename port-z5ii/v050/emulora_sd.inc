@@ -128,6 +128,14 @@ __attribute__((noinline)) bool ux_load_lut(void) {
                 result=em_read(path);
             }
             if (result) continue;
+#ifdef Z5_V060
+            bool channel=n==3 && em_upper(file[0])=='C' && file[1]=='0' &&
+                         file[2]>='1' && file[2]<='9';
+            if (channel && !em_channel) {
+                em_channel=af_alloc(NULL,EM_CURVES*sizeof *em_channel);
+                if (!em_channel) break; /* close directory and reject incomplete catalogue */
+            }
+#endif
             unsigned j=em.count;
             while (j && em_before(file,em_names[j-1])) {
                 memcpy(em_names[j],em_names[j-1],EM_NAME);
@@ -145,8 +153,7 @@ __attribute__((noinline)) bool ux_load_lut(void) {
                 memcpy(em_aliases[j],short_name,alt+4);
             else em_aliases[j][0]=0;
             if (j==0) ux.custom=em_stage.table;
-            if (n==3 && em_upper(file[0])=='C' && file[1]=='0' &&
-                file[2]>='1' && file[2]<='9') em_channel[file[2]-'1']=em_stage.table;
+            if (channel) em_channel[file[2]-'1']=em_stage.table;
             em_from_dir=true;
 #else
             *ux_recipe(j)=em_stage.table;

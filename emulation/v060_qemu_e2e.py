@@ -72,7 +72,7 @@ def pool(q) -> int:
     return value
 
 
-def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Path, tag: str) -> dict:
+def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Path, tag: str, *, bottom=False) -> dict:
     """Capture a stable frozen QEMU scanout frame and save crisp 960x640 LCD crop."""
     raw_png = raw_dir / f"{tag}_raw.png"
     deadline = time.monotonic() + 18.0
@@ -94,7 +94,9 @@ def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Pat
         im = im.convert("RGB")
         # Z5II scanout is 1280x960 with the native 960x640 LCD menu centered at (160,160)-(1120,800)
         if im.size == (1280, 960):
-            lcd = im.crop((160, 160, 1120, 800))
+            # The native PC strip hugs the bottom of the EVF canvas.
+            top = 320 if bottom else 160
+            lcd = im.crop((160, top, 1120, top + 640))
         else:
             lcd = im.resize((960, 640), Image.Resampling.LANCZOS)
         lcd.save(out_png, format="PNG", optimize=True)
@@ -221,6 +223,8 @@ class V060Trial(zsp.Trial):
         super().__init__(args, manifest, files)
         self.v60_mode = mode
         self.shot_prefix = shot_prefix
+        if shot_prefix=="film-shortcut":
+            self.landscape=True
         self.no_hif = "FENESTRA/FONT_V060.HIF" not in files
         self.initial_rx = 0
         self.stocks = {name:files["FENESTRA/EMULORA/"+name] for _, name in STOCKS}
@@ -290,6 +294,8 @@ class V060Trial(zsp.Trial):
             f"-DAF_LOG={af_log}",
             f"-DSTOCK={word:#x}",
         ]
+        if self.shot_prefix=="film-shortcut":
+            defines.append(f"-DFILM_UI_DELTA={symbols['film_ui']-base_sym}")
         if self.v60_mode==10:
             defines.extend([f"-DUX_ROUTE_DELTA={symbols['ux_route']-base_sym}",
                             f"-DSTATS_DELTA={symbols['ux_preview_stats']-base_sym}"])
@@ -313,7 +319,7 @@ class V060Trial(zsp.Trial):
         site = image.index(sig, start + 4096, start + 12288) + 8
         struct.pack_into("<I", image, site, 0x94000000 | (((start - site) // 4) & 0x3FFFFFF))
         image[start : start + len(blob)] = blob
-        if self.v60_mode in (1, 7, 9, 10):
+        if self.v60_mode in (1, 7, 9, 10) or self.shot_prefix=="film-shortcut":
             struct.pack_into("<I", image, start + 0x1004, 0x14000000 | ((-4096 // 4) & 0x3FFFFFF))
         images["eg"] = bytes(image)
         print(f"  [FIXTURE] mode={self.v60_mode} len={len(blob)} sha={sha(blob)[:12]}", flush=True)
@@ -344,8 +350,8 @@ class V060Trial(zsp.Trial):
         ensure(self.key(q, stats, ""), "MCU startup")
         dev = self.args.profile == "v060-dev"
         home, child = stock.MAIN, stock.HELLO
-        # Child row counts for v0.6.0: AF=14, Emulora=8, Viewfinder=6, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
-        pages = (14, 8, 6, 9, 5, 0, 6, 15)
+        # Child row counts for v0.6.0: AF=14, Emulora=9, Viewfinder=6, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
+        pages = (14, 9, 6, 9, 5, 0, 6, 15)
         state = {}
 
         def tap(key: str):
@@ -462,9 +468,118 @@ class V060Trial(zsp.Trial):
             self._run_dev_cold(q, stats)
         elif self.v60_mode == 8:
             self._run_low_boot(q,stats,diag)
+        elif self.shot_prefix == "film-shortcut":
+            self._run_film(q, stats)
         elif self.v60_mode in (5,6):
             self._run_native(q,stats)
         return []
+
+    def _run_film(self, q, stats):
+        tap, view, _ = self._nav_helpers(q, stats)
+        sym = {k: self.port+v for k, v in self.meta["slim"].items()}
+        original = 0xa02848360
+        slots = (0xa0345fd48, 0xa0345fe40)
+        native = q.words(original, 20)
+        word = lambda a: q.words(a, 1)[0]
+        ptr = lambda a: menu.ptr(q.words(a, 2))
+        page = lambda: native_menu.page_state(q, True).get("id")
+        ui = lambda: q.words(sym["film_ui"], 3)
+        draft = lambda: word(sym["film_draft"])
+        stock_pc = lambda: word(0xa0346cb20)
+        mail = lambda: q.words(boot.CTRL + 0x7c0, 5)
+        captures = {}
+
+        def wait(check, label, seconds=10):
+            deadline = time.monotonic()+seconds
+            while time.monotonic()<deadline and not stats.first_error and not stats.stops:
+                if check():
+                    return
+                time.sleep(.14)
+            raise RuntimeError(f"{label}: page={page()} ui={ui()} stock={stock_pc()} "
+                               f"mail={mail()} draft={draft()} fault={stats.first_error}")
+
+        def shot(tag, bottom=False):
+            time.sleep(.6)
+            f = save_960x640(self.scanout, self.live, SHOT_DIR/(tag+".png"), self.folder, tag,
+                             bottom=bottom)
+            captures[tag] = dict(sha=f["sha256"], page=page(), state=ui(), draft=draft(),
+                                 stock=stock_pc(), pool=pool(q))
+            print("  [PC]", tag, captures[tag], flush=True)
+            ensure(pool(q)>FLOOR, "film UI pool floor")
+
+        def enter_i():
+            wait(lambda: page()==stock.PREVIEW, "LV ready")
+            for _ in range(3):
+                tap("i")
+                time.sleep(1)
+                if page()==1663:
+                    break
+            wait(lambda: page()==1663, "i-menu PC")
+            tap("ok")
+
+        def tap_wait(key, check, label, seconds=10):
+            for _ in range(3):
+                tap(key)
+                deadline = time.monotonic() + min(3.5, seconds)
+                while time.monotonic() < deadline and not stats.first_error and not stats.stops:
+                    if check():
+                        return
+                    time.sleep(.14)
+            wait(check, label, seconds)
+
+        self.args.hold_ms = 420
+        for s in self.plan[:2]:
+            view(s.name, s.key, s.page, s.row)
+        tap("half")
+        wait(lambda: page()==stock.PREVIEW, "exit APPMENU")
+        time.sleep(1)
+        ensure(all(ptr(a)==sym["pc_proxy"] for a in slots), "controllers not armed")
+        enter_i()
+        wait(lambda: ui()==[1,2,0] and draft()==0x30000 and not stock_pc(), "i to film")
+        shot("01_film")
+        tap_wait("right", lambda: draft()==0x30001 and word(sym["film_ready"])==2, "Portra LV table")
+        shot("02_portra")
+        tap_wait("down", lambda: ui()[2]==1, "row 1")
+        tap_wait("down", lambda: ui()[2]==2, "strength row")
+        tap_wait("right", lambda: draft()==0x30021, "80 percent")
+        shot("03_strength")
+        ensure(len({f["sha"] for f in captures.values()})==3, "unchanged scanout")
+        tap("ok")
+        wait(lambda: page()==stock.PREVIEW and q.words(sym["ux"]+4,4)==[0,0,1,1], "save")
+        enter_i()
+        wait(lambda: draft()==0x30021, "saved draft")
+        tap_wait("right", lambda: draft()!=0x30021, "edit before MENU")
+        tap("menu")
+        wait(lambda: not draft() and page()==stock.PREVIEW, "MENU")
+        enter_i()
+        wait(lambda: draft()==0x30021, "MENU rollback")
+        tap_wait("right", lambda: draft()!=0x30021, "edit before half")
+        tap("half")
+        wait(lambda: not draft() and page()==stock.PREVIEW, "half-release")
+        enter_i()
+        wait(lambda: draft()==0x30021, "half rollback")
+        tap_wait("up", lambda: ui()[2]==6, "stock choice")
+        shot("04_native_choice")
+        tap("ok")
+        wait(lambda: stock_pc()==1 and not draft(), "native escape")
+        shot("05_nikon", bottom=True)
+        tap("half")
+        # Fixture posts SW1/800 after observing the stock exit.
+        wait(lambda: mail()[2] and draft()==0x30021, "physical PC reentry", 18)
+        shot("06_physical")
+        tap_wait("up", lambda: ui()[2]==6, "up before eject")
+        tap("up")
+        wait(lambda: mail()[0]==27 and word(self.base+8)==1, "hot eject", 25)
+        ensure(mail()[3:]==[2,0x7d5a] and word(self.base+56)==1 and not any(ui()[:2]) and
+               not draft() and all(ptr(a)==original for a in slots) and
+               q.words(original,20)==native, "stock pointers, disarm and detach")
+        shot("07_eject")
+        enter_i()
+        wait(lambda: stock_pc()==1, "native PC after eject")
+        shot("08_ejected_nikon", bottom=True)
+        tap("half")
+        wait(lambda: page()==stock.PREVIEW, "exit Nikon")
+        self.summary.update(frames=captures, eject=mail(), slots=[ptr(a) for a in slots])
 
     def _run_r1(self, q, diag, log):
         # Use the FX11 SLIM predicate, including the live menu callback.
@@ -581,7 +696,7 @@ class V060Trial(zsp.Trial):
         tap("ok")  # toggle Live Film Preview W_PILL ON
         time.sleep(0.7)
         save_960x640(self.scanout, self.live, SHOT_DIR / "03_v060_emulora_zh.png", self.folder, "emulora")
-        move(stock.HELLO, 7, 1)
+        move(stock.HELLO, 8, 1)
         time.sleep(0.4)
         save_960x640(self.scanout,self.live,SHOT_DIR/"21_emulora_back.png",self.folder,"film_back")
         move(stock.HELLO,1,1)
@@ -1003,7 +1118,7 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,4))
     if mode in (4,5,6):
         files["FENESTRA/UX.CFG"]=with_crc(struct.pack("<4sII16x",b"UX62",2,100 if name=="r3-dev" else 96 if mode==4 else 4))
-        files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",1,mode==4,mode!=4,0))
+        files["FENESTRA/V060.CFG"]=with_crc(struct.pack("<4sI5xBBB",b"KV60",3 if name=="film-shortcut" else 1,mode==4 or name=="film-shortcut",mode!=4,0))
     run_args = argparse.Namespace(
         p0=args.p0, li=args.li, qemu=args.qemu, lab=args.lab,
         profile=profile, m1_profile=profile, case=name,
@@ -1036,6 +1151,12 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
            d["li_units"] == 13369 and d["shell_banner"], f"QEMU guest fault in {name}")
 
     disk_path = reuse_disk[0] if reuse_disk is not None else created_disk["card"][0]
+    if name=="film-shortcut":
+        cfg = read_exfat_fenestra_files(disk_path).get("EMULORA.CFG", b"")
+        expect = with_crc(struct.pack("<4sIIII", b"EM52", 2, 4, 0x2011,
+                                      zlib.crc32(b"02_Portra400.2A")))
+        ensure(cfg==expect, f"EM52 readback {cfg.hex()} != {expect.hex()}")
+        trial.summary["film_cfg"]=cfg.hex()
     if mode == 1:
         # Verify UX.CFG v2 (32 B) and V060.CFG (20 B) written cleanly on exFAT!
         fen_files = read_exfat_fenestra_files(disk_path)
@@ -1075,14 +1196,19 @@ def main() -> int:
     for name, env in (("p0", "Z5II_P0"), ("li", "LI"), ("qemu", "QEMU"), ("lab", "LAB"), ("subject-dir", "SB_DUAL")):
         cli.add_argument("--" + name, type=Path, default=Path(os.environ[env]) if os.environ.get(env) else None)
     cli.add_argument("--cfexpress",action="store_true")
-    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2", "r1", "r3", "r3-dev", "r3-swap"), default="all")
+    cli.add_argument("--only", choices=("all", "ui", "af", "dev", "native", "grid", "nofont", "low", "native-f2", "r1", "r3", "r3-dev", "r3-swap", "film"), default="all")
     args = cli.parse_args()
     for req in ("p0", "li", "qemu", "lab", "subject_dir"):
+        if req=="subject_dir" and args.only=="film":
+            continue
         ensure(getattr(args, req) is not None, f"missing required path argument/env: {req}")
 
     results = {}
+    global SHOT_DIR
+    if args.only=="film":
+        SHOT_DIR = ROOT / "build" / "qemu_shots_w2_pcui"
+        results["film"],_=run_one(args,"v060-dev",5,"film-shortcut",False)
     if args.only.startswith("r3"):
-        global SHOT_DIR
         SHOT_DIR = ROOT / "build" / "qemu_shots_r3"
         SHOT_DIR.mkdir(parents=True,exist_ok=True)
         if args.only!="r3-dev":

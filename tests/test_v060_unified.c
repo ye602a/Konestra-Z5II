@@ -163,13 +163,14 @@ static void test_menu_ui_and_help(void) {
     CHECK(!strcmp(home[V060_W_WIRELESS].label_en,"Wireless Transfer") &&
           !strcmp(wd[0].label_zh,"无线快传") && !strcmp(wd[0].label_en,"Wireless Transfer") &&
           !strcmp(wd[7].label_zh,"立即停止") && !strcmp(wd[7].label_en,"Stop Transfer"),"transfer names");
-    CHECK(v060_page_row_count(V060_W_COLOR)==8 &&
-          v060_page_rows(V060_W_COLOR)[7].help_id==V060_H_BACK,"E3 removed, Back is last");
+    CHECK(v060_page_row_count(V060_W_COLOR)==9 &&
+          v060_page_rows(V060_W_COLOR)[7].help_id==V060_H_COLOR_SHORTCUT &&
+          v060_page_rows(V060_W_COLOR)[8].help_id==V060_H_BACK,"E3 removed, Back is last");
     V060State st={0};
     CHECK(v060_page_row_count(V060_W_DEV)==15 && v060_row_is_gray(V060_W_DEV,13,&st) &&
           v060_page_rows(V060_W_DEV)[13].help_id==V060_H_DEV_AT &&
           !v060_row_is_gray(V060_W_DEV,14,&st),"read-only AT row then Back");
-    CHECK(V060_HELP_COUNT == 51, "exact 51 bilingual help notes");
+    CHECK(V060_HELP_COUNT == 52, "exact 52 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
     /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN */
@@ -346,12 +347,12 @@ static uint32_t mock_hl_rescale(int32_t unit, HlFraction *f) {
 
 static void test_community_unlocks(void) {
     for (unsigned i=0;i<=4;i++) {
-        V060ExtraCfg ex={.magic=V060_EXTRA_MAGIC,.version=2,.guides=i,.grid9=1,.longexp=4};
+        V060ExtraCfg ex={.magic=V060_EXTRA_MAGIC,.version=2,.shortcut=i,.grid9=1,.longexp=4};
         ex.crc32=unlocks_crc32(&ex,sizeof ex-4u);
         V060ExtraCfg bad=ex;
-        bad.guides^=1u;
+        bad.shortcut^=1u;
         CHECK(!v060_extra_decode(&bad),"R3 guides byte covered by CRC");
-        CHECK(v060_extra_decode(&ex) && !ex.guides && ex.grid9 && ex.longexp==4,
+        CHECK(v060_extra_decode(&ex) && !ex.shortcut && ex.grid9 && ex.longexp==4,
               "R3 V060.CFG ignored guides, preserved grid and exposure");
     }
     /* UX.CFG v1 -> v2 lossless upgrade + CRC validation */

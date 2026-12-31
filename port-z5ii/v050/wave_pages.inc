@@ -102,6 +102,36 @@ static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOpti
     default: return wave_value(zh,action,mode,v,name);
     }
 }
+#include "../v060/film_shortcut.h"
+/* The two private menus use at most 15 rows. Reserve the following
+ * dynamic labels exclusively for the shortcut's native text objects. */
+bool film_labels(unsigned d,unsigned row,const char *name) {
+    if (!ui || !installed || stopped()) return false;
+    if (!d) return true;
+    bool zh=chinese() && v060_font_online();
+    EmuOptions v=em_unpack(d);
+    const unsigned base=LABEL_ROW+FILM_LABEL;
+    label(base,zh ? "Emulora 物理胶片":"Emulora Film");
+    static const unsigned char actions[]={UX_ACT_RECIPE,UX_ACT_PREVIEW,UX_ACT_STRENGTH,
+                                         UX_ACT_TONE,UX_ACT_WARMTH,UX_ACT_PC_ENTRY};
+    for (unsigned i=0;i<FILM_ROWS;i++) {
+        char line[TITLE_MAX];
+        unsigned n=append(line,0,i==row ? ">  ":"");
+        if (i==FILM_NIKON) append(line,n,zh ? "原厂优化校准":"Stock Picture Controls");
+        else {
+            unsigned action=actions[i];
+            append(line,n,i==FILM_STOCK && zh ? "物理胶片":wave_control(zh,action));
+            const char *value=wave_value(zh,action,0,v,name);
+            if (i==FILM_PREVIEW) value=d&FILM_ON ? "ON":"OFF";
+            if (i==FILM_POLICY) value=film_policy(d)==0 ? (zh ? "全局生效":"All PCs"):
+                                       film_policy(d)==1 ? (zh ? "仅自然":"Neutral only"):"C1-C9";
+            label(base+FILM_LINES+i,value);
+        }
+        label(base+1+i,line);
+    }
+    label(base+1+FILM_ROWS,zh ? "左右调整   OK 保存   半按取消":"L/R   OK Save   Half press Cancel");
+    return true;
+}
 static __attribute__((noinline)) void wave_descriptors(FxNativeMenu *m,unsigned page) {
     v060_apply_page_descriptors((V060NativeRow *)m->rows,
                                 (V060NativeEvent (*)[V060_NATIVE_EVENTS])m->handlers,
@@ -221,6 +251,7 @@ static void wave_widgets(FxNativePage *page) {
                 if (action==UX_ACT_BATT_HUD) wave_row(page,i,!!(mode&UX_BATT_HUD));
 #ifdef Z5_V060
                 else if (action==UX_ACT_FOCAL_HUD) wave_row(page,i,!!(mode&UX_FOCAL_HUD));
+                else if (action==UX_ACT_SHORTCUT) wave_row(page,i,ec->shortcut!=0u);
                 else if (action==UX_ACT_GRID9) wave_row(page,i,ec->grid9!=0u);
                 else if (action==UX_ACT_USBC) wave_row(page,i,uc->usb_c_unlock!=0u);
                 else if (action==UX_ACT_FN3) wave_row(page,i,uc->fn3_action!=0u);

@@ -50,7 +50,18 @@ static bool ux_atomic_save(const char *path_in,const char *tmp_in,unsigned tmp_l
     *committed=true;
     return ux_verify(path,data,size);
 }
+static bool film_save(unsigned mode,EmuOptions v,bool *committed) {
+    EmuConfig ec=em_encode(v,mode,em.key[v.index],zsp_crc);
+    ec.version=2;
+    ec.options|=(film_pending_policy()+1u)<<13;
+    ec.crc=zsp_crc((const uint8_t *)&ec,sizeof ec-4);
+    bool ok=ux_atomic_save("A:\\FENESTRA\\EMULORA.CFG","A:\\FENESTRA\\EMULORA.TMP",
+                           sizeof("A:\\FENESTRA\\EMULORA.TMP")-1u,(const uint8_t *)&ec,sizeof ec,committed);
+    if (*committed) film_restore_policy(film_pending_policy()+1u);
+    return ok;
+}
 #endif
+#ifndef Z5_V060
 static bool ux_save(unsigned mode,EmuOptions v,bool film,bool *committed) {
     UxConfig cfg={UX_MAGIC,UX_CFG_VERSION,mode,0};
     cfg.crc=zsp_crc((const uint8_t *)&cfg,12);
@@ -78,6 +89,7 @@ static bool ux_save(unsigned mode,EmuOptions v,bool film,bool *committed) {
     *committed=true;
     return ux_verify(path,data,size);
 }
+#endif
 static void ux_restore_cfg(void) {
 #ifdef Z5_V060
     EmuConfig ec;
@@ -94,6 +106,7 @@ static void ux_restore_cfg(void) {
         mode&=~(unsigned)EM_SWITCH;
         if (!rc && em_config_ok(&ec,n,zsp_crc)) {
             EmuOptions v=em_unpack_wire(ec.options);
+            film_restore_policy(ec.options>>13);
             mode|=ec.flags;
             unsigned i=0;
             while (i<em.count && em.key[i]!=ec.name_crc) i++;
@@ -122,15 +135,16 @@ static void ux_tick(void) {
     unsigned action=request-1,mode=ux_mode();
     EmuOptions v=em_unpack(ux_options());
     int kind=v060_cfg_step_action(action,&mode,&v);
+    bool recipe=action==UX_ACT_RECIPE || action==UX_ACT_FILM_SAVE;
     bool committed=false;
     unsigned error=1;
     if (ticket() && m3_lock(true)) {
         if (!ux.valid && ((mode&UX_LUT) || action==UX_ACT_RECIPE)) error=2;
         else if (!ux_power()) error=4;
-        else if (action==UX_ACT_RECIPE && em.count && !em_demand_load(v.index)) error=2;
+        else if (recipe && !em_demand_load(v.index)) error=2;
         else {
             bool saved=false;
-            if (kind==1) saved=ux_save(mode,v,true,&committed);
+            if (kind==1) saved=film_save(mode,v,&committed);
             else if (kind==2) saved=v060_cfg_save_extra(&committed);
             else saved=v060_cfg_save_ux2(mode,&committed);
             if (saved) error=0;
@@ -142,7 +156,7 @@ static void ux_tick(void) {
     if (committed && ticket()) {
         /* Do not expose a half-read (or failed-save) recipe. The ISP
          * never spins. Existing readers finish before the 794-byte copy. */
-        if (action==UX_ACT_RECIPE) {
+        if (recipe) {
             atomic_store(&em_writer,1);
             for (unsigned tries=0;atomic_load(&af_preview_refs);tries++) {
                 if (tries>=50 || !ticket() || fx_port_task_delay_ticks(1)!=FX_OK) {

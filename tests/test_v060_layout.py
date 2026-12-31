@@ -448,7 +448,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
 
     help_src = (ROOT / "port-z5ii/v060/v060_menu_help.inc").read_text(encoding="utf-8")
     notes = re.findall(r'V060_HELP\((\w+),\s+u"([^"]+)",\s+"([^"]+)"\)', help_src)
-    require(len(notes) == 51, "bilingual help list incomplete")
+    require(len(notes) == 52, "bilingual help list incomplete")
     for name, zh, en in notes:
         for text, cmap in ((zh, f2_cps | u47_cps), (en, f2_cps)):
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
@@ -484,7 +484,7 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
     if missing:
         chars = "".join(chr(c) for c in missing)
         raise AssertionError(f"Missing {len(missing)} glyphs in F2+U47: {chars} ({[hex(c) for c in missing]})")
-    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+51-help chars, "
+    print(f"  [OK] Glyph coverage: {len(ui_chars)} unique non-ASCII UI+52-help chars, "
           f"0 missing (F2={len(f2_cps)} + U47={len(u47_cps)} = {len(covered)}, 0 overlap)")
 
 

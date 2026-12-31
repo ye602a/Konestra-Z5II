@@ -106,6 +106,10 @@ V060_HELP(COLOR_HIDE_C20,
     u"隐藏尼康菜单与 i 菜单中 20\n个预设创意优化校准，缩短滚\n动列表，方便快速切换常用与\n自定义配方。不修改已拍照片。",
     "Hide the 20 preset Creative Picture\nControls from menus and i-menu for\nfaster browsing. Non-destructive and\nreverts on card removal.")
 
+V060_HELP(COLOR_SHORTCUT,
+    u"用优化校准按钮或 i 菜单选择\nEmulora 物理胶片。上下选项，\n左右调整，OK 保存，半按取消。\n选择原厂优化校准可使用原菜单。",
+    "Open Emulora with the Picture Control\nbutton or i menu. Up/down selects a row.\nLeft/right changes it. OK saves. Half\npress cancels. Select Stock Picture\nControls to use the native strip.")
+
 /* Subpage 2: W_SHOOT (Viewfinder & Display) */
 V060_HELP(SHOOT_BATT,
     u"在拍照取景画面角落叠加 1%\n精准电池电量数字百分比（外\n接供电时同步标示）。\n默认关闭，不占用录像或回放\n画面。",

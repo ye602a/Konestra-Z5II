@@ -63,6 +63,10 @@ static void v060_extra_defaults(V060ExtraCfg *c) {
 static UxUnlocksCfg v60_pending_unlocks;
 static V060ExtraCfg v60_pending_extra;
 
+static void film_restore_policy(unsigned tag) {
+    if (tag) v60.extra_cfg.pc_entry=(uint8_t)(tag-1);
+}
+static unsigned film_pending_policy(void) { return v60_pending_extra.pc_entry; }
 static unsigned v060_bind(void) { return v60.extra_cfg.pc_entry==2; }
 static void v060_grid_load(void);
 static void v060_cfg_restore_all(unsigned *mode_io) {
@@ -138,9 +142,19 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
         v_io->bind ^= 1u;
         return 1;
 
+    case UX_ACT_FILM_SAVE: {
+        unsigned d=film_commit;
+        *mode_io=(*mode_io&~(unsigned)UX_LUT) | (d&FILM_ON ? UX_LUT:0);
+        *v_io=em_unpack(d);
+        v60_pending_extra.pc_entry=(uint8_t)film_policy(d);
+        return 1;
+    }
     case UX_ACT_PC_ENTRY:
         v60_pending_extra.pc_entry = (uint8_t)((v60_pending_extra.pc_entry + 1u) % 3u);
         v_io->bind = (v60_pending_extra.pc_entry == 2u) ? 1u : 0u;
+        return 1;
+    case UX_ACT_SHORTCUT:
+        v60_pending_extra.shortcut ^= 1u;
         return 2;
     case UX_ACT_GRID9:
         v60_pending_extra.grid9 ^= 1u;
@@ -292,6 +306,7 @@ static void v060_sync_gates(void) {
     unlocks_gate_set_quiesced(&v60.gate, !ux_live());
 
     v60.policy=v60.extra_cfg.pc_entry;
+    film_enabled=v60.extra_cfg.shortcut;
     if (v60.unlocks_cfg.focus_box_color!=F2_AF_COLOR_CYAN) {
         v60_gui_lock();
         focus_box_restore(&v60.fbox);
@@ -664,6 +679,7 @@ static void v060_supervisor_tick(void) {
         z5_add(W(0x688),255);
     }
     vf_start();
+    pc_tick();
     v060_native_tick();
     v060_wolf_tick();
     /* 1. Consume Fn1+Fn2 virtual Fn3 shortcut action */
@@ -710,6 +726,7 @@ static void v060_drain(void) {
     live.standby_or_off=1;
     le_z5ii_bridge_drain(&v60.le_bridge,&live);
     v60_gui_lock();
+    pc_install(false);
     focus_box_restore(&v60.fbox);
     v60_gui_unlock();
 }
@@ -741,6 +758,7 @@ static void v060_shutdown_retire(void) {
 
 /* Called under GUI mutex inside v050_unpublish() when all pages (incl. Page 7) are dormant! */
 bool v060_gui_on_unpublish(void) {
+    if (atomic_load(&film_ui.slot)) return false;
     if (!grid9_unpublish(&v60.grid9)) return false;
     atomic_store(&v60.font_online,0);
     if (font_v060_withdraw(1)) atomic_store(PTR(V60_CTRL_FONT_U47),0);
