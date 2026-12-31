@@ -473,19 +473,14 @@ static inline void wd_parse_wifi_cfg(const char *buf, size_t len, WdWifiCfg *cfg
     }
 }
 
-/* R267 [C-1/C-2]: Real-HW production arbitration is STRICTLY passive BORROW-ONLY!
- * Real-HW builds NEVER mutate ctrlWM or power-cycle PMIC rails (eliminates all stock
- * ctrlWM slot races and BT-rail risk 100% by construction!).
- * Returns:
- *   1 = BORROW  (!linux_suspended && wm_init != 0 && (wm_flags & 0x02) != 0)
- *   0 = BLOCKED (all other states -> WD_STATE_NO_WIFI; user enables Nikon stock Wi-Fi)
- */
+/* Passive decision remains valid for every model and the SD kill switch.
+ * Only the C120 v060 worker may acquire a fresh Wi-Fi lease below. */
 static inline uint32_t wd_radio_arbitrate(uint8_t wm_init, uint8_t wm_flags,
                                           bool linux_suspended, bool no_autowifi_flg) {
     (void)no_autowifi_flg;
     if (linux_suspended) return 0u;
     if (wm_init != 0u && (wm_flags & 0x02u) != 0u) return 1u; /* BORROW: stock Wi-Fi UP */
-    return 0u; /* BLOCKED: never mutate ctrlWM on physical Z5II! */
+    return 0u;
 }
 
 /* R266 [C-2]: Strict BORROW usability gate.
@@ -525,6 +520,117 @@ static inline bool wd_can_rail_off(bool rail_owner, uint32_t radio_owner,
            radio_off_ok &&
            ((wm_flags & 0x03u) == 0u);
 }
+
+#if defined(Z5_V060) && !defined(Z5_WD_QEMU_LOOPBACK)
+/* C 1.20 40d10dd4 copies 40 bytes. No BT, BD address, GATT or borrowed
+ * pointers. 40d11a04 substitutes stock AA/7 when country is NULL. */
+typedef struct {
+    uint8_t bt, wifi, pad[2];
+    uint32_t mode;
+    uint64_t country;
+    uint32_t regrev;
+    uint8_t phase, warm_bt, reserved[2];
+    uint64_t bd_addr;
+    uint8_t gatt, tail[7];
+} WdWmOn;
+_Static_assert(sizeof(WdWmOn)==40 && offsetof(WdWmOn,wifi)==1 &&
+               offsetof(WdWmOn,mode)==4 && offsetof(WdWmOn,country)==8 &&
+               offsetof(WdWmOn,regrev)==16 && offsetof(WdWmOn,phase)==20 &&
+               offsetof(WdWmOn,warm_bt)==21 && offsetof(WdWmOn,bd_addr)==24 &&
+               offsetof(WdWmOn,gatt)==32, "C120 ctrlWM request");
+
+typedef struct {
+    uint8_t rail, flags;
+    bool busy, stopping;
+} WdWmStatus;
+typedef struct {
+    bool rail_owner, radio_owner, sleep;
+} WdWmLease;
+enum { WD_WM_RAIL, WD_WM_ON, WD_WM_OFF };
+typedef enum { WD_WM_SKIPPED, WD_WM_FAILED, WD_WM_OK } WdWmResult;
+typedef struct {
+    WdWmStatus (*read)(void);
+    WdWmResult (*call)(unsigned command, const void *request);
+    void (*inhibit)(bool on);
+    bool (*cancelled)(void);
+} WdWmOps;
+
+/* Worker only. The ROM serializes dispatch, not the subsequent wait. A
+ * live callback slot or a stock power transition vetoes a new command. */
+static inline unsigned wd_wm_begin(WdWmLease *lease, const WdWmOps *ops,
+                                   bool passive, uint8_t phase) {
+    WdWmStatus s=ops->read();
+    if (s.stopping || ops->cancelled()) return 0;
+    unsigned borrow=wd_radio_arbitrate(s.rail,s.flags,false,passive);
+    if (!borrow && (passive || s.busy || (!s.rail && s.flags))) return 0;
+    ops->inhibit(true);
+    lease->sleep=true;
+    if (borrow) return borrow;
+    s=ops->read();
+    if (s.stopping || s.busy || (s.flags & 2) || ops->cancelled()) return 0;
+    if (!s.rail) {
+        const uint32_t on=0;
+        if (s.flags || ops->call(WD_WM_RAIL,&on)!=WD_WM_OK) return 0;
+        lease->rail_owner=true;
+    }
+    s=ops->read();
+    if (!s.rail || s.stopping || s.busy || (s.flags & 2) || ops->cancelled()) return 0;
+    const WdWmOn req={.wifi=1, .mode=1, .regrev=UINT32_MAX, .phase=phase};
+    WdWmResult result=ops->call(WD_WM_ON,&req);
+    if (result==WD_WM_SKIPPED) return 0;
+    s=ops->read();
+    /* 40d11adc also sets bit 1 on retry exhaustion. Clean up that partial
+     * start, but never treat it as usable without a positive sync result. */
+    lease->radio_owner=s.rail && (s.flags & 2);
+    return result==WD_WM_OK && lease->radio_owner && !s.stopping && !ops->cancelled() ? 2u : 0u;
+}
+
+/* KBOOT appends four MAC digits but generates a fresh WPA key each
+ * time. Distinguish default SSIDs so the phone cannot reuse a stale key.
+ * This public tag is unrelated to the random key and download token. */
+static inline void wd_ap_session_prefix(WdWifiCfg *cfg, uint32_t tag) {
+    static const char hex[]="0123456789ABCDEF";
+    static const char name[]="Z5II-";
+    for (unsigned i=0;i<sizeof name;i++)
+        if (cfg->ap_prefix[i]!=name[i]) return;
+    for (unsigned i=0;i<4;i++) cfg->ap_prefix[5+i]=hex[(tag>>(12-4*i))&15u];
+    cfg->ap_prefix[9]='-';
+    cfg->ap_prefix[10]=0;
+}
+
+/* KBOOT outputs a generated WPA key and 4-byte hex URL token. Reject its
+ * deterministic entropy-error sentinels before staging any photo. */
+static inline bool wd_ap_ready(uint32_t wifi, uint32_t ip, const char *ssid,
+                                const char *psk, const char *token) {
+    return wifi==1u && ip==0xc0a82a01u && ssid[0] && wd_strlen(ssid,33)<=32u &&
+           wd_strlen(psk,9)==8u && wd_strlen(token,9)==8u &&
+           wd_strcasecmp_ascii(psk,"7K4M9P2R") && wd_strcasecmp_ascii(token,"a1b2c3d4");
+}
+
+/* Fail closed on either missing Linux barrier. No radio command on
+ * standby/shutdown, even when the signal arrives between the two calls. */
+static inline bool wd_wm_end(WdWmLease *lease, const WdWmOps *ops,
+                             bool down, bool exited, bool fast) {
+    bool ok=true;
+    if (!fast && (lease->rail_owner || lease->radio_owner)) {
+        WdWmStatus s=ops->read();
+        ok=down && exited && !s.busy && !s.stopping;
+        if (ok && lease->radio_owner && s.rail && (s.flags & 2)) {
+            const uint8_t off[3]={0,1,0};
+            ok=ops->call(WD_WM_OFF,off)==WD_WM_OK;
+            s=ops->read();
+            ok=ok && !(s.flags & 2);
+        }
+        if (ok && lease->rail_owner && s.rail && !s.flags && !s.busy && !s.stopping) {
+            const uint32_t off=1;
+            ok=ops->call(WD_WM_RAIL,&off)==WD_WM_OK && !ops->read().rail;
+        }
+    }
+    if (lease->sleep) ops->inhibit(false);
+    *lease=(WdWmLease){0};
+    return ok;
+}
+#endif
 
 /* R265 [P0-2]: Active BORROW preemption check — when stock Wi-Fi drops (e.g. PC USB-C PTP plug-in
  * triggers native wm_radio_off/LaIfCtrl CMD[1]), immediately tear down kboot + share_mem!
@@ -690,36 +796,29 @@ static inline bool wd_resolve_playback_photo(const WdPbOps *ops, void *ctx,
     return wd_resolve_playback_key(ops, ctx, key, prefer_raw, out);
 }
 
-/* Format Stage-1 Wi-Fi QR string: WIFI:S:<ssid>;T:WPA;P:<psk>;; */
+/* Wi-Fi QR fields use the scanner escape rules. Never encode a truncated
+ * credential or emit an unterminated field when the buffer fills. */
 static inline unsigned wd_format_wifi_qr(char *dst, unsigned cap,
                                          const char *ssid, const char *psk) {
-    if (!dst || cap < 24 || !ssid || !psk) return 0;
-    static const char p1[] = "WIFI:S:", p2[] = ";T:WPA;P:", p3[] = ";;";
-    unsigned pos = 0;
-    for (unsigned i = 0; p1[i] && pos + 1 < cap; i++) dst[pos++] = p1[i];
+    if (!dst || !cap) return 0;
+    dst[0]=0;
+    if (!ssid || !ssid[0] || !psk || !psk[0]) return 0;
 #ifdef Z5_V060
-    for (unsigned i=0;ssid[i];i++) {
-        char ch=ssid[i];
-        if (pos+3>=cap) { dst[0]=0; return 0; }
-        if (ch=='\\' || ch==';' || ch==',' || ch==':' || ch=='"') dst[pos++]='\\';
-        dst[pos++]=ch;
-    }
+    const char *parts[]={"WIFI:T:WPA;S:",ssid,";P:",psk,";;"};
 #else
-    for (unsigned i = 0; ssid[i] && pos + 1 < cap; i++) dst[pos++] = ssid[i];
+    const char *parts[]={"WIFI:S:",ssid,";T:WPA;P:",psk,";;"};
 #endif
-    for (unsigned i = 0; p2[i] && pos + 1 < cap; i++) dst[pos++] = p2[i];
-#ifdef Z5_V060
-    for (unsigned i=0;psk[i];i++) {
-        char ch=psk[i];
-        if (pos+3>=cap) { dst[0]=0; return 0; }
-        if (ch=='\\' || ch==';' || ch==',' || ch==':' || ch=='"') dst[pos++]='\\';
-        dst[pos++]=ch;
+    unsigned pos=0;
+    for (unsigned i=0;i<5;i++) {
+        for (const char *p=parts[i];*p;p++) {
+            char c=*p;
+            bool esc=(i&1u) && (c=='\\' || c==';' || c==',' || c==':' || c=='"');
+            if ((unsigned char)c<32u || pos+1u+esc>=cap) { dst[0]=0; return 0; }
+            if (esc) dst[pos++]='\\';
+            dst[pos++]=c;
+        }
     }
-#else
-    for (unsigned i = 0; psk[i] && pos + 1 < cap; i++) dst[pos++] = psk[i];
-#endif
-    for (unsigned i = 0; p3[i] && pos + 1 < cap; i++) dst[pos++] = p3[i];
-    dst[pos] = '\0';
+    dst[pos]=0;
     return pos;
 }
 

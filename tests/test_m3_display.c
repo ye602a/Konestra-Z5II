@@ -125,7 +125,106 @@ static void viewports(void) {
     for (unsigned i=0;i<9;i++) assert(z5_scene_device(i)==(i==1 || i==2 || i==4));
 }
 
+#include <stdio.h>
+#ifndef Z5_V060
+#define Z5_V060 1
+#endif
+#define Z5_QR_MODAL_IMPL 1
+#include "v050/qr_modal_ui.h"
+#include "v050/wd_scan.h"
+#include "v050/qr_min.c"
+
+void *v060_qr_workspace(void) {
+    static unsigned char scratch[4][QR_MIN_MAX_SIZE][QR_MIN_MAX_SIZE];
+    return scratch;
+}
+
+static uint32_t pixels[480][720], first_card[480][720];
+static void fill(void *ctx,int x,int y,int w,int h,uint32_t color) {
+    QrmRect *box=ctx;
+    assert(x>=0 && y>=0 && x+w<=box->w && y+h<=box->h);
+    for (int row=y;row<y+h;row++)
+        for (int col=x;col<x+w;col++)
+            pixels[box->y+row][box->x+col]=color;
+}
+static void blit(void *ctx,int x,int y,unsigned w,unsigned h,const uint8_t *src) {
+    for (unsigned i=0;i<w*h;i++,src+=4)
+        fill(ctx,x+(int)(i%w),y+(int)(i/w),1,1,
+             (uint32_t)src[0]<<24 | (uint32_t)src[1]<<16 | (uint32_t)src[2]<<8 | src[3]);
+}
+static void draw_code(void *ctx,int x,int y,int sz,const QrMinMatrix *m) {
+    QrMinRect runs[QR_MIN_MAX_RECTS],bg;
+    int16_t scale;
+    unsigned count=qr_min_rle_rects_tight(m,x,y,sz,QRM_QR_QUIET_MOD,runs,QR_MIN_MAX_RECTS,&scale,&bg);
+    assert(count && scale>=6 && bg.w==(m->size+8)*scale);
+    fill(ctx,bg.x,bg.y,bg.w,bg.h,QRM_QR_MAT_RGBA);
+    for (unsigned i=0;i<count;i++) {
+        QrMinRect r=runs[i];
+        assert(r.x>=bg.x+4*scale && r.x+r.w<=bg.x+bg.w-4*scale);
+        assert(r.y>=bg.y+4*scale && r.y+r.h<=bg.y+bg.h-4*scale);
+        fill(ctx,r.x,r.y,r.w,r.h,0xffu);
+    }
+}
+static void modal(void) {
+    QrmRect box,next;
+    assert(qrm_modal_rect(1024,682,false,NULL,&box) && box.x==196 && box.y==130);
+    assert(qrm_modal_rect(720,480,false,NULL,&box) && box.x==44 && box.y==29);
+    assert(!qrm_modal_rect(720,480,true,(int16_t[]){0,0,600,400},&next));
+    assert(qrm_modal_rect(720,480,true,(int16_t[]){0,10,632,432},&next));
+    assert(qrm_dirty(1,1,1,0,0,0) && !qrm_dirty(1,1,1,1,1,1));
+    assert(qrm_dirty(1,2,1,1,1,1) && qrm_dirty(1,1,2,1,1,1));
+    assert(qrm_dirty(2,1,1,1,1,1) && !qrm_dirty(0,1,1,1,1,1));
+    uint64_t last_ok=0;
+    assert(qrm_accept_ok(&last_ok,100) && !qrm_accept_ok(&last_ok,120));
+    assert(qrm_accept_ok(&last_ok,350) && !qrm_accept_ok(&last_ok,367));
+    assert(qrm_find_gsf('_')>=0);
+    const QrmBackend backend={fill,blit,draw_code};
+    WdQrCardInfo card={.stage=1,.net_mode=3,.ip_be32=0xc0a82a01,.port=53317,
+        .has_s1=1,.has_s2=1,.ap_band=5,.ssid="Z5II-146A-41BC",.psk="P8G9JA4N",
+        .photo_name="DSC_4026.JPG",.pin="12345678"};
+    static uint8_t strip[QRM_STRIP_W*QRM_STRIP_H*4];
+    char buf[128];
+    QrMinMatrix codes[2];
+    assert(wd_format_wifi_qr(buf,sizeof buf,"a:,;\\\"","pass;word"));
+    assert(!strcmp(buf,"WIFI:T:WPA;S:a\\:\\,\\;\\\\\\\";P:pass\\;word;;"));
+    assert(!wd_format_wifi_qr(buf,20,card.ssid,card.psk) && !buf[0]);
+    assert(!wd_format_wifi_qr(buf,sizeof buf,"bad\nssid",card.psk));
+    assert(wd_format_wifi_qr(buf,sizeof buf,card.ssid,card.psk));
+    assert(!strcmp(buf,"WIFI:T:WPA;S:Z5II-146A-41BC;P:P8G9JA4N;;"));
+    assert(qr_min_encode_text(buf,QR_ECC_L,&codes[0]));
+    assert(wd_format_url_qr(buf,sizeof buf,card.ip_be32,card.port,"ce2169a0"));
+    assert(!strcmp(buf,"http://192.168.42.1:53317/?t=ce2169a0"));
+    assert(qr_min_encode_text(buf,QR_ECC_L,&codes[1]));
+    for (unsigned i=0;i<3;i++) {
+        card.stage=1+i%2;
+        qrm_render_card(&backend,&box,&codes[i%2],&card,strip);
+        if (!i) memcpy(first_card,pixels,sizeof pixels);
+        assert((memcmp(first_card,pixels,sizeof pixels)!=0)==(i==1));
+        const char *dump=getenv("Z5_QR_TEST_DUMP");
+        if (dump && i<2) {
+            char path[512];
+            assert(snprintf(path,sizeof path,"%s/qr%u.pgm",dump,i+1)<(int)sizeof path);
+            FILE *file=fopen(path,"wb");
+            assert(file);
+            fprintf(file,"P5\n720 480\n255\n");
+            for (unsigned y=0;y<480;y++)
+                for (unsigned x=0;x<720;x++) fputc(pixels[y][x]>>24,file);
+            assert(!fclose(file));
+        }
+    }
+    assert(!qrm_clear_previous(false,true,box,next) && !qrm_clear_previous(true,false,box,box));
+    assert(qrm_clear_previous(true,false,box,next));
+    fill(&box,0,0,box.w,box.h,0);
+    card.zh=1;
+    qrm_render_card(&backend,&next,&codes[0],&card,strip);
+    assert(qrm_clear_previous(true,true,next,next));
+    fill(&next,0,0,next.w,next.h,0);
+    for (unsigned y=0;y<480;y++)
+        for (unsigned x=0;x<720;x++) assert(!pixels[y][x]);
+}
+
 int main(void) {
+    modal();
     viewports();
     static FxSceneStore store;
     static FxSceneCommand pages[2][FX_SCENE_COMMANDS];
