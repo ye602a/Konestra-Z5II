@@ -401,7 +401,12 @@ static void emit_vg_a8_cmd(Le720CmdList *list, uint32_t native_scale,
                            int16_t sx0, int16_t sy0, int16_t sx1, int16_t sy1,
                            int16_t dx0, int16_t dy0, int16_t dx1, int16_t dy1,
                            uint32_t color_rrggbbaa, uint32_t op_q8) {
-    if (!list || list->count >= LE720_MAX_CMDS) {
+    if (!list || list->count >= LE720_MAX_CMDS ||
+        sx0 < 0 || sy0 < 0 || sx0 >= sx1 || sy0 >= sy1 ||
+        (uint32_t)sx1 > buf_w || (uint32_t)sy1 > buf_h ||
+        dx0 < 0 || dy0 < 0 || dx0 >= dx1 || dy0 >= dy1 ||
+        dx1 > (int)LE720_W || dy1 > (int)LE720_H ||
+        (native_scale && (dx1-dx0 != sx1-sx0 || dy1-dy0 != sy1-sy0))) {
         return;
     }
     uint32_t col = scale_rgba_alpha(color_rrggbbaa, op_q8);
@@ -1020,7 +1025,7 @@ int le720_session_step(Le720Session *s, const Le720Exposure *e, Le720CmdList *ou
 
     int action = step_timer(&s->timer, e);
     if (action != LE720_ACT_DRAW) {
-        /* Bridge retains ownership through acknowledged VG clear. */
+        /* Bridge releases both planes after the last synchronous image IPC. */
         return action;
     }
 

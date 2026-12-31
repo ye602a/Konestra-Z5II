@@ -13,6 +13,7 @@
 #include "../port-z5ii/zsp/zsp_catalog.h"
 #include "../port-z5ii/v060/v060_layout.h"
 #include "../port-z5ii/v060/v060_menu_ui.h"
+#include "../port-z5ii/v060/v060_runtime.h"
 #include "../port-z5ii/v060/emulora_e1_pc.h"
 #include "../port-z5ii/v060/emulora_e2_post.h"
 #include "../port-z5ii/v060/unlocks_cfg.h"
@@ -168,7 +169,7 @@ static void test_menu_ui_and_help(void) {
     CHECK(v060_page_row_count(V060_W_DEV)==15 && v060_row_is_gray(V060_W_DEV,13,&st) &&
           v060_page_rows(V060_W_DEV)[13].help_id==V060_H_DEV_AT &&
           !v060_row_is_gray(V060_W_DEV,14,&st),"read-only AT row then Back");
-    CHECK(V060_HELP_COUNT == 52, "exact 52 bilingual help notes");
+    CHECK(V060_HELP_COUNT == 51, "exact 51 bilingual help notes");
     CHECK(V060_LABEL_TOTAL_END - V060_N <= V060_Z5_SLOTS, "slots fit in 256");
 
     /* Verify every single static .rodata UTF-16LE help note resolves in both ZH and EN */
@@ -196,7 +197,11 @@ static void test_menu_ui_and_help(void) {
         evs[i][16].event = 1015u; /* terminal */
     }
     unsigned cnt = v060_page_row_count(V060_W_SHOOT);
-    CHECK(cnt == 7u, "Viewfinder page has 7 rows");
+    CHECK(cnt == 6u, "Viewfinder page has 6 rows");
+    const unsigned ids[]={V060_H_SHOOT_BATT,V060_H_SHOOT_FOCAL,V060_H_SHOOT_GRID9,
+                          V060_H_SHOOT_LONGEXP,V060_H_SHOOT_FOCUSBOX,V060_H_BACK};
+    for (unsigned i=0;i<6;i++)
+        CHECK(v060_page_rows(V060_W_SHOOT)[i].help_id==ids[i],"viewfinder row and help order");
     v060_apply_page_descriptors(rows, evs, V060_W_SHOOT, cnt, 16u, 0xA17001000ULL);
     for (unsigned i = 0; i < cnt; i++) {
         CHECK((rows[i].word[4] & V060_W_BIT80_MASK) == 0u, "bit 0x80 cleared on every row");
@@ -340,6 +345,15 @@ static uint32_t mock_hl_rescale(int32_t unit, HlFraction *f) {
 }
 
 static void test_community_unlocks(void) {
+    for (unsigned i=0;i<=4;i++) {
+        V060ExtraCfg ex={.magic=V060_EXTRA_MAGIC,.version=2,.guides=i,.grid9=1,.longexp=4};
+        ex.crc32=unlocks_crc32(&ex,sizeof ex-4u);
+        V060ExtraCfg bad=ex;
+        bad.guides^=1u;
+        CHECK(!v060_extra_decode(&bad),"R3 guides byte covered by CRC");
+        CHECK(v060_extra_decode(&ex) && !ex.guides && ex.grid9 && ex.longexp==4,
+              "R3 V060.CFG ignored guides, preserved grid and exposure");
+    }
     /* UX.CFG v1 -> v2 lossless upgrade + CRC validation */
     uint8_t v1[16];
     uint32_t w0 = UX_CFG_MAGIC_V1, w1 = 1u, w2 = 0x15u;
@@ -469,14 +483,26 @@ static void test_community_unlocks(void) {
 static void noop_cache(const void *p, size_t n) { (void)p; (void)n; }
 
 static bool g_le_p0_ok = true;
-static uint32_t g_le_vg_submits = 0, g_le_lv_inv = 0;
+static uint32_t g_le_vg_submits = 0, g_le_clears = 0;
 static bool mock_le_acq(void *c, uint32_t m) { (void)c; (void)m; return g_le_p0_ok; }
 static void mock_le_rel(void *c) { (void)c; }
 static void *mock_le_alloc(size_t b, void *c) { (void)c; return calloc(1, b); }
 static void mock_le_free(void *p, size_t b, void *c) { (void)b; (void)c; free(p); }
-static bool expect_clear;
-static int mock_le_vg(void *c, const Le720VgCmd *cmd) { (void)c; CHECK(cmd->flag_36==expect_clear,"SRC only for clear"); g_le_vg_submits++; return 0; }
-static bool mock_le_inv(void *c, uint32_t arg) { (void)c; (void)arg; g_le_lv_inv++; return true; }
+static bool mock_le_vg(const LeZ5iiLiveState *live, const Le720VgCmd *cmd) {
+    CHECK(live->display_on && !live->ui_blocked && !cmd->flag_36 && cmd->src_over_flag,"draw only on active OSD");
+    CHECK(cmd->dst_rect[0]>=0 && cmd->dst_rect[1]>=100 &&
+          cmd->dst_rect[2]<=720 && cmd->dst_rect[3]<=380 &&
+          cmd->dst_rect[0]<cmd->dst_rect[2] && cmd->dst_rect[1]<cmd->dst_rect[3],"stamp bounds");
+    g_le_vg_submits++;
+    return true;
+}
+static bool mock_le_clear(const LeZ5iiLiveState *live,const LeZ5iiClear *cmd) {
+    const LeZ5iiClear expected={0,100,720,280,0,0,0,0};
+    CHECK(live->display_on && !live->ui_blocked && !live->standby_or_off &&
+          !memcmp(cmd,&expected,sizeof expected),"native transparent clear");
+    g_le_clears++;
+    return true;
+}
 static bool mock_le_va(void *c, uint64_t va, size_t n) { (void)c; (void)n; return va != 0; }
 
 static C120Descriptor native_desc[2];
@@ -617,7 +643,7 @@ static void test_r3(void) {
 }
 
 static void test_viewfinder_longexp_grid9_font(void) {
-    /* DU1 Coordinator: Battery + Focal HUD + 4-Mode Guides coexist with 0 collisions */
+    /* DU1 Coordinator: Battery + Focal HUD coexist with 0 collisions */
     const uint32_t W = 1024, H = 682;
     uint8_t *yuv = (uint8_t *)calloc(1, W * H * 2u);
     uint8_t *alp = (uint8_t *)calloc(1, W * H);
@@ -625,10 +651,6 @@ static void test_viewfinder_longexp_grid9_font(void) {
     VfDu1Surface surf = {
         .yuv = yuv, .alpha = alp, .width = W, .height = H,
         .yuv_stride = W * 2u, .alpha_stride = W
-    };
-    VfViewportRegs vp = {
-        .flags = 1u, .lcd_disp_w = (uint16_t)W, .lcd_disp_h = (uint16_t)H,
-        .lcd_l = 0, .lcd_t = 0, .lcd_r = (int16_t)W, .lcd_b = (int16_t)H
     };
     VfDu1CoordState coord;
     memset(&coord, 0, sizeof coord);
@@ -638,27 +660,23 @@ static void test_viewfinder_longexp_grid9_font(void) {
         .focal_en = true,
         .lens_raw = { .lens_kind_2c0c = 1u, .focal_cur_dm_2c01 = 500u,
                       .focal_min_dm_2c07 = 240u, .focal_max_dm_2c08 = 700u },
-        .guide_preset = VF_GUIDE_4_3,
     };
-    CHECK(vf_du1_coord_tick(&coord, &in, &surf, &vp, noop_cache, noop_cache),
-          "DU1 coordinator renders all 3 overlays");
-    CHECK(coord.batt.drawn && coord.focal.drawn && coord.guides.drawn,
-          "batt + focal + 4:3 guides all drawn");
-    CHECK(vf_du1_intact(&coord,&surf,true,true,in.guide_preset,noop_cache),"keeper intact");
+    CHECK(vf_du1_coord_tick(&coord, &in, &surf, noop_cache, noop_cache),
+          "DU1 coordinator renders both overlays");
+    CHECK(coord.batt.drawn && coord.focal.drawn,
+          "both HUDs drawn");
+    CHECK(vf_du1_intact(&coord,&surf,true,true,noop_cache),"keeper intact");
     unsigned mark=(BATT_HUD_Y+8)*W+BATT_HUD_X+8;
     uint8_t saved=alp[mark];
     alp[mark]=0;
-    CHECK(!vf_du1_intact(&coord,&surf,true,true,in.guide_preset,noop_cache),"keeper repaint");
+    CHECK(!vf_du1_intact(&coord,&surf,true,true,noop_cache),"keeper repaint");
     alp[mark]=saved;
-    unsigned g=coord.guides.mru[0].crop.y0*W+coord.guides.mru[0].crop.x0;
-    CHECK(yuv[2*g]==yuv[2*g+1] && yuv[2*g+2]==128 && yuv[2*g+3]==128,"Y0 Y1 U V");
-
     vf_du1_coord_wipe_all(&coord, true, &surf, noop_cache, noop_cache);
     size_t nonzero_alpha = 0;
     for (size_t i = 0; i < (size_t)W * H; i++) if (alp[i]) nonzero_alpha++;
     CHECK(nonzero_alpha == 0u, "DU1 coordinator wipe leaves 0 residual pixels");
     alp[BATT_HUD_Y*W+BATT_HUD_X]=0xff;
-    CHECK(vf_du1_coord_tick(&coord,&in,&surf,&vp,noop_cache,noop_cache) &&
+    CHECK(vf_du1_coord_tick(&coord,&in,&surf,noop_cache,noop_cache) &&
           coord.batt.paints==2 && coord.batt.collisions==1,"LV icon avoids battery");
     vf_du1_coord_wipe_all(&coord,true,&surf,noop_cache,noop_cache);
     CHECK(alp[BATT_HUD_Y*W+BATT_HUD_X]==0xff,"stock alpha untouched");
@@ -685,7 +703,7 @@ static void test_viewfinder_longexp_grid9_font(void) {
         .ctx = NULL, .pool0_try_acquire = mock_le_acq, .pool0_release = mock_le_rel,
         .pool0_alloc = mock_le_alloc, .pool0_free = mock_le_free,
         .dcache_cvac = noop_cache, .vg_submit = mock_le_vg,
-        .lv_invalidate = mock_le_inv, .validate_va = mock_le_va,
+        .vg_clear = mock_le_clear, .validate_va = mock_le_va,
     };
     LeZ5iiBridge br;
     CHECK(le_z5ii_bridge_init(&br, &ops, LE720_THEME_DARKROOM, LE720_STYLE_VERNIER_2B) == 1,
@@ -694,20 +712,56 @@ static void test_viewfinder_longexp_grid9_font(void) {
     LeZ5iiLiveState live = {
         .now_ds = 100u, .type2018 = LE_Z5II_TYPE_EXTENDED, .shutter_raw = -120,
         .init20c2 = 30u, .left24ce = 30u, .cap_state = LE_Z5II_CAP_TIMED_A,
-        .vg_active = 1u, .vg_ctx = 0xA05000100ULL, .gui_active = 1u, .card_present = 1u
+        .display_on = 1u, .vg_active = 1u, .vg_ctx = 0xA05000100ULL, .gui_active = 1u, .card_present = 1u
     };
     uint8_t msg[20] = {0}; /* kind 0 = START */
     CHECK(le_z5ii_on_u65_event(&br, msg, &live), "LongExp U65 queues start");
     (void)le_z5ii_bridge_tick(&br, &live, NULL);
     CHECK(br.frames_drawn >= 1u && br.pool0_held == 1u, "LongExp draws frame & holds P0_LONGEXP");
-    expect_clear=true;
     live.vg_ctx=0;
     le_z5ii_bridge_drain(&br,&live);
-    CHECK(br.pool0_held && !br.clears_emitted,"no release on missing VG handle");
+    CHECK(!br.pool0_held && !br.session.live_bytes && br.clear_pending && !br.clears_emitted,
+          "no retained plane or clear against lost context");
     live.vg_ctx=0xA05000100ULL;
-    le_z5ii_bridge_drain(&br, &live);
-    CHECK(br.pool0_held == 0u && br.clears_emitted >= 1u && br.lv_invalidations >= 1u,
-          "LongExp drain emits SRC clear, LV invalidate, and releases P0_LONGEXP");
+    le_z5ii_bridge_drain(&br,&live);
+    CHECK(!br.clear_pending && br.clears_emitted==1 && g_le_clears==1,"one deferred clear");
+    live.type2018=LE_Z5II_TYPE_NORMAL;
+    live.gui_active=0;
+    unsigned stamps=g_le_vg_submits;
+    CHECK(le_z5ii_on_u65_event(&br,msg,&live),"normal 30s event queued");
+    CHECK(le_z5ii_bridge_tick(&br,&live,NULL)==LE720_ACT_HIDDEN && !br.pool0_held &&
+          g_le_vg_submits==stamps && g_le_clears==1,"30s blackout with stale live clock");
+    live.type2018=LE_Z5II_TYPE_EXTENDED;
+    live.gui_active=1;
+    for (unsigned i=0;i<4;i++) {
+        le_z5ii_bridge_configure(&br,true,1+(i&1),i>>1,0,false);
+        live.display_on=0;
+        CHECK(le_z5ii_on_u65_event(&br,msg,&live) && le_z5ii_bridge_tick(&br,&live,NULL)==LE720_ACT_HIDDEN,
+              "black panel consumes start without painting");
+        live.display_on=1;
+        CHECK(le_z5ii_on_u65_event(&br,msg,&live) && le_z5ii_bridge_tick(&br,&live,NULL)==LE720_ACT_DRAW,
+              "lit countdown");
+        if (!i) {
+            msg[0]=2;
+            CHECK(le_z5ii_on_u65_event(&br,msg,&live),"end queued");
+            msg[0]=0;
+        } else if (i==1) live.ui_blocked=1;
+        else if (i==2) live.standby_or_off=1;
+        else live.display_on=0;
+        (void)le_z5ii_bridge_tick(&br,&live,NULL);
+        CHECK(!br.pool0_held && !br.session.live_bytes && br.clear_pending==!!i,"prompt detach");
+        live.ui_blocked=live.standby_or_off=0;
+        live.display_on=1;
+        (void)le_z5ii_bridge_tick(&br,&live,NULL);
+        CHECK(!br.clear_pending && br.clears_emitted==2+i && g_le_clears==2+i,"no stale overlay");
+    }
+
+    stamps=g_le_vg_submits;
+    CHECK(le_z5ii_on_u65_event(&br,msg,&live),"backlogged START");
+    msg[0]=2;
+    CHECK(le_z5ii_on_u65_event(&br,msg,&live),"backlogged END");
+    (void)le_z5ii_bridge_tick(&br,&live,NULL);
+    CHECK(stamps==g_le_vg_submits && !br.pool0_held,"no stale paint after END");
 
     test_grid9();
 

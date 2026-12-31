@@ -7,7 +7,7 @@
 /*
  * Konestra-Z5II Wave 2 — 720x280 Native-Scale VG_A_8 FPW Atelier Long-Exposure UI
  * Authentic FPW UIKIT (atelier/mod.rs + atelier/instruments.rs) implementation:
- *   - Canvas: 720 x 280 (47.6 x 18.5 mm on 3.2" 1024x682 Z5II LCD)
+ *   - Canvas: 720 x 280 (centered on the logical 720 x 480 OSD for LCD and EVF)
  *   - Typography: Real Google Sans Flex (wght=600, opsz=72) contours rasterized with
  *     4x4 supersampled non-zero winding scanline AA + 22x22 SourceHanSansSC-Medium CJK.
  *   - Styles:
@@ -34,10 +34,11 @@
 #define LE720_STRIDE         720u  /* align16(720) * 1 = 720 B/row */
 #define LE720_PLANE_BYTES    (LE720_W * LE720_H)          /* 201,600 B */
 #define LE720_DOUBLE_BYTES   (2u * LE720_PLANE_BYTES)     /* 403,200 B = 393.75 KiB */
-#define LE720_LCD_W          1024u
-#define LE720_LCD_H          682u
-#define LE720_LCD_X0         152   /* (1024 - 720) / 2 */
-#define LE720_LCD_Y0         201   /* (682 - 280) / 2 */
+#define LE720_LCD_W          720
+#define LE720_LCD_H          480
+#define LE720_LCD_X0         ((LE720_LCD_W - (int)LE720_W) / 2)
+#define LE720_LCD_Y0         ((LE720_LCD_H - (int)LE720_H) / 2)
+_Static_assert(LE720_LCD_X0 >= 0 && LE720_LCD_Y0 >= 0, "OSD bounds");
 #define LE720_HERO_DIGIT_H   82u   /* >= 72 px darkroom readability requirement */
 #define LE720_MAX_CMDS       32u
 #define LE720_VG_CMD_BYTES   0x68u /* 104 B exact Z5II 0x402F3AF4 command struct */
@@ -126,7 +127,7 @@ typedef struct {
     uint32_t reserved_30;    /* +0x30 */
     uint8_t flag_34;         /* +0x34: 0x00 */
     uint8_t flag_35;         /* +0x35: 0x00 */
-    uint8_t flag_36;         /* +0x36: 0 draw, 1 transparent clear */
+    uint8_t flag_36;         /* +0x36: always zero, 1 bypasses paint */
     uint8_t src_over_flag;   /* +0x37: 1 -> VG_BLEND_SRC_OVER (0x1F02) */
     uint8_t pad_38[0x1C];    /* +0x38..+0x53 */
     uint32_t buf_w;          /* +0x54: buffer pixel width (align16) */

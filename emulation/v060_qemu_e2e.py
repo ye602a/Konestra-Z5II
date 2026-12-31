@@ -103,7 +103,7 @@ def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Pat
 
 
 def verify_lv_hud_pixels(scanout_bin: Path, live_path: Path, raw_dir: Path, out_full: Path, out_zoom: Path) -> dict:
-    """Capture live 1280x960 LiveView scanout frame and assert visible HUD & guide pixels."""
+    """Capture live 1280x960 LiveView scanout frame and assert visible HUD pixels."""
     raw_png = raw_dir / "lv_hud_raw.png"
     deadline = time.monotonic() + 10.0
     frame = None
@@ -169,23 +169,6 @@ def verify_lv_hud_pixels(scanout_bin: Path, live_path: Path, raw_dir: Path, out_
         # Focal Length HUD is fixed at (8, 274, 96, 38)
         focal = rect_stats(8, 274, 96, 38)
 
-        # 2.39:1 Aspect Guides inside 1280x960 active 3:2 viewport (0,54)-(1280,906)
-        def best_guide_row(y_lo: int, y_hi: int) -> dict:
-            best = dict(y=-1, neutral_bright=0)
-            for y in range(y_lo, y_hi):
-                cnt = 0
-                for x in range(160, 1120):
-                    r, g, b = px[x, y]
-                    lum = (77 * r + 150 * g + 29 * b) >> 8
-                    if lum >= 140 and (max(r, g, b) - min(r, g, b)) <= 35:
-                        cnt += 1
-                if cnt > best["neutral_bright"]:
-                    best = dict(y=y, neutral_bright=cnt)
-            return best
-
-        guide_top = best_guide_row(180, 250)
-        guide_bot = best_guide_row(710, 780)
-
     metrics = dict(
         size=[w, h],
         sha256=frame["sha256"],
@@ -193,15 +176,11 @@ def verify_lv_hud_pixels(scanout_bin: Path, live_path: Path, raw_dir: Path, out_
         batt=batt,
         batt_slots=batt_slots,
         focal=focal,
-        guide_top=guide_top,
-        guide_bot=guide_bot,
     )
     print(
         f"  [LV-HUD-PIXELS] batt@{batt['x0']} dark={batt['dark']} fg={batt['bright']} "
         f"rgb={batt['fg_avg_rgb']} | focal dark={focal['dark']} fg={focal['bright']} "
-        f"neutral={focal['neutral_bright']} rgb={focal['fg_avg_rgb']} | "
-        f"guides top(y={guide_top['y']}:{guide_top['neutral_bright']}) "
-        f"bot(y={guide_bot['y']}:{guide_bot['neutral_bright']})",
+        f"neutral={focal['neutral_bright']} rgb={focal['fg_avg_rgb']}",
         flush=True,
     )
     ensure(batt["dark"] >= 400 and batt["bright"] >= 30, f"Battery HUD pixels missing on LiveView scanout: {batt}")
@@ -214,8 +193,6 @@ def verify_lv_hud_pixels(scanout_bin: Path, live_path: Path, raw_dir: Path, out_
     )
     ensure(batt_color_ok, f"Battery HUD chroma looks corrupted (Y0Y1UV byte swap?): {batt}")
     ensure(focal["dark"] >= 800 and focal["neutral_bright"] >= 40, f"Focal HUD neutral pixels missing (or chroma swapped): {focal}")
-    ensure(guide_top["neutral_bright"] >= 250 and guide_bot["neutral_bright"] >= 250,
-           f"2.39:1 Aspect Guide bars missing on LiveView scanout: top={guide_top} bot={guide_bot}")
     return metrics
 
 
@@ -613,16 +590,16 @@ class V060Trial(zsp.Trial):
         time.sleep(.5)
         save_960x640(self.scanout,self.live,SHOT_DIR/"27_home_film.png",self.folder,"home_film")
 
-        # Enter W_SHOOT (Viewfinder, category 2) -> toggle Battery % HUD W_PILL ON + Guides 2.39:1 -> capture
+        # Enter W_SHOOT (Viewfinder, category 2) -> toggle Battery % HUD W_PILL ON + Focal HUD -> capture
         move(stock.MAIN, 2)
         view("enter-vf", "right", stock.HELLO, 0, 2)
         tap("ok")  # Battery % HUD W_PILL ON
         time.sleep(0.6)
-        move(stock.HELLO, 2, 2)  # Frame Guides
-        tap("ok")  # Off -> 2.39:1
+        move(stock.HELLO, 1, 2)  # Focal HUD
+        tap("ok")
         time.sleep(0.6)
         save_960x640(self.scanout, self.live, SHOT_DIR / "04_v060_viewfinder_zh.png", self.folder, "viewfinder")
-        move(stock.HELLO,4,2)
+        move(stock.HELLO,3,2)
         tap("ok")
         time.sleep(0.6)
         save_960x640(self.scanout,self.live,SHOT_DIR/"16_longexp.png",self.folder,"longexp")
@@ -895,19 +872,19 @@ class V060Trial(zsp.Trial):
         end = time.monotonic() + 12.0
         while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [1]:
             time.sleep(0.1)
-        # Both HUDs and guides enabled by SD config. Let the supervisor sample
+        # Both HUDs enabled by SD config. Let the supervisor sample
         # the real guest display state before opening diagnostics.
         time.sleep(2)
         print("  [DU1] page",native_menu.page_state(q,True).get("id"),
               "app",hex(menu.ptr(q.words(0xa0338a9b8,2))),"D",hex(menu.ptr(q.words(0xa02f95438,2))),flush=True)
         if self.shot_prefix=="r3-dev":
-            # Offsets from offsetof(V060Runtime,du1.{batt,focal,guides}.paints).
+            # Offsets from offsetof(V060Runtime,du1.{batt,focal}.paints).
             base=self.port+self.meta["slim"]["v60"]
-            ensure(q.words(base+4532,1)==[1] and q.words(base+4492,1)==[1],
+            ensure((q.words(self.port+self.meta["slim"]["ux"],1)[0] & 96)==96,
                    "unexpected runtime layout or missing HUD config")
             samples={}
             for stamp in range(6):
-                samples[stamp]=dict(paints=[q.words(base+i,1)[0] for i in (780,900,1140)],
+                samples[stamp]=dict(paints=[q.words(base+i,1)[0] for i in (780,900)],
                                     clock=q.words(0xa02dac928,1)[0],mode=q.words(0xa03d1b184,1)[0],
                                     current_app=hex(menu.ptr(q.words(0xa0338a9b8,2))),
                                     flags=q.words(self.port+self.meta["slim"]["ux"],1)[0],
@@ -919,7 +896,7 @@ class V060Trial(zsp.Trial):
             print("[R3] live DU1 counters", samples, flush=True)
             last_paints = samples[5]["paints"]
             ensure(all(p > 0 for p in last_paints),
-                   f"not all 3 DU1 overlays painted in LiveView: {last_paints}")
+                   f"not both DU1 overlays painted in LiveView: {last_paints}")
             self.summary["lv_hud_pixels"] = verify_lv_hud_pixels(
                 self.scanout,
                 self.live,
@@ -1067,7 +1044,7 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         ensure(fen_files["UX.CFG"][:4] == b"UX62" and fen_files["UX.CFG"][12] == 1 and fen_files["UX.CFG"][15]==0, "UX.CFG v2 usb_c_unlock mismatch")
         ensure("V060.CFG" in fen_files and len(fen_files["V060.CFG"]) == 20, "missing 20B V060.CFG")
         ex=fen_files["V060.CFG"]
-        ensure(ex[8]==1 and ex[12]==0 and ex[13:16]==bytes((1,0,1)) and
+        ensure(ex[8]==1 and ex[12]==0 and ex[13:16]==bytes((0,0,1)) and
                struct.unpack_from("<I",ex,16)[0]==zlib.crc32(ex[:16]),"retired audio byte or CFG drift")
         trial.summary["exfat_ux_cfg_bytes"] = len(fen_files["UX.CFG"])
         trial.summary["exfat_v060_cfg_bytes"] = len(fen_files["V060.CFG"])

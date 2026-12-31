@@ -15,7 +15,7 @@
  *
  * Geometry & coexistence with 67_ batt_hud (x=8, y=240, w=68, h=28, alpha 0xE8..0xEB):
  *   - Positioned cleanly 6px below batt_hud: (x=8, y=274, w=96, h=38), even X & W.
- *   - Dedicated sentinel alpha band: 0xEC..0xEF (zero overlap with batt_hud or guides).
+ *   - Dedicated sentinel alpha band: 0xEC..0xEF (zero overlap with batt_hud).
  *   - Strictly 0 B Pool 0 heap (static BSS state only).
  *   - Default OFF (UX_FOCAL_HUD W_PILL bit 6 = 0); instant MRU wipe on toggle OFF / eject.
  */
@@ -96,7 +96,7 @@ void vf_focal_resolve(const VfLensRaw *raw, VfFocalResolved *out);
 
 /* Paint focal length pill at (8, 274, 96, 38) on DU1 Format 6 surface.
  * Enforces strict foreign-alpha occupancy guard (never overwrites Nikon OSD or
- * batt_hud 0xE8..0xEB; may paint cleanly over our own guide sentinel 0xE4..0xE7). */
+ * batt_hud 0xE8..0xEB). */
 bool vf_focal_hud_paint_surface(VfFocalHudState *st, const VfDu1Surface *s,
                                 const VfFocalResolved *res,
                                 VfCacheOp dcache_civac, VfCacheOp dcache_cvac);

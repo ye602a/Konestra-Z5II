@@ -68,7 +68,6 @@ static void v060_snapshot_state(V060State *st) {
     st->emu_pc_entry_idx=ec->pc_entry;
     st->shoot_batt_hud=(mode&UX_BATT_HUD)!=0u;
     st->shoot_focal_hud=(mode&UX_FOCAL_HUD)!=0u;
-    st->shoot_guides_idx=ec->guides;
     st->shoot_grid9=ec->grid9!=0u;
     st->shoot_longexp_idx=ec->longexp;
     st->shoot_focusbox_idx=uc->focus_box_color;
@@ -85,8 +84,6 @@ static void v060_snapshot_state(V060State *st) {
 static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOptions v,const char *name) {
     static const char *const pc_entry[][3]={
         {"All PCs","Neutral only","C1-C9"},{"全局生效","仅自然","C1-C9"}};
-    static const char *const guides[][5]={
-        {"Off","2.39:1","65:24","4:3","1:1"},{"关","2.39:1","65:24","4:3","1:1"}};
     static const char *const longexp[][5]={
         {"Off","2B Dark","2B Astro","2C Dark","2C Astro"},
         {"关","2B 暗房","2B 星野","2C 暗房","2C 星野"}};
@@ -99,7 +96,6 @@ static const char *v060_value_text(bool zh,unsigned action,unsigned mode,EmuOpti
     const V060ExtraCfg *ec=v060_extra_cfg();
     switch (action) {
     case UX_ACT_PC_ENTRY: return pc_entry[zh][ec->pc_entry%3u];
-    case UX_ACT_GUIDES:   return guides[zh][ec->guides%5u];
     case UX_ACT_LONGEXP:  return longexp[zh][ec->longexp%5u];
     case UX_ACT_FOCUSBOX: return fbox[zh][uc->focus_box_color%3u];
     case UX_ACT_HL_METER: return hl_s[zh][v060_hl_sixths_to_idx(uc->hl_extra_sixths)];
@@ -339,7 +335,7 @@ static void home_labels(void) {
     const UxUnlocksCfg *uc=v060_unlocks_cfg();
     const V060ExtraCfg *ec=v060_extra_cfg();
     unsigned mode=ux_mode();
-    unsigned sh_cnt=!!(mode&UX_BATT_HUD)+!!(mode&UX_FOCAL_HUD)+!!ec->guides+
+    unsigned sh_cnt=!!(mode&UX_BATT_HUD)+!!(mode&UX_FOCAL_HUD)+
                     !!ec->grid9+!!ec->longexp+!!uc->focus_box_color;
     if (!sh_cnt) label(LABEL_SHOOT_VAL,zh ? "默认":"Default");
     else if (sh_cnt>1) {
@@ -349,7 +345,6 @@ static void home_labels(void) {
         label(LABEL_SHOOT_VAL,buf);
     } else if (mode&UX_BATT_HUD) label(LABEL_SHOOT_VAL,zh ? "电量 %":"Batt %");
     else if (mode&UX_FOCAL_HUD) label(LABEL_SHOOT_VAL,zh ? "焦距":"Focal");
-    else if (ec->guides) label(LABEL_SHOOT_VAL,v060_value_text(zh,UX_ACT_GUIDES,mode,em_unpack(ux_options()),NULL));
     else if (ec->grid9) label(LABEL_SHOOT_VAL,zh ? "9 网格":"9-Grid");
     else if (ec->longexp) label(LABEL_SHOOT_VAL,zh ? "长曝":"LongExp");
     else label(LABEL_SHOOT_VAL,v060_value_text(zh,UX_ACT_FOCUSBOX,mode,em_unpack(ux_options()),NULL));

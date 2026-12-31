@@ -2,6 +2,7 @@
 #ifdef Z5_V060
 
 #include "../v060/v060_runtime.h"
+#include "wolf_lv.h"
 #include "../v060/emulora_e1_pc.h"
 #include "../v060/usb_c_unlock.h"
 #include "../v060/focus_box_color.h"
@@ -26,7 +27,7 @@ typedef struct {
     VfDu1CoordState    du1;
     LeZ5iiBridge       le_bridge;
     Grid9State         grid9;
-    _Atomic unsigned   policy, guide, packed[2];
+    _Atomic unsigned   policy, packed[2];
     bool               matrix_owned[2];
 
     void              *font_raw_alloc;
@@ -59,13 +60,6 @@ static void v060_extra_defaults(V060ExtraCfg *c) {
     c->version = V060_EXTRA_VERSION;
 }
 
-static bool v060_extra_valid(const V060ExtraCfg *c) {
-    return c && c->magic == V060_EXTRA_MAGIC && (c->version == 1 || c->version == V060_EXTRA_VERSION) &&
-           c->pc_entry <= 2u && c->halation <= 3u && c->grain <= 3u &&
-           c->date_style <= 2u && c->reserved_audio <= 8u && c->guides <= 4u &&
-           c->grid9 <= 1u && c->longexp <= 4u;
-}
-
 static UxUnlocksCfg v60_pending_unlocks;
 static V060ExtraCfg v60_pending_extra;
 
@@ -89,12 +83,7 @@ static void v060_cfg_restore_all(unsigned *mode_io) {
     V060ExtraCfg ex;
     n = 0u;
     if (ticket() && !load(NULL, guard, ex_path, (uint8_t *)&ex, sizeof ex, &n) &&
-        n == sizeof ex && v060_extra_valid(&ex) &&
-        ex.crc32 == unlocks_crc32(&ex, sizeof ex - 4u)) {
-        /* Accept RC2 selections without restoring a sound or rewriting the card. */
-        if (ex.version==1 && ex.pc_entry) ex.pc_entry=3-ex.pc_entry;
-        ex.version=V060_EXTRA_VERSION;
-        ex.reserved_audio = 0;
+        n == sizeof ex && v060_extra_decode(&ex)) {
         v60.extra_cfg = ex;
     }
 }
@@ -152,9 +141,6 @@ static int v060_cfg_step_action(unsigned action, unsigned *mode_io, EmuOptions *
     case UX_ACT_PC_ENTRY:
         v60_pending_extra.pc_entry = (uint8_t)((v60_pending_extra.pc_entry + 1u) % 3u);
         v_io->bind = (v60_pending_extra.pc_entry == 2u) ? 1u : 0u;
-        return 2;
-    case UX_ACT_GUIDES:
-        v60_pending_extra.guides = (uint8_t)((v60_pending_extra.guides + 1u) % 5u);
         return 2;
     case UX_ACT_GRID9:
         v60_pending_extra.grid9 ^= 1u;
@@ -246,7 +232,7 @@ static void v060_u65_observer(const uint8_t *msg_ptr) {
     }
 }
 
-/* LongExp platform callbacks wired to Pool 0 arbiter + real 0x402F3AF4 / 0x4044ECD8 */
+/* LongExp platform callbacks wired to Pool 0 arbiter + real GRAPHIC IPC */
 static bool v060_le_p0_acquire(void *ctx, uint32_t min_free_bytes) {
     (void)ctx;
     unsigned rem = z5_pool_remaining();
@@ -266,18 +252,36 @@ static void v060_le_p0_free(void *ptr, size_t bytes, void *ctx) {
     (void)bytes; (void)ctx;
     if (ptr) FN(Z5_FREE, void (*)(void *))(ptr);
 }
-static int v060_le_vg_submit(void *ctx, const Le720VgCmd *cmd) {
-    (void)ctx;
-    return FN(LE_Z5II_FN_VG_DRAW, int (*)(const Le720VgCmd *))(cmd);
+static bool v060_panel_live(void) {
+    if (!batt_hud_du1_clock_on()) return false;
+    unsigned dev=FN(0x403a099c,unsigned (*)(void))();
+    if (dev!=1 && dev!=4) return false;
+    VfDu1Mmio regs;
+    VfDu1Surface surf;
+    vf_disp_slot0((const volatile uint32_t *)BATT_HUD_DU1_MMIO,&regs);
+    return vf_du1_parse_mmio(&regs,&surf);
 }
-static bool v060_le_lv_invalidate(void *ctx, uint32_t arg) {
-    (void)ctx;
+
+/* Recheck each stamp under the same GUI mutex used by the page publisher.
+ * Never enter the wrapper's raw vg* fallback if GRAPHIC isn't running. */
+static bool v060_le_target(const LeZ5iiLiveState *live) {
+    return batt_hud_in_liveview() && v060_panel_live() && le_z5ii_target_ready(live);
+}
+static bool v060_le_vg_submit(const LeZ5iiLiveState *live,const Le720VgCmd *cmd) {
     v60_gui_lock();
-    uintptr_t root=*(volatile uintptr_t *)UINT64_C(0xa0345d820);
-    bool valid=!(root&7) && ux_ddr(root,216);
-    if (valid) FN(LE_Z5II_FN_LV_DIRTY, void (*)(uint32_t))(arg);
+    bool ready=ticket() && v060_le_target(live) &&
+               *(volatile uint32_t *)LE_Z5II_RAM_CAP_STATE < LE_Z5II_CAP_CLOSING &&
+               (live->type2018!=LE_Z5II_TYPE_NORMAL || *(volatile uint8_t *)LE_Z5II_RAM_GUI_ACTIVE);
+    if (ready) FN(LE_Z5II_FN_VG_DRAW,void (*)(const Le720VgCmd *))(cmd);
     v60_gui_unlock();
-    return valid;
+    return ready;
+}
+static bool v060_le_vg_clear(const LeZ5iiLiveState *live,const LeZ5iiClear *cmd) {
+    v60_gui_lock();
+    bool ready=v060_le_target(live);
+    if (ready) le_z5ii_native_clear(cmd);
+    v60_gui_unlock();
+    return ready;
 }
 
 /* Sync live gates & subsystem knobs from v60.unlocks_cfg + v60.extra_cfg */
@@ -288,7 +292,6 @@ static void v060_sync_gates(void) {
     unlocks_gate_set_quiesced(&v60.gate, !ux_live());
 
     v60.policy=v60.extra_cfg.pc_entry;
-    v60.guide=v60.extra_cfg.guides;
     if (v60.unlocks_cfg.focus_box_color!=F2_AF_COLOR_CYAN) {
         v60_gui_lock();
         focus_box_restore(&v60.fbox);
@@ -307,14 +310,15 @@ static void v060_sync_gates(void) {
     }
 }
 
+static bool v060_arm_slot(_Atomic uintptr_t *slot,uintptr_t fn);
 /* Arm all v0.6.0 control-page slots (called on boot & standby resume) */
 static bool v060_arm_slots(void) {
-    if (!v050_arm(PTR(V60_CTRL_UNLOCKS_GATE), (uintptr_t)&v60.gate)) return false;
-    if (!v050_arm(PTR(V60_CTRL_GRID9_CB),     (uintptr_t)&v60.grid9_dispatch)) return false;
-    if (!v050_arm(PTR(V60_CTRL_LONGEXP_U65),  (uintptr_t)v060_u65_observer)) return false;
-    if (!v050_arm(PTR(V60_CTRL_E1_STILL_2A),  (uintptr_t)v060_e1_mipu_hook)) return false;
+    if (!v060_arm_slot(PTR(V60_CTRL_UNLOCKS_GATE), (uintptr_t)&v60.gate)) return false;
+    if (!v060_arm_slot(PTR(V60_CTRL_GRID9_CB),     (uintptr_t)&v60.grid9_dispatch)) return false;
+    if (!v060_arm_slot(PTR(V60_CTRL_LONGEXP_U65),  (uintptr_t)v060_u65_observer)) return false;
+    if (!v060_arm_slot(PTR(V60_CTRL_E1_STILL_2A),  (uintptr_t)v060_e1_mipu_hook)) return false;
     if (atomic_load(&v60.font_online)) {
-        if (!v050_arm(PTR(V60_CTRL_FONT_U47), (uintptr_t)v60_font_consumer)) return false;
+        if (!v060_arm_slot(PTR(V60_CTRL_FONT_U47), (uintptr_t)v60_font_consumer)) return false;
     }
     return true;
 }
@@ -379,7 +383,7 @@ static bool v060_boot_init(void) {
         .pool0_free        = v060_le_p0_free,
         .dcache_cvac       = batt_hud_dcache_cvac,
         .vg_submit         = v060_le_vg_submit,
-        .lv_invalidate     = v060_le_lv_invalidate,
+        .vg_clear          = v060_le_vg_clear,
         .validate_va       = NULL,
     };
     (void)le_z5ii_bridge_init(&v60.le_bridge, &le_ops,
@@ -466,7 +470,7 @@ void v060_diagnostics(unsigned *out) {
 }
 
 static void v060_du1_wipe_all(void) {
-    if (!v60.du1.batt.mru_count && !v60.du1.focal.mru_count && !v60.du1.guides.mru_count) return;
+    if (!v60.du1.batt.mru_count && !v60.du1.focal.mru_count) return;
     VfDu1Surface live;
     bool du1_live = v060_du1_probe(&live, NULL);
     vf_du1_coord_wipe_all(&v60.du1, du1_live, du1_live ? &live : NULL,
@@ -479,8 +483,7 @@ static void v060_du1_tick(void) {
     unsigned mode = ux_mode();
     bool batt_on  = (mode & UX_BATT_HUD) != 0u;
     bool focal_on = (mode & UX_FOCAL_HUD) != 0u;
-    VfGuidePreset gp = (VfGuidePreset)atomic_load(&v60.guide);
-    if (!batt_on && !focal_on && gp == VF_GUIDE_OFF) {
+    if (!batt_on && !focal_on) {
         v060_du1_wipe_all();
         return;
     }
@@ -504,10 +507,10 @@ static void v060_du1_tick(void) {
 
     lv_diag.probe=lv_diag.probe+1;
     lv_diag.error=0;
-    unsigned signature=(mode&(UX_BATT_HUD|UX_FOCAL_HUD))|(unsigned)gp;
+    unsigned signature=(mode&(UX_BATT_HUD|UX_FOCAL_HUD));
     uint64_t now=now_ms();
     if (signature==previous && now<refresh &&
-        vf_du1_intact(&v60.du1,&surf,batt_on,focal_on,gp,batt_hud_dcache_civac)) return;
+        vf_du1_intact(&v60.du1,&surf,batt_on,focal_on,batt_hud_dcache_civac)) return;
     VfDu1CoordInput in;
     memset(&in, 0, sizeof in);
     in.in_liveview  = true;
@@ -515,7 +518,6 @@ static void v060_du1_tick(void) {
     in.active_dev   = dev;
     in.batt_en      = batt_on;
     in.focal_en     = focal_on;
-    in.guide_preset = gp;
 
     if (batt_on) {
         Z5PowerSnapshotV1 snap;
@@ -561,7 +563,6 @@ static void v060_du1_tick(void) {
             memset(&in.lens_raw,0,sizeof in.lens_raw);
     }
 
-    const VfViewportRegs *vp = (const VfViewportRegs *)(uintptr_t)VF_Z5II_VA_VIEWPORT_STRUCT;
     VfDu1Surface check;
     unsigned selected;
     if (!batt_hud_in_liveview() || !v060_du1_probe(&check,&selected) ||
@@ -572,19 +573,19 @@ static void v060_du1_tick(void) {
     }
     previous=signature;
     refresh=now+250;
-    (void)vf_du1_coord_tick(&v60.du1, &in, &surf, vp,
+    (void)vf_du1_coord_tick(&v60.du1, &in, &surf,
                             batt_hud_dcache_civac, batt_hud_dcache_cvac);
-    lv_diag.collisions=v60.du1.batt.collisions+v60.du1.focal.collisions+v60.du1.guides.yielded_pairs;
-    lv_diag.paints=v60.du1.batt.paints+v60.du1.focal.paints+v60.du1.guides.paints;
+    lv_diag.collisions=v60.du1.batt.collisions+v60.du1.focal.collisions;
+    lv_diag.paints=v60.du1.batt.paints+v60.du1.focal.paints;
 }
 
-/* A single writer owns all three MRUs. It never takes a card/GUI lock
+/* A single writer owns both MRUs. It never takes a card/GUI lock
  * or enters the allocator. Standby parks the writer before GUI teardown. */
 static FxPortTaskScope vf_scope;
 static _Alignas(64) uint8_t vf_stack[4096];
 static _Atomic unsigned vf_started,vf_pause,vf_parked;
 static bool vf_requested(void) {
-    return (ux_mode()&(UX_BATT_HUD|UX_FOCAL_HUD)) || v60.guide;
+    return (ux_mode()&(UX_BATT_HUD|UX_FOCAL_HUD));
 }
 static void vf_keeper(void *arg) {
     (void)arg;
@@ -624,6 +625,28 @@ static void vf_quiesce(bool stop) {
     if (vf_started && (stop || !vf_parked)) lv_diag.error=8;
 }
 
+static bool wolf_widget_mapped(uintptr_t address) {
+    return address>=0xa00000000ull && address<=0xa40000000ull-sizeof(WolfWidget) &&
+           !(address&7u) && vf_wb_span(address,sizeof(WolfWidget));
+}
+static void v060_wolf_tick(void) {
+    static uint64_t next;
+    if (!af_lv_attempts || now_ms()<next) return;
+    next=now_ms()+250;
+    if (!ticket() || !batt_hud_in_liveview() || !v060_panel_live()) return;
+    v60_gui_lock();
+    /* APPLV may still be constructing the object when AF commits. */
+    if (ticket() && batt_hud_in_liveview() && *(volatile uint32_t *)0xa02834398ull==1) {
+        --af_lv_attempts;
+        af_icon_update();
+        Z5Refresh a=z5_icon_before_query(&af_icons,Z5_POOL_A,0,0);
+        Z5Refresh b=z5_icon_before_query(&af_icons,Z5_POOL_B,0,0);
+        if (a<=Z5_INVALIDATED && b<=Z5_INVALIDATED && ticket() &&
+            wolf_lv_request(wolf_widget_mapped)) af_lv_attempts=0;
+    }
+    v60_gui_unlock();
+}
+
 /* Supervisor loop tick: consume Fn3 chord mailbox & step LongExp bridge */
 static void v060_supervisor_tick(void) {
     if (!atomic_load(&v60.initialized)) return;
@@ -642,18 +665,18 @@ static void v060_supervisor_tick(void) {
     }
     vf_start();
     v060_native_tick();
+    v060_wolf_tick();
     /* 1. Consume Fn1+Fn2 virtual Fn3 shortcut action */
     uint32_t fn3_act = fn3_combo_consume_action(&v60.fn3);
     if (fn3_act == FN3_ACTION_EMULORA_PREVIEW) {
         (void)ux_request(UX_ACT_PREVIEW);
-    } else if (fn3_act == FN3_ACTION_FRAME_GUIDES) {
-        (void)ux_request(UX_ACT_GUIDES);
     } else if (fn3_act == FN3_ACTION_BATTERY_HUD) {
         (void)ux_request(UX_ACT_BATT_HUD);
     }
 
     /* 2. Step LongExp 720x280 bridge if enabled or currently active/dirty */
-    if (v60.extra_cfg.longexp != 0u || v60.le_bridge.session.timer.active ||
+    if (atomic_load(&v60.le_bridge.ring_head)!=atomic_load(&v60.le_bridge.ring_tail) ||
+        v60.le_bridge.session.timer.active ||
         v60.le_bridge.screen_dirty || v60.le_bridge.pool0_held) {
         LeZ5iiLiveState live;
         memset(&live, 0, sizeof live);
@@ -672,6 +695,8 @@ static void v060_supervisor_tick(void) {
         live.standby_or_off = (atomic_load(W(0x6a8)) != 0u) ? 1u : 0u;
         live.safe_mode      = (atomic_load(&settings) & M3_SAFE) ? 1u : 0u;
         live.ui_blocked     = !batt_hud_in_liveview() ? 1u : 0u;
+        live.display_on     = !live.ui_blocked && v060_panel_live();
+        live.surface_id     = *(volatile uint8_t *)LE_Z5II_RAM_SURFACE_ID;
         (void)le_z5ii_bridge_tick(&v60.le_bridge, &live, NULL);
     }
 }
@@ -680,6 +705,9 @@ static void v060_drain(void) {
     LeZ5iiLiveState live={0};
     live.vg_active=*(const volatile uint32_t *)(uintptr_t)LE_Z5II_RAM_VG_ACTIVE;
     live.vg_ctx=*(const volatile uint64_t *)(uintptr_t)LE_Z5II_RAM_VG_CTX;
+    /* The compositor owns teardown on standby/eject. A reversible pause
+     * may erase on the next matching, visible LiveView surface. */
+    live.standby_or_off=1;
     le_z5ii_bridge_drain(&v60.le_bridge,&live);
     v60_gui_lock();
     focus_box_restore(&v60.fbox);
@@ -694,9 +722,10 @@ static void v060_pause_standby(void) {
 }
 
 static bool v060_rearm_after_wake(void) {
+    if (!v060_arm_slots()) return false;
     v060_sync_gates();
     vf_pause=0;
-    return v060_arm_slots();
+    return true;
 }
 
 /* Hot-eject / shutdown teardown (defers font slot detach until GUI dormant) */
