@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Konestra-Z5II v0.6.0 Offline Layout, Glyph Coverage & Binary Safety Audit.
+"""Konestra-Z5II v0.7.0 Offline Layout, Glyph Coverage & Binary Safety Audit.
 Zero bare `assert`s — runs identically under `python3 -B` and `python3 -OB`!"""
 from __future__ import annotations
 
@@ -26,17 +26,59 @@ def require(cond: bool, msg: str) -> None:
         raise AssertionError(msg)
 
 
-def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
-    # Published RC2 fingerprints. A matching count alone does not prove +0U.
+def check_bh02e(profile: str, stock: bytes, image: bytes, tag: str) -> None:
+    """Undo only the three allowed U31 edits and reproduce the published plugin."""
+    from capstone import Cs, CS_ARCH_ARM64
+
+    offset = 0x401F0000 - zp.EG_BASE_VA
+    u31 = bytearray(image[offset:offset + 65536])
+    require(struct.unpack_from("<I", u31, 0x1064)[0] == zp.encode_arm64_b(0x401F1064, 0x401F3200),
+            "BH-02e branch missing")
+    require(hashlib.sha256(u31[0x3200:0x3520]).hexdigest() == v060.BH02E_SHA256,
+            "linked BH-02e differs from the lab")
+
+    # Skip the m4_checked literal pool, tail rodata and bootstrap data.
+    # The old and new package hashes below also pin these boundaries.
+    dis = Cs(CS_ARCH_ARM64, 0)
+    dis.skipdata = True
+    for start, end in ((0, 0x31b8), (0x31d4, 0x9c7c), (0xd000, 0xed04)):
+        for pc, _, op, args in dis.disasm_lite(u31[start:end], 0x401f0000 + start):
+            require(not (op.startswith("f") or re.search(r"\b[vdqhsbzp][0-9]+\b", args)),
+                    f"U31 FP/SIMD at {pc:#x}: {op} {args}")
+            if 0x401f3200 <= pc < 0x401f3520:
+                require(op != ".byte", f"invalid BH-02e instruction at {pc:#x}")
+
+    # No changes permitted to any original vector, probe, guard or other unit.
+    old_tags = {"v060-dev": b"v5-5b8a8ed6", "v060-release": b"v5-75739c22"}
+    require(u31[0x9e60:0x9e6b] == tag.encode(), "unexpected NOR tag")
+    u31[0x9e60:0x9e6b] = old_tags[profile]
+    u31[0x3200:0x3520] = bytes(800)
+    struct.pack_into("<I", u31, 0x1064, zp.encode_arm64_b(0x401F1064, 0x401F2898))
+    baseline = bytearray(image)
+    baseline[offset:offset + 65536] = u31
+    plugin, _ = zp.pack_saplugin_v6(stock, baseline)
     pinned = {
         "v060-release": "2719b82ad4d8513817fe171eea74e358645a59402626a1e4e6860bc0deb26652",
         "v060-dev": "066317c22b4e9855c0b6599930067ad9bd006814c21a11eae5b48f6af87d18ca",
     }
     require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} RC2 NOR drift")
+
+
+def check_sd(profile: str, root: Path, plugin: bytes) -> str:
+    pinned = {
+        "v060-release": "be6ff136f8fad0108945fcecbfafe39eae2d7203aa8635fc183b12ce9e2c83af",
+        "v060-dev": "f3d5c99f4c4b23384f3443b35036d57de599db18c486cc290a51a354c9c51ea3",
+    }
+    require(hashlib.sha256(plugin).hexdigest() == pinned[profile], f"{profile} BH-02e NOR drift")
     manifest = json.loads((root / "manifest.json").read_bytes())
-    require(manifest.get("candidate") == "RC3" and manifest["experimental_no_go"] and
-            not manifest["hardware_target"], "RC3 candidate and hardware gate")
+    require(manifest.get("candidate") == "BH-02e" and manifest.get("version") == "0.7.0" and
+            manifest["experimental_no_go"] and not manifest["hardware_target"], "BH-02e hardware gate")
     port = (root / "FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
+    rx, _, rw = struct.unpack_from("<III", port, 80)
+    mapped = (rx + rw + 4095) & ~4095
+    require(mapped == manifest["ddr"]["port"]["mapped"] and max(len(port), mapped) <= 90 * 4096,
+            f"{profile} Port size or mapping")
+    require(b"Konestra Z5II v0.7.0" in port and b"Konestra Z5II v0.6.0" not in port, "About version")
     # The legacy card denylist must still name both sample files.
     require(not any(x.name.lower() in ("demo.wlm", "hello.wlm")
                     for x in (root / "FENESTRA").rglob("*")), "sample packaged")
@@ -81,7 +123,8 @@ def check_rc3_sd(profile: str, root: Path, plugin: bytes) -> None:
     require([va for va in endpoints if va]==([0xa162d4000,0xa165ff000] if profile=="v060-dev" else []),
             "fixed Dev AT diagnostic endpoints")
     require((b"HUD unit / err" in port)==(profile=="v060-dev"),"Dev diagnostics isolation")
-    print(f"  [OK] {profile} RC2 NOR identical, RC3 product names, no audio, AT={list(map(hex,endpoints))}")
+    print(f"  [OK] {profile} BH-02e pinned, Port={len(port)} B, mapped={mapped} B, AT={list(map(hex,endpoints))}")
+    return manifest["build_tag"]
 
 
 def check_lr_veneer(eg: bytes, u31: bytes) -> None:
@@ -276,8 +319,9 @@ def check_layout_and_zplugins(p0_path: Path) -> None:
         zpath = bdir / f"{prof}.zplugin"
         require(zpath.is_file(), f"missing {zpath}")
         raw = zpath.read_bytes()
-        check_rc3_sd(prof, bdir, raw)
+        tag = check_sd(prof, bdir, raw)
         replayed, info = zp.replay_saplugin_v6(raw, eg)
+        check_bh02e(prof, eg, replayed, tag)
         require(info["touched_phys_nor_units"] == expected_units,
                 f"{prof} replayed NOR units mismatch: {info['touched_phys_nor_units']}")
         hist = zp.m5a_history(raw)
@@ -493,7 +537,7 @@ def main() -> int:
     require(bool(p0_str), "set Z5II_P0 environment variable to local C 1.20 NOR image")
     p0_path = Path(p0_str)
     require(p0_path.is_file(), f"P0 image not found: {p0_path}")
-    print("=== Konestra-Z5II v0.6.0 Offline Layout, Glyph & Binary Safety Audit ===")
+    print("=== Konestra-Z5II v0.7.0 Offline Layout, Glyph & Binary Safety Audit ===")
     check_layout_and_zplugins(p0_path)
     check_binary_safety_invariants()
     check_widget_ia_and_glyphs(p0_path)

@@ -10,7 +10,9 @@
  *   0x800..0x9FF : Reserved for offline emulation CJK trace (UNTOUCHED)
  *
  * U31 low layout (0x401F0000..0x401F7FFF):
- *   0x401F0000..0x401F47FF : v0.5.2 FurryKON icons/trace/AF/IPU observer (UNTOUCHED)
+ *   0x401F0000..0x401F31FF : icons/trace/AF, BH-02d match exit at 0x401F1064
+ *   0x401F3200..0x401F351F : BH-02e same-eye dedup, resumes at 0x401F2898
+ *   0x401F4000..0x401F47FF : v0.5.2 IPU observer
  *   0x401F4800..0x401F7FFF : v0.6.0 unified read-only trampolines (all 28 new sites)
  */
 #ifndef KONESTRA_V060_LAYOUT_H

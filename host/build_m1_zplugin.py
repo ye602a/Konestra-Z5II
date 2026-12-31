@@ -395,6 +395,8 @@ def build_m1_loader_zplugin(stock, fragment, recipe, profile):
     if profile == "m5a-furrykon" or profile in v050.UNITS:
         info.update(experimental_no_go=True)
         info.update(m5a_history(plugin))
+    if profile in v050.v060.UNITS:
+        _require(info["saphist2"] <= 188416, "v060 exceeds SAPHIST2 budget")
     return plugin, info
 
 

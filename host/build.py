@@ -504,6 +504,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         if recipe["profile"] in v050.v060.UNITS:
             # Compact Core is relinked after PORT, so reserve its exact mapping.
             mapped = (meta["rx"] + meta["rw"] + 4095) & ~4095
+            ensure(max(len(port), mapped) <= 90 * 4096, "v060 Port exceeds 90 pages")
             v050.v060.stage_core(tmp / "sdk", mapped)
         original = b.defined_object_functions
         sources = b.SHARED
@@ -572,7 +573,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
     if slim:
         manifest.update(sd_only=False, nor_units=v050.UNITS[recipe["profile"]], hardware_target=False,
                         experimental_no_go=True,
-                        version="0.6.0" if recipe["profile"] in v050.v060.UNITS else
+                        version="0.7.0" if recipe["profile"] in v050.v060.UNITS else
                         ("0.5.2-furrykon" if recipe["profile"] in v050.v052.UNITS else
                         "0.5.1" if recipe["profile"] in v050.v051.UNITS else "0.5.0"),
                         ddr=v050.memory(boot,port))
@@ -594,7 +595,7 @@ def assemble(tmp, p, core, boot, mods, frag, recipe, *, ui=None, m2=False, fk754
         manifest.update(sd_only=True, nor_units=[31, 51, 128, 214])
     if "profile" in recipe:
         if recipe["profile"] in v050.v060.UNITS:
-            manifest["candidate"] = "RC3"
+            manifest["candidate"] = "BH-02e"
         manifest["m1_profile"] = recipe["profile"]
         manifest["build_tag"] = recipe["build_tag"]
     # This flag describes the payload target. The enclosing QEMU bundle

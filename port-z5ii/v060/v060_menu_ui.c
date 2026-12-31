@@ -145,7 +145,7 @@ static const V060RowSpec k_system_rows[] = {
 
 /* Subpage 5: About (6 rows) */
 static const V060RowSpec k_about_rows[] = {
-    { "Konestra Z5II v0.6.0",         "Konestra Z5II v0.6.0",         V060_KIND_INFO,   V060_H_ABOUT_VER,     0, NULL, NULL },
+    { "Konestra Z5II v0.7.0",         "Konestra Z5II v0.7.0",         V060_KIND_INFO,   V060_H_ABOUT_VER,     0, NULL, NULL },
     { "Fenestra 开放相机扩展",         "Fenestra Open Camera Base",    V060_KIND_INFO,   V060_H_ABOUT_BASE,    0, NULL, NULL },
     { "Emulora (SpektraFilm)", "Emulora (SpektraFilm)", V060_KIND_INFO,   V060_H_ABOUT_MODULES, 0, NULL, NULL },
     { "开源项目 / 共享共建",           "Open Source Non-Profit",       V060_KIND_INFO,   V060_H_ABOUT_LICENSE, 0, NULL, NULL },

@@ -177,7 +177,7 @@ def exercise(original,stock,image,recipe,port,ddr):
     print("PASS immutable U31 and untouched U29")
 
 
-def geometry(u,put,get,invoke,hook,fallback=False):
+def native_frames(u,put,get,invoke,hook):
     # R228 paired-eye geometry. Leave the AP, role and selection calls intact.
     pool,group,task,rows,ctx,param,obj=(T+x for x in
         (0x100000,0x200000,0x300000,0x310000,0x400000,0x500000,0x600000))
@@ -211,38 +211,59 @@ def geometry(u,put,get,invoke,hook,fallback=False):
     put(eyes+20,2)
     put(eyes+0x2ac,0)
     put(task+0x5b,1,1)
-    positions=[]
-    for frame in range(2 if fallback else 6):
-        if fallback and frame==1:
-            put(BANK+0xffc,0)
-        now+=33333
-        xs=(80,128) if frame in (0,5) else (128,)
-        track(head,102+int(frame==5),8)
+    def cycle(boxes,mid=102,width=100,stamp=None,head_y=100,second=None):
+        nonlocal now
+        now=now+33333 if stamp is None else stamp
+        track(head,mid,8)
         put(head+20,2)
         put(head+16,5,1)
-        put(head+212,100,2)
-        put(head+214,100,2)
+        put(head+210,head_y,2)
+        put(head+212,width,2)
+        put(head+214,width,2)
+        if second:
+            # Second live group and head track, with no previously bound eye.
+            u.mem_write(head+736,bytes(u.mem_read(head,736)))
+            u.mem_write(head+736+0xd0,struct.pack("<5h",*second))
+            put(head+736+0x2ac,1)
+            u.mem_write(ids+0x50,bytes(u.mem_read(ids,0x50)))
+            put(ids+0x58,1,1)
+            put(ids+0x5c,0xff,1)
+            put(ids+0x60,1)
+            put(ids+0x88,45)
         put(group+0x844,now)
         put(eyes+218,0,2)
         put(eyes+0x2a0,1)
         put(rows+2000,0)
-        put(eyes+0x4ac0,len(xs)+1)
-        for j,x in enumerate(xs):
+        put(eyes+0x4ac0,len(boxes)+1)
+        for j,box in enumerate(boxes):
             entry=eyes+(j+1)*736
-            track(entry,x,12)
+            track(entry,box[0],12)
             put(entry+20,0)
             put(entry+0x2ac,0xffffffff)
-            put(entry+212,10,2)
-            put(entry+214,10,2)
+            u.mem_write(entry+0xd0,struct.pack("<5h",*box))
         put(S+64,rows,8)
         invoke(0x40fc7910,{24:task,20:0x25640,23:44,26:obj},0x40fc7938)
+        require(get(rows+2000)<=100,"native row overflow")
+        indices=[get(rows+20*j) for j in range(get(rows+2000))]
         u.emu_start(0x40fc7938,0x40fc7958,count=1000000)
         require(u.reg_read(PC)==0x40fc7958,"native row continuation")
         put(S+256,task,8)
         invoke(0x40fc7c80,{21:pool,19:task},0x40fc7d18)
         invoke(0x410d3a84,{0:obj+0x600,1:group,2:pool,6:out},sp=S+0x1b0)
         require(get(G,8)==m.ON and not get(BANK),"paired-frame reference")
-        positions.append(get(out+32,2))
+        return get(out+32,2),indices
+    return cycle
+
+
+def geometry(u,put,get,invoke,hook,fallback=False):
+    cycle=native_frames(u,put,get,invoke,hook)
+    positions=[]
+    for frame in range(2 if fallback else 6):
+        if fallback and frame==1:
+            put(BANK+0xffc,0)
+        xs=(80,128) if frame in (0,5) else (128,)
+        x,_=cycle([(x,100,10,10,500) for x in xs],102+int(frame==5))
+        positions.append(x)
     if fallback:
         print("R228 fallback sequence",positions)
         return

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Konestra-Z5II v0.6.0 unified 23U RC3 builder (RC2 NOR + SD changes)."""
+"""Konestra-Z5II v0.7.0 native BH-02e on the v060 unified 23U profiles."""
+import hashlib
 from pathlib import Path
 import shutil
 import struct
@@ -12,6 +13,11 @@ UNITS = {p: sorted(v052.UNITS[v052.DEV] + EXTRA) for p in (DEV, RELEASE)}
 PORT = Path(__file__).resolve().parents[1] / "port-z5ii"
 BASE = v052.BASE
 TRAMP_BASE = 0x401F4800
+BH02E_SITE = 0x401F1064
+BH02E_ENTRY = 0x401F3200
+BH02E_RESUME = 0x401F2898
+BH02E_SHA256 = "ef4165c9b3331f168ddd7e8360e5f3c49782ab5e0840021237bf668408150cb7"
+
 # All 28 new v0.6.0 hook sites: (id, va, kind, tramp_symbol, stock_u32)
 HOOKS = (
     # E1 Dedicated Picture Control (+1U U263, reuses U228)
@@ -92,16 +98,29 @@ def check(value, why):
 
 
 def low(out):
-    """Link untouched v0.5.2 U31 low half + v0.6.0 unified trampolines at 0x401F4800."""
-    # First run v052.low() to stage all AF/IPU objects and linker symbols.
-    _, layout = v052.low(out)
+    """Extend the relocated, guarded BH-02d path without changing the v052 profiles."""
+    from build_m1_zplugin import encode_arm64_b as branch
+    original, layout = v052.low(out)
+    start = BH02E_ENTRY - BASE
+    site = BH02E_SITE - BASE
+    check(not any(original[start:0x4000]), "BH-02e overlaps existing U31 code")
+    check(struct.unpack_from("<I", original, site)[0] == branch(BH02E_SITE, BH02E_RESUME),
+          "BH-02d match loop continuation changed")
+    # af.S includes the relocated AF sections verbatim. Reassemble it with
+    # only this branch changed so the final ELF and fragment agree.
+    af = bytearray((out / "af2.bin").read_bytes())
+    struct.pack_into("<I", af, BH02E_SITE - v052.BH, branch(BH02E_SITE, BH02E_ENTRY))
+    (out / "af2.bin").write_bytes(af)
     ld_text = (out / "low.ld").read_text()
     sym_defs = "\n".join(f"{k} = {v:#x};" for k, v in STOCK_SYMS.items()) + "\n"
     anchor = "  .ipu 0x401f4000 : { *(.text.ipu) }"
     check(ld_text.count(anchor) == 1, "low.ld anchor missing")
+    sym_defs += f"bh02e_resume = {BH02E_RESUME:#x};\n"
     ld_v060 = sym_defs + ld_text.replace(
         anchor,
-        anchor + "\n  .v060 0x401f4800 : { *(.v060) }",
+        f"  .bh02e {BH02E_ENTRY:#x} : {{ *(.bh02e_entry) *(.text.bh02e_dedup) }}\n"
+        '  ASSERT(SIZEOF(.bh02e) == 800, "unexpected BH-02e size")\n'
+        + anchor + "\n  .v060 0x401f4800 : { *(.v060) }",
     )
     (out / "low_v060.ld").write_text(ld_v060)
 
@@ -110,7 +129,17 @@ def low(out):
 
     run("clang", "--target=aarch64-none-elf", "-Wall", "-Werror",
         "-c", PORT / "v060/v060_trampolines.S", "-o", "v060_trampolines.o")
-    objects = ["af.o", "check.o", "observer.o", "low.o", "v060_trampolines.o"]
+    # Only this translation unit uses the lab compiler. LLVM 21 generates
+    # a different instruction stream. Pin the final, relocated bytes below.
+    run("clang-18", "--target=aarch64-none-elf", "-ffreestanding", "-fno-stack-protector",
+        "-mgeneral-regs-only", "-ffixed-x18", "-ffunction-sections", "-Os", "-Wall", "-Werror",
+        "-c", PORT / "v060/bh02e.c", "-o", "bh02e.o")
+    run("clang", "--target=aarch64-none-elf", "-Wall", "-Werror",
+        "-c", PORT / "v060/bh02e_bridge.S", "-o", "bh02e_bridge.o")
+    run("clang", "--target=aarch64-none-elf", "-Wall", "-Werror", "-DFK_SD_ENABLE_754_WRITE=1",
+        "-c", "af.S", "-o", "af_v060.o")
+    objects = ["af_v060.o", "check.o", "observer.o", "low.o", "v060_trampolines.o",
+               "bh02e_bridge.o", "bh02e.o"]
     run("ld.lld", "--no-undefined", "-T", "low_v060.ld", *objects, "-o", "low_v060.elf")
     check("no relocations" in run("llvm-readelf", "-r", "low_v060.elf"), "v060 low relocations")
     run("llvm-objcopy", "-O", "binary", "low_v060.elf", "low_v060.bin")
@@ -124,6 +153,13 @@ def low(out):
     layout["v060"] = tramp_syms
     data = (out / "low_v060.bin").read_bytes()
     check(0 < len(data) <= 0x8000, f"v060 U31 low overflow: {len(data)}")
+    check(syms["bh02e_entry"] == BH02E_ENTRY and
+          hashlib.sha256(data[start:start + 800]).hexdigest() == BH02E_SHA256,
+          "BH-02e native payload drift")
+    expected = bytearray(original)
+    struct.pack_into("<I", expected, site, branch(BH02E_SITE, BH02E_ENTRY))
+    expected[start:start + 800] = data[start:start + 800]
+    check(data[:len(original)] == expected, "BH-02e moved legacy U31 code")
     return data, layout
 
 
