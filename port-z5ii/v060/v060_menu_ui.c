@@ -110,6 +110,7 @@ static const V060RowSpec k_color_rows[] = {
     { "色温调整",       "Warmth",                V060_KIND_VALUE,  V060_H_COLOR_WARMTH,   5, k_val_warmth_zh, k_val_warmth_en },
     { "优化校准入口",   "Picture Control Entry", V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY, 3, k_val_pc_entry_zh, k_val_pc_entry_en },
     { "隐藏创意校准",   "Hide Creative 20",      V060_KIND_PILL,   V060_H_COLOR_HIDE_C20, 0, NULL, NULL },
+    { "快捷校准替换为胶片", "Shortcut PC -> Film", V060_KIND_PILL, V060_H_COLOR_SHORTCUT, 0, NULL, NULL },
     { "过片音", "Film Wind", V060_KIND_VALUE, V060_H_COLOR_WIND, 3, wind_zh, wind_en },
     { "返回上级",       "Back",                  V060_KIND_ACTION, V060_H_BACK,           0, NULL, NULL },
 };
@@ -268,7 +269,8 @@ static const V060RowTiny k_tiny_color[] = {
     { V060_KIND_VALUE,  V060_H_COLOR_WARMTH },
     { V060_KIND_VALUE,  V060_H_COLOR_PC_ENTRY },
     { V060_KIND_PILL,   V060_H_COLOR_HIDE_C20 },
-    { V060_KIND_VALUE, V060_H_COLOR_WIND },
+    { V060_KIND_PILL,   V060_H_COLOR_SHORTCUT },
+    { V060_KIND_VALUE,  V060_H_COLOR_WIND },
     { V060_KIND_ACTION, V060_H_BACK },
 };
 static const V060RowTiny k_tiny_shoot[] = {

@@ -234,7 +234,8 @@ static const char *stock_font_label(const char *s) {
     static const char *const replacements[][2]={
         /* F2 has uppercase J but no lowercase j, Q or Y. */
         {"Subject Detection","SUBJECT DETECTION"},{"QWERTY","PC"},
-        {"兽装专属图标","专属图标"},
+        {"兽装专属图标","专属图标"},{"快捷校准替换为胶片","Shortcut PC -> Film"},
+        {"Emulora 物理胶片","Emulora Film"},{"物理胶片","Film Stock"},{"原厂优化校准","Stock Picture Controls"},
         {"原厂 9 档网格","9 种网格"},{"长曝光游标样式","长曝光显示"},
         {"2B 暗房","2B 暗色"},{"2C 暗房","2C 暗色"},
         {"原厂红","红色"},{"高亮青","蓝绿色"},{"原厂 0","默认 0"},

@@ -34,6 +34,9 @@ static bool ux_ddr(uintptr_t a,unsigned len) { return a>4096 && a<=UINTPTR_MAX-l
 static bool ux_readable(uintptr_t a,unsigned len) { return ux_ddr(a,len); }
 static uintptr_t ux_field(uintptr_t a) { uintptr_t p; memcpy(&p,(void *)a,8); return p; }
 static void batt_hud_dcache_cvac(const void *p,size_t n) { CHECK(p && n==794); ++cleans; }
+#include "../port-z5ii/v060/film_shortcut.h"
+static _Atomic unsigned film_draft,film_ready;
+static UxTable film_table;
 #include "../port-z5ii/v060/color_job.inc"
 static void identity(UxTable *t) {
     memset(t,0,sizeof *t);
@@ -88,6 +91,18 @@ int main(void) {
         memset(y,0,sizeof y);
         if (path==2) e1_publish(out,&unity);
         CHECK(!color_pack(job,out,e) && ux.dirty[e]);
+        check_tables(y,&recipe);
+        /* Preview an uncommitted stock. The two still paths retain the
+         * saved choice, and cancelling a draft restores the next LV job. */
+        film_table=channel;
+        film_ready=2;
+        film_draft=film_snapshot(1,UX_LUT,0);
+        memset(y,0,sizeof y);
+        CHECK(!color_pack(job,out,e));
+        check_tables(y,still ? &recipe:&channel);
+        film_draft=0;
+        memset(y,0,sizeof y);
+        CHECK(!color_pack(job,out,e));
         check_tables(y,&recipe);
         unsigned cleaned=cleans;
         for (unsigned i=0;i<10;i++) {
@@ -151,7 +166,7 @@ int main(void) {
               !memcmp((void *)y[0x318/8],&native,sizeof native));
         recipe.control=0;
     }
-    CHECK(grade_count[0]==14 && grade_count[1]==28);
+    CHECK(grade_count[0]==16 && grade_count[1]==32);
     v060_e1_mipu_hook(job,out,2);
     CHECK(!af_preview_refs && ux.last_reject_mask==UXP_JOB);
     puts("PASS LV/FE/BE, 3 policies, C1..9, cold MMIO, sparse hold, lane refresh, OFF/0%/PC restore");

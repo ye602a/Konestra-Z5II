@@ -69,16 +69,25 @@ static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
     if (src[0]) ux.observed_ctrl=stock->control;
 #endif
     unsigned options=ux_options(),slot=0;
+    unsigned mode=ux_mode(),policy=v60.policy;
+    unsigned draft=still ? 0:atomic_load(&film_draft);
+    if (draft) {
+        mode=draft&FILM_ON ? UX_LUT:0;
+        options=draft&FILM_BITS;
+        policy=film_policy(draft);
+    }
     EmuOptions opt=em_unpack(options);
-    unsigned why=!(ux_mode()&UX_LUT) ? UXP_OFF:opt.step>=5 ? UXP_ZERO:
-        !ux_live() ? UXP_RETIRED:!ux.valid ? UXP_INVALID:color_match(v,still,v60.policy,&slot);
+    unsigned why=!(mode&UX_LUT) ? UXP_OFF:opt.step>=5 ? UXP_ZERO:
+        !ux_live() ? UXP_RETIRED:!ux.valid ? UXP_INVALID:color_match(v,still,policy,&slot);
     unsigned index=slot && em.channel[slot-1] ? em.channel[slot-1]-1u:opt.index;
     if (!why && index>=em.count) why=UXP_INVALID;
-    const UxTable *film=why ? NULL:ux_recipe(index);
+    bool alternate=draft && index!=em_unpack(ux_options()).index && index==opt.index;
+    if (alternate && film_ready!=index+1u) why=UXP_INVALID;
+    const UxTable *film=why ? NULL:alternate ? &film_table:ux_recipe(index);
     bool matrix=film && film->control;
     if (matrix && ((!src[0] && (!v60.matrix_owned[e] || color_last_still[e]!=still)) ||
                    stock->control!=film->control)) why=UXP_CONTROL;
-    if (!why && (!ux_live() || !(ux_mode()&UX_LUT))) why=UXP_RETIRED;
+    if (!why && (!ux_live() || (draft ? draft!=film_draft:!(ux_mode()&UX_LUT)))) why=UXP_RETIRED;
     if (why && !dirty) return why;
 
     EmuEngine *state=&em.engine[e];
@@ -105,6 +114,7 @@ static unsigned color_pack(uintptr_t v,uintptr_t y,unsigned e) {
     /* FE50 has already consumed the flags. CA2974 checks these pointers
      * directly and sets 0x10. Re-publish on sparse frames too. Leave
      * Nikon's other bank, M1/WB and any fresh stock restore lanes alone. */
+    if (draft && film_draft!=draft) return UXP_RETIRED;
     if (!reuse) batt_hud_dcache_cvac(dst,sizeof *dst);
     e1_publish(y,dst);
     if ((!matrix || why) && !release_m) UX_Q(y+e1_offsets[0])=src[0];

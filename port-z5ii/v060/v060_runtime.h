@@ -21,7 +21,7 @@ typedef struct {
     uint8_t  grain;      /* 0=Off, 1=Fine, 2=Medium, 3=Coarse */
     uint8_t  date_style; /* 0=Off, 1='YY MM DD, 2=YYYY.MM.DD */
     uint8_t  reserved_audio; /* v3 Off / Observe / Validate WAV, legacy cleared */
-    uint8_t  guides;     /* reserved R3 byte 13, zero after CRC validation */
+    uint8_t  shortcut;       /* v3 Shortcut PC -> Emulora (was Guides in v1/v2, cleared on migration) */
     uint8_t  grid9;      /* 0=Off, 1=On */
     uint8_t  longexp;    /* 0=Off, 1=2B Dark, 2=2B Astro, 3=2C Dark, 4=2C Astro */
     uint32_t crc32;
@@ -33,12 +33,15 @@ _Static_assert(sizeof(V060ExtraCfg) == 20u, "V060ExtraCfg wire size == 20 B");
 static inline bool v060_extra_decode(V060ExtraCfg *c) {
     if (!c || c->magic!=V060_EXTRA_MAGIC || !c->version || c->version>V060_EXTRA_VERSION ||
         c->pc_entry>2 || c->halation>3 || c->grain>3 || c->date_style>2 ||
-        c->reserved_audio>(c->version<3 ? 8 : 2) || c->guides>4 || c->grid9>1 || c->longexp>4 ||
+        c->reserved_audio>(c->version<3 ? 8 : 2) || c->shortcut>(c->version<3 ? 4 : 1) ||
+        c->grid9>1 || c->longexp>4 ||
         c->crc32!=unlocks_crc32(c,sizeof *c-4u)) return false;
     if (c->version==1 && c->pc_entry) c->pc_entry=3-c->pc_entry;
-    if (c->version<3) c->reserved_audio=0;
+    if (c->version<3) {
+        c->reserved_audio=0;
+        c->shortcut=0;
+    }
     c->version=V060_EXTRA_VERSION;
-    c->guides=0;
     return true;
 }
 

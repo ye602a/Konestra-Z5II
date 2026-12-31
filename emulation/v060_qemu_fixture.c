@@ -96,6 +96,34 @@ void fixture(void) {
             volatile unsigned *s1=(volatile unsigned *)(alias+0x980);
             s1[0]=log[1]; s1[1]=log[3]; s1[2]=diag[41]; s1[3]=log[7];
             atomic_store(mail, 1u);
+#ifdef FILM_UI_DELTA
+            /* Observe the real stock escape and its native close. Post the
+             * physical PC switch through PostSw, never call a PORT handler. */
+            const volatile unsigned *ui=(const volatile unsigned *)(guard+FILM_UI_DELTA);
+            unsigned stock_seen=0;
+            for (unsigned t=0;t<8000;t++) {
+                unsigned native=*(const volatile unsigned *)0xa0346cb20ull;
+                if (native==1) stock_seen=1;
+                if (stock_seen==1 && !native && !*(const volatile unsigned *)0xa0345fe58ull) {
+                    stock_seen=2;
+                    sleep_ms(500);
+                    typedef unsigned (*Post)(unsigned *,unsigned *,void *,void *,unsigned);
+                    unsigned on[4]={0,0x800,0,0},off[4]={0x200,0,0,0};
+                    unsigned rc=((Post)0x403f1e18)(on,off,0,0,0);
+                    uintptr_t flag=((uintptr_t (*)(void))0x403e6b9c)();
+                    if (flag) ((void (*)(uintptr_t,unsigned))0x403e6c68)(flag,0x00800002);
+                    atomic_store(mail+2,rc ? 1:2);
+                }
+                if (stock_seen==2 && ui[1] && ui[2]==5) {
+                    atomic_store(mail+3,ui[1]);
+                    unsigned rc=send_eject_27(control);
+                    atomic_store(mail+4,rc);
+                    atomic_store(mail,rc==0x7d5a ? 27:99);
+                    break;
+                }
+                sleep_ms(25);
+            }
+#endif
             break;
 #else
             /* Wait for host mcu-keys navigation to toggle USB-C ON (gate+0x10==1)

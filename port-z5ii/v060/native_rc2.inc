@@ -12,6 +12,7 @@ static int v60_font_consumer(void *engine,void *face) {
 }
 
 #include "color_job.inc"
+#include "film_shortcut.inc"
 
 typedef struct { uint32_t version,photo,video,crc; } GridCfg;
 static void v060_grid_load(void) {

@@ -35,9 +35,14 @@ static inline EmuConfig em_encode(EmuOptions v,unsigned mode,unsigned name,EmuCr
     return c;
 }
 static inline bool em_config_ok(const EmuConfig *c,unsigned n,EmuCrc crc) {
-    if (n!=sizeof *c || c->magic!=EM_MAGIC || c->version!=EM_VERSION ||
-        (c->flags & ~(unsigned)EM_SWITCH) || c->options>=8192 ||
+    if (n!=sizeof *c || c->magic!=EM_MAGIC ||
+        (c->flags & ~(unsigned)EM_SWITCH) ||
         c->crc!=crc((const uint8_t *)c,sizeof *c-4)) return false;
+    /* v2 carries policy+1 beside the recipe, so a single rename commits
+     * all six controls. Legacy v1 still takes its policy from V060.CFG. */
+    unsigned tag=c->options>>13;
+    if (c->version==1 ? tag!=0 : (c->version!=2 || !tag || tag>3 ||
+        ((c->options>>12)&1)!=(tag==3))) return false;
     unsigned step=(c->options>>4)&7u, warmth=(c->options>>9)&7u;
     return step<=5 && warmth<=4;
 }

@@ -30,7 +30,15 @@ static struct {
     unsigned last_reject_mask;
 } ux;
 #ifdef Z5_V060
-static UxTable em_channel[9];
+static UxTable channels[9],*em_channel;
+static bool refuse_channels;
+static void *af_alloc(void *ctx,unsigned n) {
+    assert(!ctx && n==sizeof channels);
+    return refuse_channels ? NULL:channels;
+}
+static unsigned policy;
+static unsigned film_pending_policy(void) { return policy; }
+static void film_restore_policy(unsigned tag) { if (tag) policy=tag-1; }
 static _Atomic unsigned af_preview_refs,em_writer;
 enum { FX_OK=0 };
 static int fx_port_task_delay_ticks(unsigned t) { (void)t; return FX_OK; }
@@ -198,7 +206,10 @@ int main(void) {
         char name[]="w00.2a"; name[2]=(char)('a'+i);
         add(name);
     }
-    assert(ux_load_lut() && em.count==32);
+    refuse_channels=true;
+    assert(!ux_load_lut() && !ux.valid && !em_channel);
+    refuse_channels=false;
+    assert(ux_load_lut() && em.count==32 && em_channel==channels);
     for (unsigned i=0;i<9;i++) {
         assert(em.channel[i]==i+1 && em_demand_load(i) && em_stage.table.h[0][0]==i+1);
     }
@@ -249,10 +260,14 @@ int main(void) {
     assert(ux.mode==4 && !ux.error && ux.saves==2 && em.options==1 && !staged);
 #ifdef Z5_V060
     assert(ux.custom.h[0][0]==2 && !em_writer);
+    EmuConfig ec;
+    memcpy(&ec,saved,sizeof ec);
+    assert(ec.version==2 && ec.options>>13==1 && em_config_ok(&ec,sizeof ec,zsp_crc));
+    policy=2;
     reset();
     add("02_Portra400.2A"); add("01_Velvia100.2A");
     ux_restore_cfg();
-    assert(em_unpack(em.options).index==1 && ux.custom.h[0][0]==2);
+    assert(em_unpack(em.options).index==1 && ux.custom.h[0][0]==2 && policy==0);
 #endif
     reset();
     add("02_Portra400.2A");

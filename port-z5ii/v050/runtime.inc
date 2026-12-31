@@ -130,6 +130,11 @@ static bool test_lookup(void) {
 #ifdef Z5_V060
 #include "emulora_2a.h"
 #include "../v060/v060_runtime.h"
+#include "../v060/film_shortcut.h"
+static _Atomic unsigned film_draft,film_commit,film_ready,film_enabled;
+static UxTable film_table;
+static void film_restore_policy(unsigned tag);
+static unsigned film_pending_policy(void);
 static void v060_color(uintptr_t,uintptr_t,unsigned);
 static unsigned v060_bind(void);
 static void v060_sync_gates(void);
@@ -140,6 +145,7 @@ static bool v060_cfg_save_extra(bool *committed);
 static bool v060_boot_init(void);
 static void v060_boot_mount_font(void);
 static void v060_supervisor_tick(void);
+static void pc_install(bool enable);
 static void v060_pause_standby(void);
 static bool v060_rearm_after_wake(void);
 static void v060_shutdown_retire(void);
@@ -494,6 +500,9 @@ static void flush_task(void *unused) {
          * In particular do not consume pending requests or permanently
          * revoke the catalogue while waiting for a lost event 32. */
         if (atomic_load(W(0x6d8)) || !atomic_load(&settings)) {
+#ifdef Z5_V060
+            if (film_enabled) { v60_gui_lock(); pc_install(false); v60_gui_unlock(); }
+#endif
             if (fx_port_task_delay_ticks(10)!=FX_OK) break;
             continue;
         }

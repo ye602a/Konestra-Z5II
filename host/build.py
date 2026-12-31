@@ -437,7 +437,8 @@ def port_build(out, p, core, hello, *, ui=None, m1=None, m2=False, m3=False, sub
                                           "wd_request_push_peer","wd_toggle_qr_overlay","wd_qr_ok_action",
                                           "wd_clear_qr_overlay","z5_present_qr","wd_cycle_p2f_mode",
                                           "wd_toggle_p2f_pill","wd_p2f_mock","batt_hud",
-                                          "v60","v060_font_online","v060_font_mounts","v060_help_resolve"):
+                                          "v60","film_ui","pc_proxy","pc_install","film_enabled","film_draft","film_ready",
+                                          "film_labels","pc_live","settings","z5_pool_remaining","v060_font_online","v060_font_mounts","v060_help_resolve"):
                             if extra_sym in syms:
                                 meta["slim"][extra_sym]=syms[extra_sym][0]
                     if dev:
