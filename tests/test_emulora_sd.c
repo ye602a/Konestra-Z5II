@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 /* Actual worker routines, synthetic PrFILE2 records, media and power. */
 #include <assert.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #define Z5_DYNAMIC 1
 #include "z5_power_status.h"
 #include "m2_guard_v2.h"
+#if __has_include("entry.inc")
 #include "entry.inc"
+#endif
 #include "v050/emulora_2a.h"
 #define FN(name,type) svc_##name
 #define Z5_NO_FILE 0x80000010u
@@ -24,8 +27,26 @@ static Emulora em;
 static struct {
     _Atomic unsigned valid,mode,error,request,saves;
     UxTable custom;
+    unsigned last_reject_mask;
 } ux;
+#ifdef Z5_V060
+static UxTable em_channel[9];
+static _Atomic unsigned af_preview_refs,em_writer;
+enum { FX_OK=0 };
+static int fx_port_task_delay_ticks(unsigned t) { (void)t; return FX_OK; }
+static unsigned v060_bind(void) { return 0; }
+static void v060_sync_gates(void) {}
+static void v060_cfg_restore_all(unsigned *mode);
+static int v060_cfg_step_action(unsigned a,unsigned *mode,EmuOptions *o) {
+    if (a==UX_ACT_RECIPE) o->index=(o->index+1)%em.count;
+    else *mode=ux_next(*mode,a);
+    return 1;
+}
+static bool v060_cfg_save_extra(bool *c) { (void)c; abort(); }
+static bool v060_cfg_save_ux2(unsigned m,bool *c) { (void)m; (void)c; abort(); }
+#else
 static UxTable *ux_recipe(unsigned i) { return i ? &em.extra[i-1]:&ux.custom; }
+#endif
 unsigned ux_mode(void) { return ux.mode; }
 unsigned ux_pending(void) { return ux.request; }
 unsigned ux_options(void) { return em.options; }
@@ -48,6 +69,13 @@ static bool failed,dir_present=true,bad_readback,all_taken;
 static int charge=11,drop;
 static uint8_t tmp[24],saved[24],legacy[16];
 static unsigned staged,committed_size;
+#ifdef Z5_V060
+static void v060_cfg_restore_all(unsigned *mode) {
+    UxConfig c;
+    memcpy(&c,legacy,sizeof c);
+    *mode=c.mode;
+}
+#endif
 static int battery_calls;
 static bool battery(const Z5PowerCache *c,Z5PowerSnapshotV1 *s,Z5External *x) {
     (void)c;
@@ -124,6 +152,7 @@ static int load(void *ctx,void *g,const char *path,uint8_t *out,unsigned cap,uns
     if (!strcmp(s,"LongName.2A")) return 1;
     EmuRecord raw={.magic=UX_TABLE,.size=794};
     if (s[0]=='C' && s[1]=='0') raw.table.h[0][0]=s[2]-'0';
+    if (s[0]=='0') raw.table.h[0][0]=s[1]-'0';
     if (s[0]=='H') raw.table.h[1][0]=1024;
     if (s[0]=='M') raw.table.matrix[2]=8192;
     if (s[0]=='R') raw.table.rgb[0][64]=4096;
@@ -152,6 +181,9 @@ static void apply(unsigned a) {
 }
 int main(void) {
     (void)v050_create_temp;
+#ifdef Z5_V060
+    (void)ux_atomic_save;
+#endif
     for (unsigned i=0;i<17;i++) add("Bad.2A");
     for (int i=9;i>=1;i--) {
         char name[]="C01.2A"; name[2]=(char)('0'+i);
@@ -161,9 +193,21 @@ int main(void) {
         char name[]="v00.2a"; name[2]=(char)('a'+i);
         add(name);
     }
+#ifdef Z5_V060
+    for (unsigned i=0;i<14;i++) {
+        char name[]="w00.2a"; name[2]=(char)('a'+i);
+        add(name);
+    }
+    assert(ux_load_lut() && em.count==32);
+    for (unsigned i=0;i<9;i++) {
+        assert(em.channel[i]==i+1 && em_demand_load(i) && em_stage.table.h[0][0]==i+1);
+    }
+    assert(!em_demand_load(32));
+#else
     assert(ux_load_lut() && em.count==16);
     for (unsigned i=0;i<9;i++)
         assert(em.channel[i]==i+1 && ux_recipe(i)->h[0][0]==i+1);
+#endif
     reset();
     const char *bad[]={"BadLong.2A","H.2A","M.2A","R.2A","X.2A","D.2A","S.2A","O.2A"};
     for (unsigned i=0;i<sizeof bad/sizeof *bad;i++) add(bad[i]);
@@ -176,6 +220,9 @@ int main(void) {
     assert(em.count==6 && !strcmp(em.title[0],"Velvia 100") && !strcmp(em.title[1],"Portra 400") &&
            !strcmp(em.title[2],"Vision3 500T") && !strcmp(em.title[3],"LongName") &&
            !strcmp(em.title[4],"Film 05") && !strcmp(em.title[5],"yJ"));
+#ifdef Z5_V060
+    assert(ux.custom.h[0][0]==1 && em_demand_load(3) && !em_stage.table.h[0][0]);
+#endif
     ux_tick();
     assert(!creates && !writes && !renames && !removals);
     for (charge=-1;charge<=101;charge++) if (charge<11 || charge>100) {
@@ -200,6 +247,13 @@ int main(void) {
     apply(UX_ACT_PREVIEW);
     apply(UX_ACT_RECIPE);
     assert(ux.mode==4 && !ux.error && ux.saves==2 && em.options==1 && !staged);
+#ifdef Z5_V060
+    assert(ux.custom.h[0][0]==2 && !em_writer);
+    reset();
+    add("02_Portra400.2A"); add("01_Velvia100.2A");
+    ux_restore_cfg();
+    assert(em_unpack(em.options).index==1 && ux.custom.h[0][0]==2);
+#endif
     reset();
     add("02_Portra400.2A");
     ux_restore_cfg();
@@ -216,5 +270,5 @@ int main(void) {
     memcpy(legacy,&c,16);
     ux_restore_cfg();
     assert(ux.mode==15 && em.count==1 && !strcmp(em.title[0],"PHOTO") && writes==4);
-    puts("SD worker: 16 validated after 17 corrupt, C01..09, alias and name bounds, zero boot writes, 10/11% guard, temp/rename failures and UX51 replay");
+    printf("SD worker: %u validated after 17 corrupt, C01..09, alias, zero boot writes, 10/11%% guard, temp/rename and replay\n", EM_LIMIT);
 }

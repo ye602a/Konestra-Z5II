@@ -34,6 +34,8 @@ static void ux_scene_locked(unsigned idx,uintptr_t ctx) {
     const UxScene *s=&scenes[idx];
     unsigned selected=(unsigned)UX_H(ctx+50)+UX_H(ctx+88);
     if (selected>=s->n) return;
+    /* Creative rows include MORNING. Only the explicit Hide setting
+     * owns visibility. Changing a film or its PC policy never hides rows. */
     bool enabled=ux_live() && (ux_mode()&UX_HIDE);
     bool replace=selected>=s->first && selected<s->first+s->count;
     uint8_t *mask=(uint8_t *)0xa0340fe00ull;

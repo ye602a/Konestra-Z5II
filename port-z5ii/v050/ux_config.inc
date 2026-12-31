@@ -101,7 +101,7 @@ static void ux_restore_cfg(void) {
             if (i==em.count && (mode&UX_LUT)) { mode&=~(unsigned)UX_LUT; ux.error=2; }
             else if (v.index) {
                 if (em_demand_load(v.index)) ux.custom=em_stage.table;
-                else v.index=0;
+                else { v.index=0; mode&=~(unsigned)UX_LUT; ux.error=2; }
             }
             em.options=em_pack(v);
         } else ux.error=3;
@@ -153,11 +153,14 @@ static void ux_tick(void) {
                 }
             }
             ux.custom=em_stage.table;
+            /* An edited file may reuse the same catalogue index. */
+            for (unsigned e=0;e<2;e++) em.engine[e].options=~0u;
         }
+        v.bind=v060_bind();
+#ifdef Z5_DEV
+        if (kind==1 || action==UX_ACT_PC_ENTRY) ux.last_reject_mask=0;
+#endif
         atomic_store(&em.options,em_pack(v));
-        EmuOptions boot_options=em_unpack(ux_options());
-        boot_options.bind=v060_bind();
-        em.options=em_pack(boot_options);
         ux.mode=mode;
         v060_sync_gates();
         atomic_store(&em_writer,0);

@@ -60,15 +60,21 @@ static void em_title(char *dst,const char *src,unsigned n,unsigned index) {
 /* At most EM_LIMIT validated entries. Invalid files consume no slots. */
 static char em_names[EM_LIMIT][EM_NAME];
 #ifdef Z5_V060
-static char em_aliases[EM_LIMIT][EM_NAME];
+/* Only keep a distinct 8.3 alias. z5_card_entry(true) can fall
+ * back to the LFN, which is already in em_names. */
+static char em_aliases[EM_LIMIT][13];
 static bool em_from_dir;
 static bool em_demand_load(unsigned idx) {
     if (idx>=em.count) return false;
+    /* Use the same validated, resident copy as C1..C9 binding. */
+    for (unsigned i=0;i<EM_CURVES;i++) if (em.channel[i]==idx+1) {
+        em_stage.table=em_channel[i];
+        return true;
+    }
     if (!em_from_dir) {
         char legacy[]="A:\\FENESTRA\\PHOTO.2A";
         legacy[0]=z5_drive;
-        if (em_read(legacy)) return false;
-        return true;
+        return em_read(legacy)==0;
     }
     char dir[]="A:\\FENESTRA\\EMULORA";
     char path[sizeof dir+EM_NAME];
@@ -81,7 +87,7 @@ static bool em_demand_load(unsigned idx) {
     int res=em_read(path);
     if (res==1 && em_aliases[idx][0]) {
         unsigned m=0;
-        while (em_aliases[idx][m] && m<EM_NAME-1) m++;
+        while (m<sizeof em_aliases[idx]-1 && em_aliases[idx][m]) m++;
         memcpy(path+sizeof dir,em_aliases[idx],m+1);
         res=em_read(path);
     }
@@ -126,7 +132,7 @@ __attribute__((noinline)) bool ux_load_lut(void) {
             while (j && em_before(file,em_names[j-1])) {
                 memcpy(em_names[j],em_names[j-1],EM_NAME);
 #ifdef Z5_V060
-                memcpy(em_aliases[j],em_aliases[j-1],EM_NAME);
+                memcpy(em_aliases[j],em_aliases[j-1],sizeof em_aliases[j]);
 #else
                 *ux_recipe(j)=*ux_recipe(j-1);
 #endif
@@ -134,7 +140,9 @@ __attribute__((noinline)) bool ux_load_lut(void) {
             }
             memcpy(em_names[j],file,n+4);
 #ifdef Z5_V060
-            if (alt) memcpy(em_aliases[j],short_name,alt+4);
+            if (alt && alt+4<=sizeof em_aliases[j] &&
+                (em_before(short_name,file) || em_before(file,short_name)))
+                memcpy(em_aliases[j],short_name,alt+4);
             else em_aliases[j][0]=0;
             if (j==0) ux.custom=em_stage.table;
             if (n==3 && em_upper(file[0])=='C' && file[1]=='0' &&

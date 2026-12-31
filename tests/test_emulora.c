@@ -17,7 +17,13 @@ static void config(void) {
         for (unsigned t=0;t<4;t++) for (unsigned w=0;w<5;w++) for (unsigned b=0;b<2;b++) {
             EmuOptions o={i,s,t,w,b};
             EmuConfig c=em_encode(o,31,23,crc);
+#ifdef Z5_V060
+            EmuOptions read=em_unpack_wire(c.options);
+            o.index+=16;
+            CHECK(em_unpack(em_pack(o)).index==i+16);
+#else
             EmuOptions read=em_unpack(c.options);
+#endif
             CHECK(em_config_ok(&c,24,crc) && c.flags==6 && c.name_crc==23);
             CHECK(read.index==i && read.step==s && read.tone==t && read.warmth==w && read.bind==b);
         }
@@ -67,14 +73,28 @@ int main(void) {
         if (!s) CHECK(!memcmp(&out,&a,sizeof a));
         for (unsigned c=0;c<3;c++) for (unsigned j=1;j<65;j++)
             CHECK(out.rgb[c][j]>out.rgb[c][j-1] && out.rgb[c][j]<=4095);
+#ifndef Z5_V060
         CHECK(out.h[0][0]==(unsigned)(em_mix(-1,1,(int)s)&1023));
+#endif
         CHECK(out.matrix[0]==(unsigned)(em_mix(-4096,4095,(int)s)&8191));
         b.control=0;
         em_synth(&out,&a,&b,s,t,w);
         CHECK(!memcmp(&out,&a,20));
         b.control=129;
     }
+#ifdef Z5_V060
+    memset(&b,0,sizeof b);
+    for (unsigned c=0;c<3;c++) for (unsigned j=0;j<=64;j++)
+        b.rgb[c][j]=j==64 ? 4095:64*j;
+    for (unsigned t=0;t<4;t++) for (int w=-2;w<=2;w++) {
+        em_synth(&out,&a,&b,100,t,w);
+        for (unsigned r=0;r<4;r++) for (unsigned j=0;j<32;j++) CHECK(!out.h[r][j]);
+        for (unsigned c=0;c<3;c++) CHECK(!out.rgb[c][0] && out.rgb[c][64]==4095);
+    }
+    CHECK(em_eval(b.rgb[0],4095)==4095);
+#else
     CHECK(em_curve(0,0,1,0)>0 && em_curve(0,0,2,0)>em_curve(0,0,1,0));
+#endif
     CHECK(em_curve(1000,0,3,0)<1000 && em_curve(3000,2,3,0)>3000);
     CHECK(em_curve(2048,0,0,2)>2048 && em_curve(2048,2,0,2)<2048);
     for (unsigned i=0;i<5;i++) CHECK((em_warmth(i)==(int[]){0,1,2,-1,-2}[i]));

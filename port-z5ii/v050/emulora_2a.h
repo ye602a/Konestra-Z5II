@@ -84,12 +84,72 @@ static inline int em_curve(int v,unsigned channel,unsigned tone,int warmth) {
     /* 0..1023 bell, zero at both ends. Stage the divisions before the
      * cubic term. All intermediates fit signed 32 bits. */
     int bell=v*(4095-v)/4095;
+#ifdef Z5_V060
+    /* Fade the toe and soften contrast without adding a DC pedestal. */
+    if (tone==1) v+=bell*(4095-v)/16384;
+    else if (tone==2) v-=(v-2048)*bell/6144;
+#else
     if (tone==1) v=128+v*3935/4095;
     else if (tone==2) v=220+v*3630/4095;
+#endif
     else if (tone==3) v+=(v-2048)*bell/4096;
     if (channel!=1) v+=(channel ? -warmth:warmth)*bell/32;
     return v<0 ? 0:v>4095 ? 4095:v;
 }
+#ifdef Z5_V060
+/* RGB65 addresses post-gamma codes in steps of 64, with an explicit
+ * white endpoint. Sampling by knot number would discard Nikon's curve. */
+static inline int em_eval(const uint16_t *row,unsigned x) {
+    if (x>=4095) return row[64];
+    unsigned k=x>>6,r=x&63u;
+    return (int)((row[k]*(64-r)+row[k+1]*r+32)>>6);
+}
+
+/* C120 44B5C290 axis order is folded, not a uniform index around a
+ * circle. Use the four quadrant fractions |Cr|/(|Cb|+|Cr|) in Q15.
+ * Each adjacent pair shares one boundary value, including 31 -> 0. */
+static inline void em_cpxs(UxTable *out,const UxTable *native,const UxTable *film,int pct) {
+    static const uint8_t order[32]={0,1,2,3,4,5,6,7,16,15,14,13,12,11,10,9,
+                                    8,25,26,27,28,29,30,31,24,23,22,21,20,19,18,17};
+    static const int edge[33]={0,8157,9443,12606,16384,20162,23325,24611,
+        32768,40925,42211,45373,49152,52930,56094,57379,65536,
+        73694,74979,78142,81920,85698,88861,90146,98304,106461,107747,
+        110910,114688,118466,121630,122916,131072};
+    for (unsigned i=0;i<32;i++) {
+        unsigned k=order[i];
+        int a[6],b[6];
+        for (unsigned r=0;r<6;r++) a[r]=em_signed(native->h[r][k],512);
+        int x=edge[i]%32768;
+        int u=i<8 ? 32768-x:i<16 ? -x:i<24 ? x-32768:x;
+        int v=i<8 ? x:i<16 ? 32768-x:i<24 ? -x:x-32768;
+        int cb=a[0]*u+a[1]*v, cr=a[2]*u+a[3]*v;
+        int ax=cb<0 ? -cb:cb, ay=cr<0 ? -cr:cr;
+        int sum=ax+ay;
+        int key=sum ? (int)(((int64_t)ay*32768+sum/2)/sum):0;
+        if (cb<0) key=65536-key;
+        if (cr<0 && key) key=131072-key;
+        unsigned j=0;
+        for (unsigned bit=16;bit;bit>>=1)
+            if (edge[j+bit]<=key) j+=bit;
+        int span=edge[j+1]-edge[j],w=((key-edge[j])*256+span/2)/span;
+        for (unsigned r=0;r<6;r++) {
+            int l=em_signed(film->h[r][order[j]],512);
+            int h=em_signed(film->h[r][order[(j+1)&31]],512);
+            b[r]=(l*(256-w)+h*w+128)>>8;
+        }
+        /* Rows 0..3 transform Cb/Cr. The last two coefficients add
+         * luma from chroma, so native luma survives the composition. */
+        for (unsigned r=0;r<6;r++) {
+            int t=(b[r&~1u]*a[r&1]+b[r|1u]*a[2+(r&1)]+128)>>8;
+            if (r>=4) t+=a[r];
+            t=em_mix(a[r],t,pct);
+            if (t>511) t=511;
+            if (t< -512) t= -512;
+            out->h[r][k]=(uint16_t)((unsigned)t&1023u);
+        }
+    }
+}
+#endif
 /* Native and film are immutable for the duration of the engine lock.
  * A zero strength bypasses even the strict monotonic projection, so
  * duplicate native knots, low bits and control bytes round-trip exactly. */
@@ -102,12 +162,20 @@ static inline void em_synth(UxTable *out,const UxTable *native,const UxTable *fi
     out->control=native->control;
     for (unsigned i=0;i<9;i++) out->matrix[i]=film->control ?
         em_signed_mix(native->matrix[i],film->matrix[i],4096,strength):native->matrix[i];
+#ifdef Z5_V060
+    em_cpxs(out,native,film,strength);
+#else
     for (unsigned i=0;i<6;i++) for (unsigned j=0;j<32;j++)
         out->h[i][j]=em_signed_mix(native->h[i][j],film->h[i][j],512,strength);
+#endif
     for (unsigned i=0;i<3;i++) {
         int previous=-1;
         for (int j=0;j<65;j++) {
+#ifdef Z5_V060
+            int target=em_curve(em_eval(film->rgb[i],native->rgb[i][j]&4095),i,tone,warmth);
+#else
             int target=em_curve(film->rgb[i][j]&4095,i,tone,warmth);
+#endif
             int y=em_mix(native->rgb[i][j]&4095,target,strength);
             /* Reserve one code per remaining knot, even at white. */
             if (y<=previous) y=previous+1;
