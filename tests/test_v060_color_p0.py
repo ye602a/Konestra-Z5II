@@ -28,15 +28,33 @@ SITES = (0x40e4d89c, 0x40e4f348, 0x40e4f490)
 
 
 def callback(port, arm):
-    # Locate the real address passed to v050_arm for control slot 7E8.
+    # Locate the real address passed to v050_arm (or its v060_arm_slot wrapper) for slot 7E8.
     cs = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
-    for i in range(16, struct.unpack_from("<I", port, 80)[0], 4):
+    rx = struct.unpack_from("<I", port, 80)[0]
+    def is_arm_callee(dst):
+        if dst == arm:
+            return True
+        if not (16 <= dst < rx - 4):
+            return False
+        for j in range(dst, min(dst + 64, rx), 4):
+            w = struct.unpack_from("<I", port, j)[0]
+            rel = ((arm - j) // 4) & 0x3ffffff
+            if w in (0x94000000 | rel, 0x14000000 | rel):
+                return True
+            if w == 0xd65f03c0:
+                break
+        return False
+    for i in range(16, rx, 4):
         word = struct.unpack_from("<I", port, i)[0]
-        if word == 0x94000000 | (((arm-i)//4) & 0x3ffffff):
-            before = list(cs.disasm(port[i-16:i], i-16))
-            if before[-1].op_str.endswith(", #0x7e8"):
-                return next(int(k.op_str.split("#")[1], 16) for k in before
-                            if k.mnemonic == "adr" and k.op_str.startswith("x1,"))
+        if (word >> 26) == 0x25:
+            imm = word & 0x3ffffff
+            if imm & 0x2000000:
+                imm -= 0x4000000
+            if is_arm_callee(i + imm * 4):
+                before = list(cs.disasm(port[i-16:i], i-16))
+                if before and before[-1].op_str.endswith(", #0x7e8"):
+                    return next(int(k.op_str.split("#")[1], 16) for k in before
+                                if k.mnemonic == "adr" and k.op_str.startswith("x1,"))
     raise ValueError("missing E1 callback")
 
 
@@ -232,7 +250,7 @@ def replay(folder, films, baseline=False):
                 if policy is None:
                     u.hook_del(monitor)
                     assert len(packed) == 1, packed
-                    policy = packed.pop()-8
+                    policy = packed.pop() - (8 if baseline else 4)
                 put(policy, 1)
 
             if baseline:

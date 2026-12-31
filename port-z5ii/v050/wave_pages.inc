@@ -403,7 +403,7 @@ static void wireless_labels(bool zh) {
                                               (zh ? "自动":"Auto"));
     /* Row 5: Status line */
     if (wv.state==0) {
-        label(LABEL_ROW+5,zh ? "请先打开网络 Wi-Fi":"Enable Nikon Wi-Fi first");
+        label(LABEL_ROW+5,zh ? "自动开启 Wi-Fi":"Auto Wi-Fi");
     } else if (wv.state==1) {
         label(LABEL_ROW+5,zh ? "无线快传 启动中":"Wireless Starting");
     } else if (wv.state==2) {
@@ -413,7 +413,7 @@ static void wireless_labels(bool zh) {
     } else if (wv.state==3) {
         label(LABEL_ROW+5,zh ? "无线快传 准备中":"Wireless Staging");
     } else if (wv.state==4) {
-        label(LABEL_ROW+5,zh ? "无 Wi-Fi 请先开启网络":"No Wi-Fi / Enable Nikon Wi-Fi");
+        label(LABEL_ROW+5,zh ? "Wi-Fi 未就绪":"Wi-Fi not ready");
     } else if (serving) {
         if (wv.wlan_ip) wd_ip_text(text,wv.wlan_ip,wv.port);
         else append(text,0,wv.ap_ssid[0] ? wv.ap_ssid:(zh ? "等待扫码":"Ready"));

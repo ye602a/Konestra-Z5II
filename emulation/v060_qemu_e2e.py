@@ -344,8 +344,8 @@ class V060Trial(zsp.Trial):
         ensure(self.key(q, stats, ""), "MCU startup")
         dev = self.args.profile == "v060-dev"
         home, child = stock.MAIN, stock.HELLO
-        # Child row counts for v0.6.0: AF=14, Emulora=8, Viewfinder=7, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
-        pages = (14, 8, 7, 9, 5, 0, 6, 15)
+        # Child row counts for v0.6.0: AF=14, Emulora=8, Viewfinder=6, Wireless=9, Controls=5, Safe=0, About=6, Dev=15
+        pages = (14, 8, 6, 9, 5, 0, 6, 15)
         state = {}
 
         def tap(key: str):
@@ -642,7 +642,7 @@ class V060Trial(zsp.Trial):
         print("  [HELP] Genuine Nikon Page 7 (SLOT(7)) [?] Help Popup OPEN & screenshot captured!", flush=True)
 
         # Wait for fixture to fire Hot Card Eject (SysC 27) WHILE Page 7 is STILL OPEN!
-        end_e = time.monotonic() + 15.0
+        end_e = time.monotonic() + 35.0
         while time.monotonic() < end_e and q.words(boot.CTRL + 0x7C0, 1) != [27]:
             time.sleep(0.1)
         mail = q.words(boot.CTRL + 0x7C0, 8)

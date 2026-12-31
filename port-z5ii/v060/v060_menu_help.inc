@@ -129,8 +129,8 @@ V060_HELP(SHOOT_FOCUSBOX,
 
 /* Subpage 3: W_WIRELESS (Wireless Transfer) */
 V060_HELP(WD_POWER,
-    u"开启或关闭无线快传。请先在\n尼康网络菜单中打开 Wi-Fi。\n停止传输不改变原有网络设置。",
-    "Start or stop Wireless Transfer.\nFirst enable Wi-Fi in the Nikon menu.\nStopping the transfer leaves the\nexisting connection in place.")
+    u"启动时自动开启 Wi-Fi。已开启的\n连接会保留。停止后关闭本次创\n建的热点。",
+    "Automatically enables Wi-Fi on start.\nKeeps an existing connection.\nStops the created hotspot on exit.")
 
 V060_HELP(WD_QR,
     u"在背屏显示暗房窄边配对二维\n码：手机扫码即可用浏览器免\n装 App 拉取原图。\n无线服务未就绪时此项自动变\n灰。",

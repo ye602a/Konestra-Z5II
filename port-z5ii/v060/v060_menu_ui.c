@@ -128,7 +128,7 @@ static const V060RowSpec k_wireless_rows[] = {
     { "保护即飞",       "Protect-to-Fly",      V060_KIND_PILL,   V060_H_WD_P2F,      0, NULL, NULL },
     { "优先 RAW",       "Prefer RAW",          V060_KIND_PILL,   V060_H_WD_RAW,      0, NULL, NULL },
     { "连接模式",       "Mode",                V060_KIND_VALUE,  V060_H_WD_MODE,     3, k_val_wd_mode_zh, k_val_wd_mode_en },
-    { "请先打开网络 Wi-Fi", "Enable Nikon Wi-Fi first", V060_KIND_INFO, V060_H_WD_STATUS, 0, NULL, NULL },
+    { "自动开启 Wi-Fi", "Auto Wi-Fi", V060_KIND_INFO, V060_H_WD_STATUS, 0, NULL, NULL },
     { "无传输任务",     "No active transfer",  V060_KIND_INFO,   V060_H_WD_PROGRESS, 0, NULL, NULL },
     { "立即停止",       "Stop Transfer",        V060_KIND_ACTION, V060_H_WD_STOP,     0, NULL, NULL },
     { "返回上级",       "Back",                V060_KIND_ACTION, V060_H_BACK,        0, NULL, NULL },
