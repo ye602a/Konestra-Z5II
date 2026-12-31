@@ -19,6 +19,10 @@ import menu
 import menu_replay as proof
 
 REFERENCE = "2877dee4f8065b4dfe61b0cfcabb049b73fe7ecde7e5020ea638c52ef9b475d1"
+REFERENCES = (
+    REFERENCE,
+    "2111f0ea0d214b34ca0ac502a21ad7f7f7de3ea1e469dd32eb5cf220ea70a973",  # emf37/z5ii-qemu main dfab7006
+)
 READY_ADDR = (0xa0338c948, 0xa0338c94c, 0xa0345d2b0, 0xa03d20560, 0xa034363e2)
 
 
@@ -181,14 +185,15 @@ class Display:
         self.live = tmp / "frame.live"
         helper = self.args.lab / "patches_src/z5ii-tools/z5ii_liveview.py"
         data = helper.read_bytes()
-        ensure(sha(data) == REFERENCE, "unexpected live-view model")
+        helper_sha = sha(data)
+        ensure(helper_sha in REFERENCES, f"unexpected live-view model: {helper_sha}")
         tree = ast.parse(data)
         options, = [ast.literal_eval(a.value) for a in tree.body if isinstance(a, ast.Assign)
                     and isinstance(a.targets[0], ast.Name) and a.targets[0].id == "Z9_PROPS"]
         raw = tmp / "neutral.raw"
         data = struct.pack("<8s6I", b"NZ9RAW1", 640, 480, 12, 0, 0, 4095) + struct.pack("<H", 256) * (640 * 480)
         raw.write_bytes(data)
-        self.sensor = dict(helper=REFERENCE, raw=sha(data), props=sha(options.encode("ascii")))
+        self.sensor = dict(helper=helper_sha, raw=sha(data), props=sha(options.encode("ascii")))
         return (f",scanout-live={self.live},z9-capture=on,z9-capture-raw={raw},"
                 f"z9-capture-props={options}" + (",imu-mg=1000:0:0" if self.landscape else ""))
 

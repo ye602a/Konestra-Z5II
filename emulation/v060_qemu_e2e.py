@@ -102,6 +102,123 @@ def save_960x640(scanout_bin: Path, live_path: Path, out_png: Path, raw_dir: Pat
     return frame
 
 
+def verify_lv_hud_pixels(scanout_bin: Path, live_path: Path, raw_dir: Path, out_full: Path, out_zoom: Path) -> dict:
+    """Capture live 1280x960 LiveView scanout frame and assert visible HUD & guide pixels."""
+    raw_png = raw_dir / "lv_hud_raw.png"
+    deadline = time.monotonic() + 10.0
+    frame = None
+    last_frame = None
+    prev_sha = None
+    while time.monotonic() < deadline:
+        if raw_png.exists():
+            raw_png.unlink()
+        f = native_menu.frozen_frame(scanout_bin, live_path, raw_png)
+        if f and raw_png.exists():
+            last_frame = f
+            if prev_sha == f["sha256"]:
+                frame = f
+                break
+            prev_sha = f["sha256"]
+        time.sleep(0.25)
+    if frame is None and last_frame is not None and raw_png.exists():
+        frame = last_frame
+    ensure(frame is not None and raw_png.exists(), "failed to capture LiveView HUD scanout frame")
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    with Image.open(raw_png) as im:
+        rgb = im.convert("RGB")
+        w, h = rgb.size
+        ensure((w, h) == (1280, 960), f"unexpected LiveView scanout size: {(w, h)}")
+        rgb.save(out_full, format="PNG", optimize=True)
+        crop = rgb.crop((0, 220, 260, 332))
+        crop.resize((crop.width * 4, crop.height * 4), Image.Resampling.NEAREST).save(
+            out_zoom, format="PNG", optimize=True
+        )
+        px = rgb.load()
+
+        def rect_stats(x0: int, y0: int, rw: int, rh: int) -> dict:
+            dark = 0
+            bright = 0
+            neutral_bright = 0
+            r_sum = g_sum = b_sum = 0
+            for y in range(y0 + 2, y0 + rh - 2):
+                for x in range(x0 + 2, x0 + rw - 2):
+                    r, g, b = px[x, y]
+                    lum = (77 * r + 150 * g + 29 * b) >> 8
+                    peak = max(r, g, b)
+                    chroma = peak - min(r, g, b)
+                    if peak <= 70:
+                        dark += 1
+                    if peak >= 100:
+                        bright += 1
+                        r_sum += r
+                        g_sum += g
+                        b_sum += b
+                        if lum >= 100 and chroma <= 35:
+                            neutral_bright += 1
+            avg_rgb = (
+                [round(r_sum / bright, 1), round(g_sum / bright, 1), round(b_sum / bright, 1)]
+                if bright
+                else [0.0, 0.0, 0.0]
+            )
+            return dict(x0=x0, y0=y0, w=rw, h=rh, dark=dark, bright=bright,
+                        neutral_bright=neutral_bright, fg_avg_rgb=avg_rgb)
+
+        # Battery % HUD tries left-gutter dx in (0, 80, 160) at (8+dx, 240, 68, 28)
+        batt_slots = [rect_stats(8 + dx, 240, 68, 28) for dx in (0, 80, 160)]
+        batt = max(batt_slots, key=lambda s: (s["bright"] >= 30 and s["dark"] >= 400, s["bright"]))
+        # Focal Length HUD is fixed at (8, 274, 96, 38)
+        focal = rect_stats(8, 274, 96, 38)
+
+        # 2.39:1 Aspect Guides inside 1280x960 active 3:2 viewport (0,54)-(1280,906)
+        def best_guide_row(y_lo: int, y_hi: int) -> dict:
+            best = dict(y=-1, neutral_bright=0)
+            for y in range(y_lo, y_hi):
+                cnt = 0
+                for x in range(160, 1120):
+                    r, g, b = px[x, y]
+                    lum = (77 * r + 150 * g + 29 * b) >> 8
+                    if lum >= 140 and (max(r, g, b) - min(r, g, b)) <= 35:
+                        cnt += 1
+                if cnt > best["neutral_bright"]:
+                    best = dict(y=y, neutral_bright=cnt)
+            return best
+
+        guide_top = best_guide_row(180, 250)
+        guide_bot = best_guide_row(710, 780)
+
+    metrics = dict(
+        size=[w, h],
+        sha256=frame["sha256"],
+        lit=frame["lit"],
+        batt=batt,
+        batt_slots=batt_slots,
+        focal=focal,
+        guide_top=guide_top,
+        guide_bot=guide_bot,
+    )
+    print(
+        f"  [LV-HUD-PIXELS] batt@{batt['x0']} dark={batt['dark']} fg={batt['bright']} "
+        f"rgb={batt['fg_avg_rgb']} | focal dark={focal['dark']} fg={focal['bright']} "
+        f"neutral={focal['neutral_bright']} rgb={focal['fg_avg_rgb']} | "
+        f"guides top(y={guide_top['y']}:{guide_top['neutral_bright']}) "
+        f"bot(y={guide_bot['y']}:{guide_bot['neutral_bright']})",
+        flush=True,
+    )
+    ensure(batt["dark"] >= 400 and batt["bright"] >= 30, f"Battery HUD pixels missing on LiveView scanout: {batt}")
+    br, bg, bb = batt["fg_avg_rgb"]
+    batt_color_ok = (
+        (max(br, bg, bb) - min(br, bg, bb) <= 35)          # neutral white (>=21%)
+        or (br >= bg + 80 and br >= bb + 80)               # low-battery red (<=10%)
+        or (br >= bb + 50 and bg >= bb + 30)               # warning amber (11..20%)
+        or (bb >= br + 25 and bg >= br + 20)               # external power cyan
+    )
+    ensure(batt_color_ok, f"Battery HUD chroma looks corrupted (Y0Y1UV byte swap?): {batt}")
+    ensure(focal["dark"] >= 800 and focal["neutral_bright"] >= 40, f"Focal HUD neutral pixels missing (or chroma swapped): {focal}")
+    ensure(guide_top["neutral_bright"] >= 250 and guide_bot["neutral_bright"] >= 250,
+           f"2.39:1 Aspect Guide bars missing on LiveView scanout: top={guide_top} bot={guide_bot}")
+    return metrics
+
+
 def read_exfat_fenestra_files(disk_path: Path) -> dict[str, bytes]:
     found: dict[str, bytes] = {}
     with disk_path.open("rb") as f:
@@ -800,6 +917,16 @@ class V060Trial(zsp.Trial):
                 time.sleep(.7)
             self.summary["du1"]=samples
             print("[R3] live DU1 counters", samples, flush=True)
+            last_paints = samples[5]["paints"]
+            ensure(all(p > 0 for p in last_paints),
+                   f"not all 3 DU1 overlays painted in LiveView: {last_paints}")
+            self.summary["lv_hud_pixels"] = verify_lv_hud_pixels(
+                self.scanout,
+                self.live,
+                self.folder,
+                SHOT_DIR / "16_r3_lv_hud_1280x960.png",
+                SHOT_DIR / "17_r3_lv_hud_pills_zoom.png",
+            )
         tap, view, move = self._nav_helpers(q, stats)
         for step in self.plan[:11]:
             view(step.name, step.key, step.page, step.row)
