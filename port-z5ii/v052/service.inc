@@ -5,7 +5,7 @@
 #include "../v060/z5ii_npu10_slot.h"
 #include "../v060/z5ii_npu10_cfg.h"
 static Npu10Cfg npu10_cfg;
-static uint32_t npu10_dirty_mask, npu10_active_mask;
+static uint32_t npu10_active_mask;
 #endif
 
 struct E7Prepared {
@@ -308,13 +308,23 @@ static int32_t af_compare(void *ctx,E7Prepared *t,uint64_t deadline,uint32_t *re
     *result=t->rebind ? E7_MATCH:E7_DIFFERENT;
     return E7_OK;
 }
+#ifdef Z5_V060
+static bool npu10_restore_generic(void);
+#endif
 static int32_t af_transfer(E7Prepared *t,unsigned mode,uint64_t deadline) {
     M5State *m=&af_owner->m;
     m->intent=mode;
     m->diag.hs=M5_DISARMED;
     m->diag.hs_epoch=t->epoch;
-    for (unsigned phase=M5_STOP;phase<=M5_WAIT;phase++)
+    for (unsigned phase=M5_STOP;phase<=M5_WAIT;phase++) {
+#ifdef Z5_V060
+        /* The reset window belongs to this transaction. Restore generic
+         * slots before the 754 copy and before releasing reset. */
+        if (phase==M5_COPY && mode==M5_STOCK && !npu10_restore_generic())
+            return E7_UNCERTAIN;
+#endif
         if (!af_phase(t,phase,mode,deadline)) return E7_UNCERTAIN;
+    }
     return E7_OK;
 }
 #ifdef Z5_V060
@@ -325,9 +335,11 @@ static int32_t af_transfer(E7Prepared *t,unsigned mode,uint64_t deadline) {
 static bool npu10_rom_rollback_slot(unsigned slot) {
     const Npu10SlotDesc *d = npu10_get_slot(slot);
     if (!d || M5_READY || !(M5_RESET & 1u)) return false;
+    /* An old successful activation cannot vouch for a partial rewrite. */
+    npu10_active_mask &= ~(1u << slot);
     if (slot == 9u) {
         if (!af_owner || !m5_copy(af_owner, M5_STOCK)) return false;
-        npu10_dirty_mask &= ~(1u << 9u);
+        atomic_store(&npu10_dirty_mask, atomic_load(&npu10_dirty_mask) & ~(1u << 9u));
         npu10_active_mask &= ~(1u << 9u);
         return true;
     }
@@ -343,13 +355,13 @@ static bool npu10_rom_rollback_slot(unsigned slot) {
         unlocks_crc32(dst + d->hdr_size, d->payload_len) != d->stock_payload_crc32)
         return false;
     M5_DSB();
-    npu10_dirty_mask &= ~(1u << slot);
+    atomic_store(&npu10_dirty_mask, atomic_load(&npu10_dirty_mask) & ~(1u << slot));
     npu10_active_mask &= ~(1u << slot);
     return true;
 }
-static bool npu10_rollback_all(void) {
+static bool npu10_restore_generic(void) {
     bool ok = true;
-    for (unsigned s = 0u; s < NPU10_SLOT_COUNT; s++) {
+    for (unsigned s = 0u; s < 9u; s++) {
         if (npu10_dirty_mask & (1u << s)) {
             if (!npu10_rom_rollback_slot(s)) ok = false;
         }
@@ -357,14 +369,11 @@ static bool npu10_rollback_all(void) {
     return ok;
 }
 static bool npu10_apply_slot(unsigned slot, const uint8_t *buf, size_t len,
-                             const uint8_t live_cid[NPU10_CID_BYTES]) {
-    if (slot >= 9u || !buf || !live_cid || M5_READY || !(M5_RESET & 1u)) return false;
+                             const Npu10ValidationReport *validated) {
+    if (slot >= 9u || !buf || !validated || M5_READY || !(M5_RESET & 1u)) return false;
     const Npu10SlotDesc *d = npu10_get_slot(slot);
-    if (!d) return false;
-    Npu10ValidationReport rep;
-    if (npu10_validate_container(buf, len, (int)slot, &rep) != NPU10_OK) return false;
-    if (!npu10_cfg_slot_runnable(&npu10_cfg, slot, live_cid, rep.payload_crc32, rep.payload_len))
-        return false;
+    Npu10ValidationReport rep = *validated;
+    if (!d || rep.z5ii_slot != slot || rep.payload_off + rep.payload_len > len) return false;
     Npu10StagePlan plan;
     if (npu10_plan_stage(slot, rep.payload_len, false, &plan) != NPU10_OK) return false;
     uint8_t hdr[NPU10_MAX_HDR_BYTES];
@@ -375,7 +384,8 @@ static bool npu10_apply_slot(unsigned slot, const uint8_t *buf, size_t len,
     uint32_t pad = rep.total_len - ((uint32_t)d->hdr_size + rep.payload_len);
     static const uint8_t zeros[16] = {0};
     /* Fail-closed: mark dirty BEFORE mutating DRAM so BA2/PR#40 guard blocks re-arm on fault. */
-    npu10_dirty_mask |= (1u << slot);
+    npu10_active_mask &= ~(1u << slot);
+    atomic_store(&npu10_dirty_mask, atomic_load(&npu10_dirty_mask) | (1u << slot));
     m5_write(dst, hdr, d->hdr_size);
     m5_write(dst + d->hdr_size, buf + rep.payload_off, rep.payload_len);
     if (pad) m5_write(dst + d->hdr_size + rep.payload_len, zeros, pad);
@@ -429,6 +439,8 @@ static int npu10_io_remove(void *ctx, Npu10CfgFile which) {
     npu10_cfg_path(p, which);
     return m3_remove(p) ? -1 : 0;
 }
+static bool af_open(Resident *r,E7Prepared *t);
+static void af_isolate(void *ctx,uint64_t resources);
 static void npu10_boot_check(void) {
     if (!ticket() || !af_owner || !m3_lock(true)) return;
     Npu10CfgIo nio = { NULL, npu10_io_read, npu10_io_write, npu10_io_remove };
@@ -454,38 +466,34 @@ static void npu10_boot_check(void) {
         uint8_t *stage = (uint8_t *)(uintptr_t)AF_DRAM_BASE;
         uint32_t got = 0u;
         int rc = load(NULL, guard, path, stage, NPU10_STAGE_BUDGET, &got);
-        if (rc == 0 && got >= 0x20u && fk_boot_ready() && m5_layout() &&
-            M5_READY == 1u && !(M5_RESET & 1u) &&
-            !af_owner->m.diag.conflict && !LOAD(af_owner->fk.ipu.gap) &&
-            af_close_word(&af_owner->fk.ipu.gate_word)) {
-            M5State *m = &af_owner->m;
-            unsigned idle = 0u;
-            if (z5_compare32((_Atomic unsigned *)&m->diag.owner, &idle, 1u)) {
-                M5_READY = 0u;
-                M5_DSB();
-                uint64_t ep = m5_revoke(m);
-                int prog = M5_DID_CLOSE;
+        /* Reject stale/invalid input before closing the live IPU gate.
+         * Use the same owner, DMA baseline and epoch checks as Slot 9. */
+        Npu10ValidationReport rep;
+        E7Prepared *t = &af_tx;
+        uint64_t health = 0;
+        uint64_t deadline = af_clock()+12000000;
+        if (rc == 0 && ticket() && !zsp_log.active && !(npu10_dirty_mask & (1u << s)) &&
+            npu10_validate_container(stage, got, (int)s, &rep) == NPU10_OK &&
+            sc->format == rep.format &&
+            npu10_cfg_slot_runnable(&npu10_cfg, s, card.cid, rep.payload_crc32, rep.payload_len) &&
+            ticket()) {
+            *t = (E7Prepared){0};
+            if (af_close(NULL,t,deadline,&health)==E7_OK) {
+                M5State *m = &af_owner->m;
                 m->intent = M5_STOCK;
-                m->diag.hs = M5_DISARMED;
-                m->diag.hs_epoch = ep;
-                bool stopped = m5_step(af_owner, M5_DRAIN, M5_STOCK, ep, &prog) &&
-                               m5_step(af_owner, M5_STOP, M5_STOCK, ep, &prog);
-                if (stopped) (void)npu10_apply_slot(s, stage, got, card.cid);
-                if (stopped && (npu10_dirty_mask & ~npu10_active_mask) == 0u &&
-                    m5_step(af_owner, M5_COLD, M5_STOCK, ep, &prog) &&
-                    m5_step(af_owner, M5_WAIT, M5_STOCK, ep, &prog) &&
-                    m5_commit(m, ep, 0u)) {
-                    M5_STORE(m->diag.phase, M5_IDLE);
-                    M5_DSB();
-                    M5_READY = 1u;
-                    M5_DSB();
-                    z5_and((_Atomic unsigned *)&af_owner->fk.ipu.gate_word, ~CLOSED);
-                } else {
-                    M5_STORE(m->diag.phase, M5_FAULT);
+                bool stopped = af_phase(t,M5_DRAIN,M5_STOCK,deadline) &&
+                               af_phase(t,M5_STOP,M5_STOCK,deadline);
+                if (stopped && ticket() && !M5_LOAD(m->stop_timeout))
+                    (void)npu10_apply_slot(s, stage, got, &rep);
+                bool reopened = stopped && (ticket() || npu10_restore_generic()) &&
+                    !(npu10_dirty_mask & ~npu10_active_mask) &&
+                    af_phase(t,M5_COLD,M5_STOCK,deadline) &&
+                    af_phase(t,M5_WAIT,M5_STOCK,deadline) &&
+                    m5_commit(m,health,0u) && af_open(af_owner,t);
+                if (!reopened) {
+                    af_isolate(NULL,1);
+                    M5_STORE(m->diag.owner,0u);
                 }
-                M5_STORE(m->diag.owner, 0u);
-            } else {
-                z5_and((_Atomic unsigned *)&af_owner->fk.ipu.gate_word, ~CLOSED);
             }
         }
         memset(stage, 0, NPU10_STAGE_BUDGET);
@@ -498,7 +506,8 @@ static void npu10_boot_check(void) {
 static int32_t af_apply(void *ctx,E7Prepared *t,uint64_t deadline) {
     (void)ctx;
 #ifdef Z5_V060
-    npu10_dirty_mask |= (1u << 9u);
+    npu10_active_mask &= ~(1u << 9u);
+    atomic_store(&npu10_dirty_mask, atomic_load(&npu10_dirty_mask) | (1u << 9u));
 #endif
     return af_transfer(t,M5_ON,deadline);
 }
@@ -506,7 +515,7 @@ static int32_t af_restore(void *ctx,E7Prepared *t,uint64_t deadline) {
     (void)ctx;
 #ifdef Z5_V060
     int32_t rc=af_transfer(t,M5_STOCK,deadline);
-    if (rc==E7_OK) { npu10_dirty_mask &= ~(1u << 9u); npu10_active_mask &= ~(1u << 9u); }
+    if (rc==E7_OK) { atomic_store(&npu10_dirty_mask, atomic_load(&npu10_dirty_mask) & ~(1u << 9u)); npu10_active_mask &= ~(1u << 9u); }
     return rc;
 #else
     return af_transfer(t,M5_STOCK,deadline);
@@ -541,13 +550,13 @@ static int32_t af_bind(void *ctx,E7Prepared *t,uint32_t target,uint64_t deadline
     af_advanced=advanced;
     return E7_OK;
 }
-static void af_open(Resident *r,E7Prepared *t) {
+static bool af_open(Resident *r,E7Prepared *t) {
 #ifdef Z5_V060
     /* PR #40 / BA2 reset guard: never re-arm M5_READY=1 with un-rolled-back dirty slots. */
-    if ((npu10_dirty_mask & ~npu10_active_mask) != 0u) {
+    if (M5_LOAD(r->m.diag.conflict) || (npu10_dirty_mask & ~npu10_active_mask) != 0u) {
         M5_STORE(r->m.diag.phase,M5_FAULT);
         M5_STORE(r->m.diag.owner,0);
-        return;
+        return false;
     }
 #endif
     uint64_t elapsed=af_clock()-t->started;
@@ -559,6 +568,7 @@ static void af_open(Resident *r,E7Prepared *t) {
     z5_and((_Atomic unsigned *)&r->fk.ipu.gate_word,~CLOSED);
     M5_STORE(r->m.diag.owner,0);
     z5_add((_Atomic unsigned *)&r->fk.telemetry.snapshot_seq,1);
+    return true;
 }
 static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health,
                          uint32_t target,uint64_t deadline) {
@@ -575,8 +585,7 @@ static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health
         if ((old&~UINT64_C(65535))!=health ||
             !z5_compare64((_Atomic uintptr_t *)&m->epoch,&old,
                           (old&~(M5_CLOSED|M5_FURRY))|(t->previous&M5_FURRY))) return E7_BUSY;
-        af_open(r,t);
-        return E7_OK;
+        return af_open(r,t) ? E7_OK:E7_UNCERTAIN;
     }
     unsigned on=target==E7_SELECTED;
     if (af_verify(ctx,t,target,deadline)) return E7_UNCERTAIN;
@@ -602,8 +611,7 @@ static int32_t af_commit(void *ctx,E7Prepared *t,const E7Plan *p,uint64_t health
     zsp_log.basic=on && !af_advanced;
     slim.generation=(unsigned)af_stamp.activation;
     z5_add(&zsp_log.publishes,1);
-    af_open(r,t);
-    return E7_OK;
+    return af_open(r,t) ? E7_OK:E7_UNCERTAIN;
 }
 static int32_t af_refresh(void *ctx,E7Stamp stamp,uint64_t deadline) {
     (void)ctx;
@@ -619,7 +627,10 @@ static void af_isolate(void *ctx,uint64_t resources) {
     M5_READY=0;
     (void)m5_revoke(&r->m);
 #ifdef Z5_V060
-    if ((M5_RESET & 1u) != 0u) (void)npu10_rollback_all();
+    if ((M5_RESET & 1u) && M5_LOAD(r->m.diag.owner)==1 && quiet(&r->fk,LOAD(r->fk.ipu.seq))) {
+        (void)npu10_restore_generic();
+        if (npu10_dirty_mask & (1u << 9u)) (void)npu10_rom_rollback_slot(9u);
+    }
 #endif
     M5_STORE(r->m.diag.phase,M5_FAULT);
     af_advanced=0;
@@ -639,7 +650,11 @@ static const E7SubjectPortV0 af_port={
 static unsigned af_change(unsigned slot,unsigned options) {
     if (slot>8 || (slot && zsp_items.status[slot])) return Z_DENIED;
     if (slot && !ticket()) return Z_CANCELED;
-    if (!slot && !zsp_log.active) { af_options=options; return Z_OK; }
+    if (!slot && !zsp_log.active
+#ifdef Z5_V060
+        && !(zsp_log.revoked && npu10_dirty_mask)
+#endif
+    ) { af_options=options; return Z_OK; }
     bool same=slot && slot==zsp_log.active && ((options^af_options)&V52_BH);
     af_tx=(E7Prepared){.slot=slot,.options=options,.rebind=same};
     E7Plan plan={.request=af_lease+1,.stamp={af_stamp.activation+1,1,accepted,0},
@@ -655,7 +670,11 @@ static unsigned af_change(unsigned slot,unsigned options) {
 static void withdraw(void) {
     if (!af_owner) return;
     af_icon_update();
-    if (zsp_log.active && af_change(0,af_options)) {
+    bool modified=zsp_log.active!=0;
+#ifdef Z5_V060
+    modified |= npu10_dirty_mask!=0;
+#endif
+    if (modified && af_change(0,af_options)) {
         if (af_owner->m.diag.phase!=M5_FAULT) af_isolate(NULL,1);
         zsp_log.result=Z_ISOLATED;
     }

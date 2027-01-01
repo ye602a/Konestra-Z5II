@@ -27,8 +27,6 @@ PROPS = {0x20e6:0xa03eb4e7c, 0x2018:0xa03eb4b20, 0x2026:0xa03eb4b64,
          0x2100:0xa03eacf60, 0x220a:0xa03eb4ef0, 0x06001bb2:0xa03ea8e70,
          0x02001bba:0xa03ea8e90, 0x06000600:0xa03e9df50, 0x06000f3e:0xa03ea2440,
          0x06001bb1:0xa03ea8e6c, 0x04004200:0xa03ebc9dc, 0x06000607:0xa03e9df6c}
-if not __debug__:
-    raise RuntimeError("Run with assertions enabled")
 
 
 def compile_fixture():
@@ -76,7 +74,8 @@ class Replay:
         self.stubs = {}
 
     def watch(self,u,access,address,size,value,_):
-        assert not any(lo<address+size and address<hi for lo,hi in self.protected), hex(address)
+        if not (not any(lo<address+size and address<hi for lo,hi in self.protected)):
+            raise AssertionError(hex(address))
 
     def read(self,a,n=4):
         return int.from_bytes(self.u.mem_read(a,n),"little")
@@ -126,24 +125,30 @@ class Replay:
             u.emu_start(entry,end,count=6000000)
         except uc.UcError as exc:
             raise RuntimeError((hex(entry),hex(u.reg_read(PC)),list(map(hex,self.pcs[-6:])))) from exc
-        assert u.reg_read(PC)==end,(hex(entry),hex(u.reg_read(PC)),hex(end))
+        if not (u.reg_read(PC)==end):
+            raise AssertionError((hex(entry),hex(u.reg_read(PC)),hex(end)))
         return u.reg_read(X)
 
     def properties(self):
-        assert self.read(0xa02aef1f0)==2
+        if not (self.read(0xa02aef1f0)==2):
+            raise AssertionError('self.read(0xa02aef1f0)==2')
         for prop,addr in PROPS.items():
             old=self.read(addr)
             self.put(addr,0x34712259)
-            assert self.run(0x40fe72ac,prop)==0x34712259,hex(prop)
+            if not (self.run(0x40fe72ac,prop)==0x34712259):
+                raise AssertionError(hex(prop))
             self.put(addr,old)
         for mode in range(3):
             for sub in range(8):
-                assert self.run(0x40ea5aa0,mode,sub)==int(mode==1 and 3<=sub<=6)
+                if not (self.run(0x40ea5aa0,mode,sub)==int(mode==1 and 3<=sub<=6)):
+                    raise AssertionError('self.run(0x40ea5aa0,mode,sub)==int(mode==1 and 3<=sub<=6)')
         for value in (0,1,2):
             self.put(PROPS[0x06001bb2],value)
-            assert self.run(0x40836824)==int(value==1)
+            if not (self.run(0x40836824)==int(value==1)):
+                raise AssertionError('self.run(0x40836824)==int(value==1)')
             self.put(0xa0351e8e4,value,1)
-            assert self.run(0x4064b218)==value
+            if not (self.run(0x4064b218)==value):
+                raise AssertionError('self.run(0x4064b218)==value')
         print("PASS 12 P0 getters, HSFC 3x8, rear seed 2, 1bb2==1 predicate, raw video byte")
 
     def hooks(self):
@@ -170,17 +175,25 @@ class Replay:
                     elif ins==0xb9400288:
                         regs[8]=0xdeadbeef
                     elif ins==0xf9000168:
-                        assert self.read(REPORT+8,8)==regs[8]
+                        if not (self.read(REPORT+8,8)==regs[8]):
+                            raise AssertionError('self.read(REPORT+8,8)==regs[8]')
                     else:
-                        assert ins==0xb9000109 and self.read(REPORT)==9
-                    assert self.read(LOG+offset*8,8)==(self.now if enabled else 0),name
-                    assert all(u.reg_read(X+i)==val for i,val in regs.items())
-                    assert u.reg_read(arm.UC_ARM64_REG_NZCV)==nzcv
-                    assert u.reg_read(arm.UC_ARM64_REG_SP)==SP and u.reg_read(LR)==lr
-                    assert u.reg_read(arm.UC_ARM64_REG_FP)==SP+320
+                        if not (ins==0xb9000109 and self.read(REPORT)==9):
+                            raise AssertionError('ins==0xb9000109 and self.read(REPORT)==9')
+                    if not (self.read(LOG+offset*8,8)==(self.now if enabled else 0)):
+                        raise AssertionError(name)
+                    if not (all(u.reg_read(X+i)==val for i,val in regs.items())):
+                        raise AssertionError('all(u.reg_read(X+i)==val for i,val in regs.items())')
+                    if not (u.reg_read(arm.UC_ARM64_REG_NZCV)==nzcv):
+                        raise AssertionError('u.reg_read(arm.UC_ARM64_REG_NZCV)==nzcv')
+                    if not (u.reg_read(arm.UC_ARM64_REG_SP)==SP and u.reg_read(LR)==lr):
+                        raise AssertionError('u.reg_read(arm.UC_ARM64_REG_SP)==SP and u.reg_read(LR)==lr')
+                    if not (u.reg_read(arm.UC_ARM64_REG_FP)==SP+320):
+                        raise AssertionError('u.reg_read(arm.UC_ARM64_REG_FP)==SP+320')
         self.put(LOG+56,0,8)
         self.run(0x40f344c0,end=0x40f344c4,regs={8:REPORT})
-        assert not self.read(LOG+56,8)
+        if not (not self.read(LOG+56,8)):
+            raise AssertionError('not self.read(LOG+56,8)')
         self.u.mem_write(LOG,bytes(128))
         print("PASS U243 7 x 16 NZCV x armed/disarmed, all GPR, SP, stores, non-op9 LR")
 
@@ -192,7 +205,8 @@ class Replay:
         self.stubs={0x40c7cbdc:stamp,0x40caa720:counter,
                     0x40ca9fdc:0,0x40caa5b8:0,0x40f37de0:0,0x40f28b40:0,
                     0x40d30f10:1,0x40c002a0:1,0x40f3afc4:1,0x40f2c380:0,0x40f3e2cc:0}
-        assert self.run(0x40f3e3e8,0x55)==1500 and 0x40f3e410 in self.pcs
+        if not (self.run(0x40f3e3e8,0x55)==1500 and 0x40f3e410 in self.pcs):
+            raise AssertionError('self.run(0x40f3e3e8,0x55)==1500 and 0x40f3e410 in self.pcs')
         print("PASS P0 parameter 0x55 dispatches to 0x40f3e410 -> 1500")
         self.put(0xa03d14f30,7)
         self.put(0xa03d14fdc,1,1)
@@ -228,9 +242,12 @@ class Replay:
                 elapsed={1000:25,250000:1499,1000000:1500,2000000:1700}[delta]
                 self.now+=elapsed
                 self.run(0x40f2f0e4,end=0x40f2f124,regs={19:0x1000,20:0x4190281})
-                assert self.read(0xa02932410,8)==0x40f375fc
-                assert self.delay==max(1500-elapsed,0) and 0x40f3e410 in self.pcs
-                assert (0x40f37cc8 in self.pcs)==(elapsed>1500)
+                if not (self.read(0xa02932410,8)==0x40f375fc):
+                    raise AssertionError('self.read(0xa02932410,8)==0x40f375fc')
+                if not (self.delay==max(1500-elapsed,0) and 0x40f3e410 in self.pcs):
+                    raise AssertionError('self.delay==max(1500-elapsed,0) and 0x40f3e410 in self.pcs')
+                if not ((0x40f37cc8 in self.pcs)==(elapsed>1500)):
+                    raise AssertionError('(0x40f37cc8 in self.pcs)==(elapsed>1500)')
                 self.now+=self.delay
             else:
                 self.now+=4000
@@ -241,10 +258,14 @@ class Replay:
             self.run(0x40f2f124,end=0x40f2f624,regs={19:0x2000,20:0x4190281})
             errors=prior|local|(0 if edge else 0x80000)
             marks=struct.unpack("<8Q",self.u.mem_read(LOG,64))
-            assert self.read(LOG+68)==errors and self.read(0xa03d15188,8)==(456 if edge else 0)
-            assert marks[:3]==(9000,10000,10000+delta) and marks[7]==self.now,marks
-            assert marks[3:5]==((13000+delta,)*2 if edge else (0,0)),marks
-            assert self.run("classify",LOG)==(7 if errors else 10),(marks,errors,self.u.mem_read(LOG+64,64).hex())
+            if not (self.read(LOG+68)==errors and self.read(0xa03d15188,8)==(456 if edge else 0)):
+                raise AssertionError('self.read(LOG+68)==errors and self.read(0xa03d15188,8)==(456 if edge else 0)')
+            if not (marks[:3]==(9000,10000,10000+delta) and marks[7]==self.now):
+                raise AssertionError(marks)
+            if not (marks[3:5]==((13000+delta,)*2 if edge else (0,0))):
+                raise AssertionError(marks)
+            if not (self.run("classify",LOG)==(7 if errors else 10)):
+                raise AssertionError((marks,errors,self.u.mem_read(LOG+64,64).hex()))
             print("U243 synthetic us",delta,"edges",edge,"error",hex(errors),"marks",marks)
         self.put(SP+0x58,0)
         for addr,offset,value,expected in (
@@ -255,7 +276,8 @@ class Replay:
             old=self.read(addr)
             self.put(addr,value)
             self.run(0x40f344c0,end=0x40f344c4,regs={8:0xa03d15148},lr=0x40f2f130)
-            assert self.read(LOG+offset)==value and self.run("classify",LOG)==expected,hex(addr)
+            if not (self.read(LOG+offset)==value and self.run("classify",LOG)==expected):
+                raise AssertionError(hex(addr))
             self.put(addr,old)
         print("PASS op9 raw property/manager/voice/D8/APL captures and conservative veto")
         print("PASS 0x55 elapsed 25/1499/1500/1700 us -> requested 1475/1/0/0 us")
@@ -265,18 +287,21 @@ class Replay:
             self.put(REPORT+0x80,REPORT+0x100,8)
             self.put(REPORT+0x138,mode)
             self.run(0x40f3141c,REPORT,end=0x40f314dc)
-            assert self.read(0xa03d14f58)==mode
+            if not (self.read(0xa03d14f58)==mode):
+                raise AssertionError('self.read(0xa03d14f58)==mode')
             for addr,val in ((0xa03d14f34,1),(0xa03d14f74,0),
                              (0xa03d14f5c,0),(0xa03d1553c,0),(0xa03d1555c,0),(0xa03d15548,0)):
                 self.put(addr,val)
             self.run(0x40f31830,end=0x40f31958,regs={28:0xa03d14f58})
-            assert self.read(0xa03d14fd8)==op and self.read(0xa03d14fdc,1)==enabled
+            if not (self.read(0xa03d14fd8)==op and self.read(0xa03d14fdc,1)==enabled):
+                raise AssertionError('self.read(0xa03d14fd8)==op and self.read(0xa03d14fdc,1)==enabled')
         print("PASS U243 selector 0/1/2 -> 3 enabled / 2 enabled / 5 disabled")
         for offset in (8,12):
             self.put(GATE+offset,1)
             self.put(LOG+48,0,8)
             self.run(0x40f336e4,end=0x40f336e8,regs={8:99,11:REPORT})
-            assert self.read(REPORT,8)==99 and not self.read(LOG+48,8)
+            if not (self.read(REPORT,8)==99 and not self.read(LOG+48,8)):
+                raise AssertionError('self.read(REPORT,8)==99 and not self.read(LOG+48,8)')
             self.put(GATE+offset,0)
         print("PASS op9 prior/local/absent-B filter, safe/standby fallback")
 
@@ -286,7 +311,8 @@ class Replay:
             self.put(APL,apl)
             end=0x40e31114 if apl in (0,4,5) else 0x40e311ac
             self.run(0x40e31184,end=end)
-            assert 0x40c83b68 in self.pcs and self.read(SP+0x2c)==apl
+            if not (0x40c83b68 in self.pcs and self.read(SP+0x2c)==apl):
+                raise AssertionError('0x40c83b68 in self.pcs and self.read(SP+0x2c)==apl')
         self.put(APL,1)
         # Seed an already pending stock request. Result 2004 alone is
         # ignored, even with failure at +4. Never synthesize a stock 2005.
@@ -294,7 +320,8 @@ class Replay:
         self.put(REPORT,1)
         self.put(REPORT+4,1)
         self.run(0x40f6ffa0,0x04102004,REPORT)
-        assert self.read(D8)==1 and 0x40f6ffb8 in self.pcs and 0x40f6ffbc not in self.pcs
+        if not (self.read(D8)==1 and 0x40f6ffb8 in self.pcs and 0x40f6ffbc not in self.pcs):
+            raise AssertionError('self.read(D8)==1 and 0x40f6ffb8 in self.pcs and 0x40f6ffbc not in self.pcs')
         self.put(D8,0)
         print("PASS stock 0x31 allows APL 2/3, pending D8 survives rejection 2004")
 
@@ -311,9 +338,11 @@ class Replay:
         self.put(0xa04e04e10,1)
         self.stubs={0x401834a8:0}
         self.run(0x40c80be4,msg,end=0x4017cd80)
-        assert 0x4017cd6c in self.pcs and self.read(0x4017cd80)==0xd503205f
+        if not (0x4017cd6c in self.pcs and self.read(0x4017cd80)==0xd503205f):
+            raise AssertionError('0x4017cd6c in self.pcs and self.read(0x4017cd80)==0xd503205f')
         self.put(EXIT+0x50,1)
-        assert self.run(0x40c80be4,msg)==1 and 0x4017cd30 in self.pcs
+        if not (self.run(0x40c80be4,msg)==1 and 0x4017cd30 in self.pcs):
+            raise AssertionError('self.run(0x40c80be4,msg)==1 and 0x4017cd30 in self.pcs')
         self.put(EXIT+0x50,0)
         print("PASS counterexamples: held lock reaches WFE, rejected queue context returns 1")
 
@@ -330,38 +359,53 @@ class Replay:
         wav=motor(250,1)
         self.u.mem_write(slot,wav)
         self.put(0xa02e68904,0,1)
-        assert self.run("trial",len(wav),zlib.crc32(wav),2000000)==0
-        assert self.clean==list(range(slot,slot+48000,64))
+        if not (self.run("trial",len(wav),zlib.crc32(wav),2000000)==0):
+            raise AssertionError('self.run("trial",len(wav),zlib.crc32(wav),2000000)==0')
+        if not (self.clean==list(range(slot,slot+48000,64))):
+            raise AssertionError('self.clean==list(range(slot,slot+48000,64))')
         order=[]
         def deliver(code):
-            assert len(self.sent)==1
+            if not (len(self.sent)==1):
+                raise AssertionError('len(self.sent)==1')
             m=self.sent.pop()
-            assert self.read(m+32)==0x42030000+code,hex(self.read(m+32))
+            if not (self.read(m+32)==0x42030000+code):
+                raise AssertionError(hex(self.read(m+32)))
             order.append(hex(code))
             self.run(0x40c82118,m)
-            assert self.read(D8)==0 and self.read(MGR)==0
+            if not (self.read(D8)==0 and self.read(MGR)==0):
+                raise AssertionError('self.read(D8)==0 and self.read(MGR)==0')
         for code,state in [(0x103,2),(0x109,2),(0x105,3)]:
             self.run("pump",2001000+len(order)*10)
-            assert 0x40c80be4 in self.pcs and 0x40d31078 not in self.pcs
+            if not (0x40c80be4 in self.pcs and 0x40d31078 not in self.pcs):
+                raise AssertionError('0x40c80be4 in self.pcs and 0x40d31078 not in self.pcs')
             deliver(code)
-            assert self.read(APL)==state
-        assert self.read(0xa02e689c8+24,8)==slot and self.read(0xa02e689c8+12)==12000
-        assert self.run("pump",2001100)==4 and not self.sent
+            if not (self.read(APL)==state):
+                raise AssertionError('self.read(APL)==state')
+        if not (self.read(0xa02e689c8+24,8)==slot and self.read(0xa02e689c8+12)==12000):
+            raise AssertionError('self.read(0xa02e689c8+24,8)==slot and self.read(0xa02e689c8+12)==12000')
+        if not (self.run("pump",2001100)==4 and not self.sent):
+            raise AssertionError('self.run("pump",2001100)==4 and not self.sent')
         self.run(0x40c84624,0,slot,48000)
         deliver(0x110)
-        assert self.run("pump",2251000)==5
+        if not (self.run("pump",2251000)==5):
+            raise AssertionError('self.run("pump",2251000)==5')
         deliver(0x107)
-        assert len(self.sent)==2 and self.read(APL)==1
+        if not (len(self.sent)==2 and self.read(APL)==1):
+            raise AssertionError('len(self.sent)==2 and self.read(APL)==1')
         self.sent.clear()  # two lower device requests consumed by modeled waits
-        assert self.run("pump",2251010)==5 and not self.sent
+        if not (self.run("pump",2251010)==5 and not self.sent):
+            raise AssertionError('self.run("pump",2251010)==5 and not self.sent')
         self.stubs[0x40d3168c]=0
         self.run(0x40c846f0)
-        assert not self.sent and not self.run("retire",31)
+        if not (not self.sent and not self.run("retire",31)):
+            raise AssertionError('not self.sent and not self.run("retire",31)')
         self.stubs[0x40d3168c]=alloc
         self.run(0x40c846f0)
         deliver(0x114)
-        assert not self.run("retire",30) and self.run("retire",31)
-        assert self.run("stamp",0)==2001000 and self.run("stamp",1)==2251010
+        if not (not self.run("retire",30) and self.run("retire",31)):
+            raise AssertionError('not self.run("retire",30) and self.run("retire",31)')
+        if not (self.run("stamp",0)==2001000 and self.run("stamp",1)==2251010):
+            raise AssertionError('self.run("stamp",0)==2001000 and self.run("stamp",1)==2251010')
         print("PASS",order,"one private generation, no protected writes, modeled device waits and drain")
         # In a separate negative control, a rejected STOP replaces even
         # the delayed callback of a previous client. No slots or D8 touched.
@@ -371,10 +415,12 @@ class Replay:
         for off,value in ((24,cb),(32,0x42030107),(40,rogue+64),(48,17)):
             self.put(rogue+off,value,8)
         self.run(0x40c82118,rogue)
-        assert self.read(rogue+64,1)==0 and self.read(0xa02e68908,8)==cb
+        if not (self.read(rogue+64,1)==0 and self.read(0xa02e68908,8)==cb):
+            raise AssertionError('self.read(rogue+64,1)==0 and self.read(0xa02e68908,8)==cb')
         self.run(0x40c846f0)
         deliver(0x114)
-        assert calls==[(0x42030107,17)]*2
+        if not (calls==[(0x42030107,17)]*2):
+            raise AssertionError('calls==[(0x42030107,17)]*2')
         print("PASS counterexample: rejected foreign STOP steals delayed callback")
         # Model a delayed 110 from A. B can submit 109 while APL is playing.
         # Original descriptor bytes are not restored by stack unwinding.
@@ -386,24 +432,30 @@ class Replay:
         for off,value in ((24,0),(32,0x42030109),(64,1|(96000<<32)),(88,b_slot),(96,cb)):
             self.put(rogue+off,value,8)
         self.run(0x40c82118,rogue)
-        assert self.read(APL)==3 and self.read(0xa02e689c8+24,8)==b_slot
+        if not (self.read(APL)==3 and self.read(0xa02e689c8+24,8)==b_slot):
+            raise AssertionError('self.read(APL)==3 and self.read(0xa02e689c8+24,8)==b_slot')
         deliver(0x110)
-        assert calls==[(slot,48000,0,0)],calls
+        if not (calls==[(slot,48000,0,0)]):
+            raise AssertionError(calls)
         print("PASS counterexample: 109 while playing reroutes old slot 110 to new consumer")
 
 
 def check_and_revert(rom, path, eg, profile):
     data=(ROOT/"build"/profile/(profile+".zplugin")).read_bytes()
     patched,info=plugin.replay_saplugin_v6(data,eg)
-    assert info["touched_phys_nor_units"]==v060.UNITS[profile]
-    assert plugin.m5a_history(data)["saphist2"]<=190464
+    if not (info["touched_phys_nor_units"]==v060.UNITS[profile]):
+        raise AssertionError('info["touched_phys_nor_units"]==v060.UNITS[profile]')
+    if not (plugin.m5a_history(data)["saphist2"]<=190464):
+        raise AssertionError('plugin.m5a_history(data)["saphist2"]<=190464')
     restored=bytearray(patched)
     for i in reversed(range(info["record_count"])):
         _,n,pos,_,old,new=plugin.ZPLUGIN_RECORD.unpack_from(data,256+i*32)
-        assert zlib.crc32(restored[pos:pos+n])==new and zlib.crc32(eg[pos:pos+n])==old
+        if not (zlib.crc32(restored[pos:pos+n])==new and zlib.crc32(eg[pos:pos+n])==old):
+            raise AssertionError('zlib.crc32(restored[pos:pos+n])==new and zlib.crc32(eg[pos:pos+n])==old')
         restored[pos:pos+n]=eg[pos:pos+n]
     offset=plugin.EG_OFFSET
-    assert rom[:offset]+restored+rom[offset+len(eg):]==path.read_bytes()
+    if not (rom[:offset]+restored+rom[offset+len(eg):]==path.read_bytes()):
+        raise AssertionError('rom[:offset]+restored+rom[offset+len(eg):]==path.read_bytes()')
     print("PASS full 128 MiB reverse replay",profile)
     return patched
 
@@ -411,7 +463,8 @@ def check_and_revert(rom, path, eg, profile):
 def main():
     path=Path(os.environ["Z5II_P0"])
     rom=path.read_bytes()
-    assert hashlib.sha256(rom).hexdigest()=="e595b7ddc198a0025c419c3f9a670d154f41891bfcfb8cedc5d25c2e43aa11f8"
+    if not (hashlib.sha256(rom).hexdigest()=="e595b7ddc198a0025c419c3f9a670d154f41891bfcfb8cedc5d25c2e43aa11f8"):
+        raise AssertionError('hashlib.sha256(rom).hexdigest()=="e595b7ddc198a0025c419c3f9a670d154f41891bfcfb8cedc5d25c2e43aa11f8"')
     eg=plugin.load_stock_eg(path)
     fixture,syms=compile_fixture()
     for profile in (v060.DEV,v060.RELEASE):

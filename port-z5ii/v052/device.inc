@@ -64,6 +64,10 @@ static bool af_close_word(uint32_t *p) {
     uint64_t old=z5_update32((_Atomic unsigned *)p,~0u,CLOSED,0);
     return old<=UINT32_MAX && !(old&(CLOSED|RETIRED));
 }
+#ifdef Z5_V060
+/* Single writer (flush_task), observed by native DMA/reset callbacks. */
+static _Atomic unsigned npu10_dirty_mask;
+#endif
 static int af_dispatch(Resident *r,unsigned op,uintptr_t *x) {
     if (!r || r!=af_owner || !m5_identity(&r->m)) return 0;
     if (op>=68 && op<=77) {
@@ -71,7 +75,19 @@ static int af_dispatch(Resident *r,unsigned op,uintptr_t *x) {
         return 0;
     }
     if (op==1) bh_tick(&af_probe,BHP_GATE_CALL);
+#ifdef Z5_V060
+    /* A generic-only activation leaves M5_FURRY clear. Native BA2 reload
+     * must still be vetoed until every affected window is back at ROM. */
+    bool dirty=atomic_load(&npu10_dirty_mask)!=0;
+    if (dirty && op==9) return 1;
+    if (dirty && (op==10 || op==17) && !(M5_LOAD(r->m.epoch)&(M5_CLOSED|M5_FURRY)))
+        m5_conflict(r);
+#endif
     int result=m5_dispatch(r,op,x);
+#ifdef Z5_V060
+    /* Keep the RX handshake observations but suppress native READY stores. */
+    if (dirty && op>=14 && op<=16) return 1;
+#endif
     if (op==1 && !result) bh_tick(&af_probe,BHP_GATE_MISS);
     return result;
 }

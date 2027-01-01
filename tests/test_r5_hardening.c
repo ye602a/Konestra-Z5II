@@ -120,6 +120,12 @@ static void test_cfg_atomic(void) {
 
     CHECK(z5ii_cfg_save_atomic(&vfs, &paths, &fs.card, 1u, flags, p1, 8u, sc2, &committed) == Z5II_CFG_OK, "save seq 1");
     CHECK(committed, "seq 1 committed");
+    fs.power = false;
+    CHECK(z5ii_cfg_recover_and_load(&vfs, &paths, &fs.card, sc3, &hdr, out, sizeof out, &healed) == Z5II_CFG_OK
+          && !healed && !memcmp(out, p1, sizeof p1), "cold boot read without write power");
+    CHECK(z5ii_cfg_save_atomic(&vfs, &paths, &fs.card, 2u, flags, p2, 8u, sc2, &committed) ==
+          Z5II_CFG_ERR_POWER && !committed, "writes still require power");
+    fs.power = true;
 
     fs.fail_rename_after_unlink = 1;
     committed = false;
@@ -127,6 +133,11 @@ static void test_cfg_atomic(void) {
     CHECK(!committed, "not marked committed");
     CHECK(find_file(&fs, paths.cfg_path, false) == NULL, ".CFG vanished after non-atomic unlink");
     CHECK(find_file(&fs, paths.new_path, false) != NULL, ".NEW preserved for boot recovery");
+    fs.power = false;
+    CHECK(z5ii_cfg_recover_and_load(&vfs, &paths, &fs.card, sc3, &hdr, out, sizeof out, &healed)
+          == Z5II_CFG_RECOVERED_FROM_NEW && !healed && !memcmp(out, p2, sizeof p2) &&
+          !find_file(&fs, paths.cfg_path, false), "low-power recovery is read-only");
+    fs.power = true;
 
     CHECK(z5ii_cfg_recover_and_load(&vfs, &paths, &fs.card, sc3, &hdr, out, sizeof(out), &healed) == Z5II_CFG_RECOVERED_FROM_NEW,
           "recover from .NEW");

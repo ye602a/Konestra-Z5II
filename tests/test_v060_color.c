@@ -170,11 +170,20 @@ int main(void) {
         recipe.control=99;
         CHECK(color_pack(job,out,e)==UXP_CONTROL);
         e1_publish(out,&native);
+        UxTable other=native;
+        for (unsigned lane=0;lane<6;lane++) {
+            other.h[lane][7]^=1;
+            y[e1_offsets[1+lane]/8]=(uintptr_t)other.h[lane];
+        }
         CHECK(!color_pack(job,out,e));
         memset(y,0,sizeof y);
         mode=0;
         CHECK(color_pack(job,out,e)==UXP_OFF && y[0x318/8] &&
               !memcmp((void *)y[0x318/8],&native,sizeof native));
+        for (unsigned lane=0;lane<6;lane++) {
+            CHECK(!memcmp((void *)y[e1_offsets[1+lane]/8],other.h[lane],64));
+            CHECK(!memcmp((void *)y[e1_offsets[7+lane]/8],native.h[lane],64));
+        }
         recipe.control=0;
     }
     CHECK(grade_count[0]==16 && grade_count[1]==32);

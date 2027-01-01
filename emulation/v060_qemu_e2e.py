@@ -294,6 +294,8 @@ class V060Trial(zsp.Trial):
             f"-DAF_LOG={af_log}",
             f"-DSTOCK={word:#x}",
         ]
+        if self.shot_prefix=="dev-stock-font":
+            defines.append("-DV60_F2_HELP")
         if self.shot_prefix=="film-shortcut":
             defines.append(f"-DFILM_UI_DELTA={symbols['film_ui']-base_sym}")
         if self.v60_mode==10:
@@ -554,13 +556,11 @@ class V060Trial(zsp.Trial):
         enter_i()
         wait(lambda: draft()==0x30021, "saved draft")
         tap_wait("right", lambda: draft()!=0x30021, "edit before MENU")
-        tap("menu")
-        wait(lambda: not draft() and page()==stock.PREVIEW, "MENU")
+        tap_wait("menu", lambda: not draft() and page()==stock.PREVIEW, "MENU")
         enter_i()
         wait(lambda: draft()==0x30021, "MENU rollback")
         tap_wait("right", lambda: draft()!=0x30021, "edit before half")
-        tap("half")
-        wait(lambda: not draft() and page()==stock.PREVIEW, "half-release")
+        tap_wait("half", lambda: not draft() and page()==stock.PREVIEW, "half-release")
         enter_i()
         wait(lambda: draft()==0x30021, "half rollback")
         tap_wait("up", lambda: ui()[2]==6, "stock choice")
@@ -861,6 +861,10 @@ class V060Trial(zsp.Trial):
         s1=q.words(boot.CTRL+0x980,8)
         early=q.words(boot.CTRL+0x9a0,5)
         print("  [AF-S1 ZSP2]",s1,"[EARLY SWAP]",early,flush=True)
+        if early[:3] != [2,0,1]:
+            owner = menu.ptr(q.words(boot.CTRL+0x780,2))
+            print("  [M5] READY",q.words(0xa02fbaf64,1)[0]&255,
+                  "diag",q.words(owner+0x3880,42),flush=True)
         ensure(s1[:2]==[1,0] and s1[4:6]==[0x2ad63642,1] and s1[6]>=FLOOR+262144,
                f"Stage 1 V4.1_B failed: {s1}")
         ensure(early[:3]==[2,0,1] and early[3]>FLOOR and
@@ -868,7 +872,7 @@ class V060Trial(zsp.Trial):
         self.summary.update(s1=s1,early=early)
 
     def _run_af_zsb1_deferred(self, q, stats):
-        # The preceding boot saved S02 under shell-start pressure.
+        # The preceding boot saved S02 after its early live switch.
         end = time.monotonic() + 155.0
         while time.monotonic() < end and q.words(boot.CTRL + 0x7C0, 1) != [27]:
             time.sleep(0.2)
@@ -882,7 +886,7 @@ class V060Trial(zsp.Trial):
         ensure(mail[0] == 27 and mail[1] == 0x7D5A, f"AF eject failed: {mail}")
         ensure(s2[0] == 2 and s2[1] == 0 and s2[2] == len(sb_pay) and s2[4] == want_sb_crc and
                s2[5] == 1 and s2[6] == 0 and s2[7] == 1, f"Stage 2 ZSB1 S05_C failed: {s2}")
-        # Stage 3: expect online S01 cleanly keeping S02 live while saving AF.CFG!
+        # Stage 3 must have completed a live S01 switch and persisted AF.CFG.
         ensure(s3[:2]==[1,0] and s3[4]==0x2ad63642 and s3[5]>FLOOR, f"Stage 3 S01 failed: {s3}")
 
         self.summary.update(s2=s2, s3=s3)
@@ -1046,7 +1050,21 @@ class V060Trial(zsp.Trial):
             move(stock.MAIN,7)
             time.sleep(.6)
             save_960x640(self.scanout,self.live,SHOT_DIR/"20_f2_dev_home.png",self.folder,"f2_home")
-            self.summary["stock_font_only"]=True
+            ensure(q.words(0xA03058E28,1)==[8], "no-font fixture must request Chinese")
+            move(stock.MAIN,4)
+            view("controls-f2","right",stock.HELLO,0,4)
+            move(stock.HELLO,1,4)
+            tap("ok")
+            gate=menu.ptr(q.words(boot.CTRL+0x7a0,2))
+            until=time.monotonic()+8
+            while time.monotonic()<until and q.words(gate+0x10,1)!=[1]:
+                time.sleep(.1)
+            ensure(q.words(gate+0x10,1)==[1],"no-font help trigger")
+            move(stock.HELLO,2,4)
+            view("help-f2","",7,0)
+            time.sleep(.6)
+            frame=save_960x640(self.scanout,self.live,SHOT_DIR/"31_f2_help.png",self.folder,"help_f2")
+            self.summary.update(stock_font_only=True,page7_help_opened=True,help_frame=frame["sha256"])
             return
         if self.shot_prefix=="dev-cold":
             import v060
@@ -1175,10 +1193,16 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
     created_disk = {}
 
     def make_card(tmp, volumes, m):
-        if reuse_disk is not None:
-            return reuse_disk
-        disk, extents = m2_exfat.make(run_args.out, volumes, "full")
-        created_disk["card"] = (disk, extents)
+        if reuse_disk is None:
+            disk, extents = m2_exfat.make(run_args.out, volumes, "full")
+            created_disk["card"] = (disk, extents)
+        else:
+            disk, extents = reuse_disk
+        if mode in (2, 7, 3):
+            # The next ZCFG save can reuse the seed cluster for AF.BAK.
+            # Check the live directory entry below, leaving every immutable
+            # file in boot.run's original-sector readback.
+            del volumes["FURRYKON/AF.CFG"]
         return disk, extents
 
     d = boot.run(run_args, display=trial, stats_class=zsp.Trace, make_card=make_card)
@@ -1232,8 +1256,13 @@ def run_one(args, profile: str, mode: int, name: str, include_subjects: bool, re
         cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
         ensure(cfg==files["FURRYKON/AF.CFG"] and cfg,"cold failure modified AF.CFG")
         trial.summary["af_cfg"]=cfg.hex()
-    if mode in (2,7):
-        cfg=zsp.read_cfg(disk_path,"AF",16).get("AF.CFG",b"")
+    if mode in (2,7,3):
+        raw=zsp.read_cfg(disk_path,"AF",56).get("AF.CFG",b"")
+        cfg=unwrap_zcfg(raw, "AF.CFG")
+        flags, plen, seq, gen=struct.unpack_from("<HIII",raw,6)
+        ensure(flags==3 and plen==16 and seq==(1 if mode==2 else 2) and gen and any(raw[20:36]),
+               f"bad AF ZCFG binding or sequence: {raw[:36].hex()}")
+        trial.summary["af_zcfg"]={"flags":flags,"seq":seq,"generation":gen}
         want=2 if mode==2 else 1
         print("  [EXFAT] AF.CFG after online swap:",cfg.hex(),flush=True)
         original=files["FURRYKON/AF.CFG"]

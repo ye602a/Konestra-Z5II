@@ -50,7 +50,9 @@ typedef struct {
 
 static bool vcfg_live(void *ctx) {
     V060CfgCtx *c = (V060CfgCtx *)ctx;
-    return ticket() && m3_mutable(&c->media);
+    /* Cold boot can read a valid card before battery telemetry is ready.
+     * Every mutation still goes through the independent power/write gates. */
+    return ticket() && live(&c->media);
 }
 static bool vcfg_power(void *ctx) {
     V060CfgCtx *c = (V060CfgCtx *)ctx;
@@ -150,8 +152,8 @@ static int v060_cfg_load_zcfg(const char *cfg_in, uint8_t *out, unsigned cap, un
         *out_len = hdr.payload_len;
         return 0;
     }
-    if (st == Z5II_CFG_ERR_CID_MISMATCH) return -1;
     if (st == Z5II_CFG_NOT_FOUND) return 1;
+    if (st != Z5II_CFG_ERR_CORRUPT) return -1;
     /* Legacy pre-ZCFG migration fallback (raw file without ZCFG magic). */
     unsigned n = 0u;
     int rc = ticket() ? load(NULL, guard, cfg_p, out, cap, &n) : -1;

@@ -174,6 +174,7 @@ static void ux_tick(void) {
             for (unsigned tries=0;atomic_load(&af_preview_refs);tries++) {
                 if (tries>=50 || !ticket() || fx_port_task_delay_ticks(1)!=FX_OK) {
                     atomic_store(&em_writer,0);
+                    if (action==UX_ACT_FILM_SAVE) atomic_store(&film_draft,0);
                     ux.request=0;
                     ux.error=3;
                     return;

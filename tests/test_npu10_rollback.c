@@ -33,6 +33,7 @@ static bool af_readback(const uint8_t *a, const uint8_t *b, size_t n) { return m
 static bool sim_rollback_slot(unsigned slot) {
     const Npu10SlotDesc *d = npu10_get_slot(slot);
     if (!d || g_ready || !(g_reset & 1u)) return false;
+    g_active &= ~(1u << slot);
     uint32_t pad = d->total_len - ((uint32_t)d->hdr_size + d->payload_len);
     static const uint8_t zeros[16] = {0};
     m5_write(g_dram, g_rom, d->hdr_size);
@@ -57,6 +58,7 @@ static bool sim_apply_slot(unsigned slot, const uint8_t *buf, size_t len, const 
     if (npu10_build_pcnnp_hdr(d, g_rom, d->hdr_size, rep.payload_len, hdr, sizeof hdr) != NPU10_OK) return false;
     uint32_t pad = rep.total_len - ((uint32_t)d->hdr_size + rep.payload_len);
     static const uint8_t zeros[16] = {0};
+    g_active &= ~(1u << slot);
     g_dirty |= (1u << slot);
     m5_write(g_dram, hdr, d->hdr_size);
     m5_write(g_dram + d->hdr_size, buf + rep.payload_off, rep.payload_len);
@@ -115,6 +117,10 @@ int main(int argc, char **argv) {
     CHECK(g_dirty == (1u << 8) && g_active == (1u << 8) && sim_can_rearm_ready(), "active slot allowed");
     CHECK(unlocks_crc32(g_dram + d8->hdr_size, 1543726u) == 0xB3F83E64u, "live DRAM CRC32 matches v2");
 
+    /* A failed restore of a previously active slot must revoke authorization. */
+    g_corrupt_next_write = true;
+    CHECK(!sim_rollback_slot(8) && g_dirty == (1u << 8) && !g_active && !sim_can_rearm_ready(),
+          "partial rollback must not inherit active bit");
     /* Rollback to stock ROM restores exact stock CRC32 */
     CHECK(sim_rollback_slot(8) && g_dirty == 0 && g_active == 0 && sim_can_rearm_ready(), "rollback clean");
     CHECK(unlocks_crc32(g_dram + d8->hdr_size, d8->payload_len) == d8->stock_payload_crc32, "stock CRC32 restored");

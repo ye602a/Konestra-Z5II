@@ -375,7 +375,28 @@ def check_binary_safety_invariants() -> None:
         # 2. ZERO ctrlWM writes (check literal marker and ctrl-page unauthorized strings)
         require(b"ctrlWM" not in pbytes and b"ctrlWM" not in fbytes, f"{prof}: ctrlWM found")
         # 3. ZERO DU0 0x15480000 literal or movz/movk pair in Port binary (only DU1 0x15484000 allowed)
-        require(struct.pack("<I", 0x15480000) not in pbytes, f"{prof}: DU0 0x15480000 literal found in Port")
+        # A padding word followed by the low half of a relocated help pointer
+        # can look like DU0 at an unaligned offset. Exempt only a proven pair
+        # of UTF-16 help relocations, never an aligned literal or instruction.
+        size, count = struct.unpack_from("<II", pbytes, 92)
+        require(len(pbytes) == size + 4 * count, f"{prof}: bad relocation bounds")
+        relocs = {off for off, in struct.iter_unpack("<I", pbytes[size:])}
+        needle = struct.pack("<I", 0x15480000)
+        hit = pbytes.find(needle)
+        while hit >= 0:
+            entry = hit + 2
+            require(entry % 8 == 0 and entry in relocs and entry + 8 in relocs and
+                    entry + 24 <= size, f"{prof}: DU0 literal at {hit:#x}")
+            for lane in range(2):
+                ptr, = struct.unpack_from("<Q", pbytes, entry + 8 * lane)
+                length, = struct.unpack_from("<H", pbytes, entry + 16 + 2 * lane)
+                require(ptr >= 128 and length and not (length & 1) and ptr + length + 2 <= size
+                        and pbytes[ptr+length:ptr+length+2] == bytes(2),
+                        f"{prof}: unverified DU0 overlap at {hit:#x}")
+                label = pbytes[ptr:ptr+length].decode("utf-16le")
+                require(chr(0) not in label and label.isascii() == bool(lane),
+                        f"{prof}: invalid help pair at {entry:#x}")
+            hit = pbytes.find(needle, hit + 1)
         rx_len = struct.unpack_from("<I", pbytes, 80)[0]
         rx_slice = pbytes[128:128 + rx_len]
         dc_ivac_hits = 0
@@ -497,6 +518,8 @@ def check_widget_ia_and_glyphs(p0_path: Path) -> None:
             missing_chars = set(map(ord, text.replace("\\n", ""))) - cmap
             require(not missing_chars, f"unrenderable help {name}: {missing_chars}")
             require(len(text.split("\\n")) <= 8, f"too many lines in {name}")
+        # Native Page 7 clips fid=2 after 31 full-width Latin cells.
+        require(max(map(len, en.split("\\n"))) <= 31, f"F2 help clipped: {name}")
         en_only_missing = set(map(ord, en.replace("\\n", ""))) - f2_cps
         require(not en_only_missing, f"fid=2 fallback missing {name}: {en_only_missing}")
     labels=(ROOT / "port-z5ii" / "m2_menu.c").read_text(encoding="utf-8")

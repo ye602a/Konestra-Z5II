@@ -3,9 +3,9 @@
  * Never packaged into .zplugin or SD runtimes.
  *
  * V60_MODE == 1: UI + Chinese CJK + Native [?] Page 7 Help + SLOT(7) Hot-Eject guard
- * V60_MODE == 2: AF ZSP2 (V4.1_B) -> early S05_C request durably deferred
- * V60_MODE == 7: cold S05_C -> steady-state S01 request deferred -> Hot-Eject
- * V60_MODE == 3: Cold-reboot verification after Z_DEFERRED saved AF.CFG (slot 1)
+ * V60_MODE == 2: AF ZSP2 (V4.1_B) -> early S05_C online switch
+ * V60_MODE == 7: cold S05_C -> steady-state S01 online switch -> Hot-Eject
+ * V60_MODE == 3: Cold-reboot verification after ZCFG saved AF.CFG (slot 1)
  * V60_MODE == 8: real Pool 0 pressure during AF cold start, no result injection
  * V60_MODE == 9: Dev handoff card, no menu actions, SysC 27 after observation
  * V60_MODE == 4: Dev cold-boot + Chinese CJK (no eject; UI survey only)
@@ -124,8 +124,11 @@ void fixture(void) {
                 sleep_ms(25);
             }
 #endif
+#ifndef V60_F2_HELP
             break;
-#else
+#endif
+#endif
+#if V60_MODE == 1 || defined(V60_F2_HELP)
             /* Wait for host mcu-keys navigation to toggle USB-C ON (gate+0x10==1)
              * and move cursor to W_SYSTEM row 2 ("亮部重点测光补偿") inside Page 1588. */
             const uintptr_t page_hello = 0xa028f9fc0ull + 96u * 1588u;
@@ -165,6 +168,9 @@ void fixture(void) {
                     sleep_ms(40);
                 }
                 atomic_store(mail + 3, opened);
+#ifdef V60_F2_HELP
+                break; /* Host records the F2 popup. Mode 1 owns eject coverage. */
+#endif
                 if (opened) {
                     /* Hold Page 7 open so host captures crisp 960x640 LCD screenshot */
                     sleep_ms(5000);
@@ -240,7 +246,7 @@ void fixture(void) {
                 /* Allow C120 shell to settle (Pool 0 drops below ~9.05 MiB) */
                 sleep_ms(17000);
 
-                /* Stage 3: Steady-state switch S02 -> S01 -> expect Z_DEFERRED (26) saving AF.CFG */
+                /* Stage 3: steady-state switch S02 -> S01, saving AF.CFG */
                 if (((_Bool (*)(unsigned))(guard + SELECT_DELTA))(1)) {
                     for (unsigned j = 0; j < 400 && log[2]; j++) sleep_ms(15);
                 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Replay built 23U trampolines and linked Dev Port in C120. No hardware I/O.
+"""Replay built 24U trampolines and linked Dev Port in C120. No hardware I/O.
 
 Usage: Z5II_P0=... python tests/test_v060_color_p0.py build/v060-dev/final build/r4b_2a
 """
@@ -65,11 +65,14 @@ def replay(folder, films, baseline=False):
     stock = pkg.load_stock_eg(Path(os.environ["Z5II_P0"]))
     plugin = (folder/"v060-dev.zplugin").read_bytes()
     image, info = pkg.replay_saplugin_v6(plugin, stock)
-    assert info["touched_phys_nor_units"] == pkg.PROFILES["v060-dev"]
-    assert len(info["touched_phys_nor_units"]) == 24
+    if not (info["touched_phys_nor_units"] == pkg.PROFILES["v060-dev"]):
+        raise AssertionError('info["touched_phys_nor_units"] == pkg.PROFILES["v060-dev"]')
+    if not (len(info["touched_phys_nor_units"]) == 24):
+        raise AssertionError('len(info["touched_phys_nor_units"]) == 24')
     for unit in (29, 83):
         start = (unit << 16)-pkg.EG_OFFSET
-        assert image[start:start+65536] == stock[start:start+65536]
+        if not (image[start:start+65536] == stock[start:start+65536]):
+            raise AssertionError('image[start:start+65536] == stock[start:start+65536]')
     meta = json.loads((folder/"manifest.json").read_bytes())
     symbols = meta["port"]["slim"]
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -93,11 +96,13 @@ def replay(folder, films, baseline=False):
             u.emu_start(site, STOP, count=300000)
         except Exception as exc:
             raise RuntimeError(f"PC={u.reg_read(PC):x} LR={u.reg_read(LR):x}") from exc
-        assert u.reg_read(PC) == STOP and u.reg_read(SP) == STACK, hex(u.reg_read(PC))
+        if not (u.reg_read(PC) == STOP and u.reg_read(SP) == STACK):
+            raise AssertionError(hex(u.reg_read(PC)))
 
     # Resolve the same relocations and Core import table as the packaged loader.
     port = (folder/"FENESTRA/PORTS/P_D6280B.BIN").read_bytes()
-    assert hashlib.sha256(port).hexdigest() == meta["files"]["FENESTRA/PORTS/P_D6280B.BIN"]["sha256"]
+    if not (hashlib.sha256(port).hexdigest() == meta["files"]["FENESTRA/PORTS/P_D6280B.BIN"]["sha256"]):
+        raise AssertionError('hashlib.sha256(port).hexdigest() == meta["files"]["FENESTRA/PORTS/P_D6280B.BIN"]["sha256"]')
     core = (folder/"FENESTRA/BOOT.BIN").read_bytes()
     size = struct.unpack_from("<I", port, 92)[0]
     u.mem_write(DDR, port[:size])
@@ -147,7 +152,8 @@ def replay(folder, films, baseline=False):
     # before forcing the direct branch for explicit MMIO coverage.
     def descriptor(cpu, pc, length, unused):
         ptr = cpu.reg_read(X+1)
-        assert cpu.mem_read(ptr+0x13c, 4) == struct.pack("<I", 1)
+        if not (cpu.mem_read(ptr+0x13c, 4) == struct.pack("<I", 1)):
+            raise AssertionError('cpu.mem_read(ptr+0x13c, 4) == struct.pack("<I", 1)')
         put(ptr+0x13c, selector)
     u.hook_add(UC_HOOK_CODE, descriptor, None, 0x40ca2048, 0x40ca2048)
     for site in (*services, *SITES, hook, DDR+symbols["ux_route"], 0x401f4814,
@@ -158,7 +164,8 @@ def replay(folder, films, baseline=False):
         run(DDR+symbols["ux_preview_stats"], DDR+0x110000)
         return struct.unpack("<5I", u.mem_read(DDR+0x110000, 20))
 
-    assert stats()[3] == 2  # OFF is synthesized even without a reject.
+    if not (stats()[3] == 2):
+        raise AssertionError('stats()[3] == 2')  # OFF is synthesized even without a reject.
     job, ctx, meta = 0xa04020000, 0xa04000000, 0xa04004000
     def unmapped(cpu, access, addr, size, value, data):
         print("unmapped access", hex(addr), "at", hex(cpu.reg_read(PC)))
@@ -197,8 +204,10 @@ def replay(folder, films, baseline=False):
                 t = job+(0xdc6c if still else 0x20e8)
                 if still:
                     put(job+0xd6b0+0x3ac, 0x81, "H")
-            assert u.mem_read(v+(0x410 if still else 0x418),8) == struct.pack("<Q", t)
-            assert struct.unpack("<QQ", u.mem_read(v+0x458,16)) == ((0, ctx) if be else (ctx, 0))
+            if not (u.mem_read(v+(0x410 if still else 0x418),8) == struct.pack("<Q", t)):
+                raise AssertionError('u.mem_read(v+(0x410 if still else 0x418),8) == struct.pack("<Q", t)')
+            if not (struct.unpack("<QQ", u.mem_read(v+0x458,16)) == ((0, ctx) if be else (ctx, 0))):
+                raise AssertionError('struct.unpack("<QQ", u.mem_read(v+0x458,16)) == ((0, ctx) if be else (ctx, 0))')
             p = meta+(0x300 if be else 0x3d0)
             put(p+0x120, 0, "Q")
             put(p+0x110, 0x3c2, "H")
@@ -233,17 +242,21 @@ def replay(folder, films, baseline=False):
                 masks.clear()
                 run((0x40e4d84c, 0x40e4f2f8, 0x40e4f424)[SITES.index(site)], engine, v, 0, 0)
                 cb = DDR+symbols["ux_route"] if site == SITES[2] else hook
-                assert trace == [site, 0x40e4ddf0, 0x40e4fe50, cb]+(
-                    [] if site == SITES[2] else [0x40ca2048])+[0x40ca2974], trace
-                assert len(masks)==1 and bool(masks[0]&16)==bool(expect), (hex(site), masks, stats())
+                if not (trace == [site, 0x40e4ddf0, 0x40e4fe50, cb]+(
+                    [] if site == SITES[2] else [0x40ca2048])+[0x40ca2974]):
+                    raise AssertionError(trace)
+                if not (len(masks)==1 and bool(masks[0]&16)==bool(expect)):
+                    raise AssertionError((hex(site), masks, stats()))
                 if expect:
                     for i, (off, data) in enumerate(zip(DST, expect)):
                         if data is None:
                             length = 64 if off < 0x4000 else 132
-                            assert u.mem_read(dest+off, length) == b"\xa5"*length
+                            if not (u.mem_read(dest+off, length) == b"\xa5"*length):
+                                raise AssertionError('u.mem_read(dest+off, length) == b"\\xa5"*length')
                             continue
                         got = bytes(u.mem_read(dest+off, len(data)))
-                        assert got == data, (hex(site), selector, i, got[:12], data[:12], stats())
+                        if not (got == data):
+                            raise AssertionError((hex(site), selector, i, got[:12], data[:12], stats()))
                     # Emulora 1.5 (R292): verify H Set 0 (0x3000..0x3280) matches Set 1 when written!
                     for i, (off0, data) in enumerate(zip(DST0, expect[:6])):
                         if data is None or (None in expect and FLAGS0[i] not in dirty):
@@ -253,24 +266,28 @@ def replay(folder, films, baseline=False):
                             raise AssertionError(f"Set 0 mismatch {site:#x} sel={selector} r={i}")
                     for off, data in zip(DST[-3:], expect[-3:]):
                         if data is not None:
-                            assert u.mem_read(dest+off+130, 2) == bytes(2)
+                            if not (u.mem_read(dest+off+130, 2) == bytes(2)):
+                                raise AssertionError('u.mem_read(dest+off+130, 2) == bytes(2)')
                 else:
                     for off in (*DST0, *DST):
                         length = 64 if off < 0x4000 else 132
-                        assert u.mem_read(dest+off, length) == b"\xa5"*length
+                        if not (u.mem_read(dest+off, length) == b"\xa5"*length):
+                            raise AssertionError('u.mem_read(dest+off, length) == b"\\xa5"*length')
 
             def neutral():
                 nonlocal policy
                 if policy is None:
                     u.hook_del(monitor)
-                    assert len(packed) == 1, packed
+                    if not (len(packed) == 1):
+                        raise AssertionError(packed)
                     policy = packed.pop() - (8 if baseline else 4)
                 put(policy, 1)
 
             if baseline:
                 if selector == 0:
                     frame(4, (), None)
-                    assert stats()[3] == 0x800000, stats()
+                    if not (stats()[3] == 0x800000):
+                        raise AssertionError(stats())
                     neutral()
                     print(f"R3 {site:x} {path} sparse MMIO rejected, mask 0x{stats()[3]:08x}")
                     frame(4, FLAGS, target)
@@ -280,9 +297,11 @@ def replay(folder, films, baseline=False):
                     put(p+0x110, 0x802, "H")
                     frame(4, (), unit)
                     frame(4, (), None)
-                    assert stats()[3] == 0x8000
+                    if not (stats()[3] == 0x8000):
+                        raise AssertionError('stats()[3] == 0x8000')
                     put(ux, 0)
-                    assert stats()[3] == 2
+                    if not (stats()[3] == 2):
+                        raise AssertionError('stats()[3] == 2')
                 continue
             if policy is not None:
                 put(policy, 0)
@@ -292,19 +311,24 @@ def replay(folder, films, baseline=False):
             frame(4, (5, 14), target)
             frame(4, (), target)
             frame(4, (), unit, 5)
-            assert stats()[3] == 1024
+            if not (stats()[3] == 1024):
+                raise AssertionError('stats()[3] == 1024')
             frame(4, (), target)
             frame(0, (), unit)
             frame(0, (), None)
-            assert stats()[3] == 2
+            if not (stats()[3] == 2):
+                raise AssertionError('stats()[3] == 2')
             put(ux, 4)
-            assert stats()[3] in (0, 0x8000)
+            if not (stats()[3] in (0, 0x8000)):
+                raise AssertionError('stats()[3] in (0, 0x8000)')
             if path == "FE":
-                assert stats()[4] == 0x81
+                if not (stats()[4] == 0x81):
+                    raise AssertionError('stats()[4] == 0x81')
             frame(4, (), target)
             put(p+0x110, 0x802, "H")
             frame(4, (), unit)
-            assert stats()[3] == 0x8000, stats()
+            if not (stats()[3] == 0x8000):
+                raise AssertionError(stats())
             put(policy, 2)
             put(p+0x120, 0xa0495412c+8*0x248, "Q")
             frame(4, (), target)
@@ -312,7 +336,8 @@ def replay(folder, films, baseline=False):
             put(ux, 4)
             print(f"{site:x} {path} {'RAM' if selector else 'MMIO'}", stats())
     if not baseline:
-        assert stats() == (120, 28, 42, 0x8000, 0x81)
+        if not (stats() == (120, 28, 42, 0x8000, 0x81)):
+            raise AssertionError('stats() == (120, 28, 42, 0x8000, 0x81)')
         # LV: one non-identity stock channel arrives while OFF. A sparse
         # frame must compose its signed luma delta, then restore it exactly.
         put(policy, 0)
@@ -325,7 +350,8 @@ def replay(folder, films, baseline=False):
         frame(0, (9,), [raw[i] if i == 4 else None for i in range(9)])
         frame(4, (), composed)
         frame(0, (), raw)
-        assert stats()[:3] == (123, 29, 42)
+        if not (stats()[:3] == (123, 29, 42)):
+            raise AssertionError('stats()[:3] == (123, 29, 42)')
         print("PASS, partial stock while OFF, sparse composition and restore", stats())
 
 

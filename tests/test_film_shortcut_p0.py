@@ -27,7 +27,8 @@ def replay(folder):
     p0 = Path(os.environ["Z5II_P0"])
     eg = pkg.load_stock_eg(p0)
     image, info = pkg.replay_saplugin_v6((folder/"v060-dev.zplugin").read_bytes(), eg)
-    assert len(info["touched_phys_nor_units"]) == 24
+    if not (len(info["touched_phys_nor_units"]) == 24):
+        raise AssertionError('len(info["touched_phys_nor_units"]) == 24')
     meta = json.loads((folder/"manifest.json").read_bytes())
     sym = {k: PORT+v for k, v in meta["port"]["slim"].items()}
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -52,14 +53,17 @@ def replay(folder):
             u.emu_start(pc, end, count=300000)
         except Exception as exc:
             raise RuntimeError(f"PC={u.reg_read(PC):x} LR={u.reg_read(LR):x}") from exc
-        assert u.reg_read(PC) == end, hex(u.reg_read(PC))
+        if not (u.reg_read(PC) == end):
+            raise AssertionError(hex(u.reg_read(PC)))
         if end == STOP:
-            assert u.reg_read(SP) == STACK
+            if not (u.reg_read(SP) == STACK):
+                raise AssertionError('u.reg_read(SP) == STACK')
         return u.reg_read(X)
 
     port_name = "FENESTRA/PORTS/P_D6280B.BIN"
     port = (folder/port_name).read_bytes()
-    assert hashlib.sha256(port).hexdigest() == meta["files"][port_name]["sha256"]
+    if not (hashlib.sha256(port).hexdigest() == meta["files"][port_name]["sha256"]):
+        raise AssertionError('hashlib.sha256(port).hexdigest() == meta["files"][port_name]["sha256"]')
     core = (folder/"FENESTRA/BOOT.BIN").read_bytes()
     size = struct.unpack_from("<I", port, 92)[0]
     u.mem_write(PORT, port[:size])
@@ -87,14 +91,16 @@ def replay(folder):
                0x403fe62c, 0x406ab45c, 0x40434a70, 0x40424404, 0x40483b34, 0x40487750, 0x404adcb4)
 
     def visit(cpu, pc, length, unused):
-        assert pc not in WRITERS, f"Nikon PC writer {pc:#x}"
+        if not (pc not in WRITERS):
+            raise AssertionError(f"Nikon PC writer {pc:#x}")
         result = 0
         if pc in native:
             entries.append((pc, u.reg_read(X)))
         elif pc == 0x403e6b9c:
             result = 0x10112000
         elif pc == 0x403e6c68:
-            assert cpu.reg_read(X) == 0x10112000 and cpu.reg_read(X+1) == 4
+            if not (cpu.reg_read(X) == 0x10112000 and cpu.reg_read(X+1) == 4):
+                raise AssertionError('cpu.reg_read(X) == 0x10112000 and cpu.reg_read(X+1) == 4')
             pokes.append(cpu.reg_read(X+1))
         elif pc == 0x404b0c3c:
             result = 0
@@ -103,18 +109,21 @@ def replay(folder):
         elif pc == sym["film_labels"]:
             result = 1
         elif pc == 0x404be724:
-            assert not pools
+            if not (not pools):
+                raise AssertionError('not pools')
             pools.append(1)
         elif pc == 0x404bce4c:
             pools.pop()
         elif pc == 0x403a280c:
             result = 0x10100000 + cpu.reg_read(X+2)*0x118
         elif pc == 0x40415210:
-            assert u.reg_read(X) == 4 and u.reg_read(X+1) == (0x108000 if read(SLOT) == 33 else 0x100000)
+            if not (u.reg_read(X) == 4 and u.reg_read(X+1) == (0x108000 if read(SLOT) == 33 else 0x100000)):
+                raise AssertionError('u.reg_read(X) == 4 and u.reg_read(X+1) == (0x108000 if read(SLOT) == 33 else 0x100000)')
             cpu.reg_write(PC, EXIT)
             return
         else:
-            assert pc in display
+            if not (pc in display):
+                raise AssertionError('pc in display')
         cpu.reg_write(X, result)
         cpu.reg_write(PC, cpu.reg_read(LR))
 
@@ -126,42 +135,53 @@ def replay(folder):
         return all(read(TABLE+8*i, 8) == addr for i in (2, 33))
 
     run(0x4046f9f4, 0x40415210)
-    assert slots_are(ORIGINAL)
+    if not (slots_are(ORIGINAL)):
+        raise AssertionError('slots_are(ORIGINAL)')
     baseline = bytes(u.mem_read(ORIGINAL, 80))
     for request, slot in ((0x100003, 2), (0x10800e, 33)):
         run(0x4046fec4, request, end=0x40470298)
-        assert read(SLOT) == slot
+        if not (read(SLOT) == slot):
+            raise AssertionError('read(SLOT) == slot')
         run(INIT)
         run(EVENT, 2)
         run(EXIT)
-        assert [pc for pc, _ in entries] == list(native[:3:2])+[native[1]]
-        assert entries[1][1] == 2
+        if not ([pc for pc, _ in entries] == list(native[:3:2])+[native[1]]):
+            raise AssertionError('[pc for pc, _ in entries] == list(native[:3:2])+[native[1]]')
+        if not (entries[1][1] == 2):
+            raise AssertionError('entries[1][1] == 2')
         entries.clear()
         put(sym["film_enabled"], 1)
-        assert run(sym["pc_live"]) == 1
+        if not (run(sym["pc_live"]) == 1):
+            raise AssertionError('run(sym["pc_live"]) == 1')
         run(sym["pc_install"], 1)
-        assert slots_are(sym["pc_proxy"])
+        if not (slots_are(sym["pc_proxy"])):
+            raise AssertionError('slots_are(sym["pc_proxy"])')
         put(sym["settings"], 2)
         run(INIT)
-        assert entries.pop()[0] == native[0]
+        if not (entries.pop()[0] == native[0]):
+            raise AssertionError('entries.pop()[0] == native[0]')
         put(sym["settings"], 0)
         for cancel in (0x14, 0x15, 0x1d, 0x20):
             run(INIT)
             run(INIT)
-            assert read(sym["film_ui"]+4) == slot and len(pools) == 1
+            if not (read(sym["film_ui"]+4) == slot and len(pools) == 1):
+                raise AssertionError('read(sym["film_ui"]+4) == slot and len(pools) == 1')
             run(EVENT, 2)
             run(EVENT, 5)
             run(EVENT, 5)
             run(EVENT, 2)
-            assert read(sym["film_draft"]) & 255 == 33
+            if not (read(sym["film_draft"]) & 255 == 33):
+                raise AssertionError('read(sym["film_draft"]) & 255 == 33')
             run(EVENT, cancel)
-            assert not pools and not read(sym["film_draft"]) and not read(sym["ux"]+4)
+            if not (not pools and not read(sym["film_draft"]) and not read(sym["ux"]+4)):
+                raise AssertionError('not pools and not read(sym["film_draft"]) and not read(sym["ux"]+4)')
         run(INIT)
         run(EVENT, 2)
         run(EVENT, 0x1c)
         # L-01: keep film_draft alive (minus FILM_OPEN bit 0x20000) until ux_tick commits.
         d_apply = read(sym["film_draft"])
-        assert not pools and d_apply and not (d_apply & 0x20000) and read(sym["ux"]+4) == 20 and not entries
+        if not (not pools and d_apply and not (d_apply & 0x20000) and read(sym["ux"]+4) == 20 and not entries):
+            raise AssertionError('not pools and d_apply and not (d_apply & 0x20000) and read(sym["ux"]+4) == 20 and not entries')
         put(sym["film_draft"], 0)
         put(sym["ux"]+4, 0)
         run(INIT)
@@ -169,20 +189,26 @@ def replay(folder):
         run(EVENT, 0x1c)
         run(EVENT, 3)
         run(EXIT)
-        assert not pools and [pc for pc, _ in entries] == [native[0], native[2], native[1]]
-        assert entries[1][1] == 3
+        if not (not pools and [pc for pc, _ in entries] == [native[0], native[2], native[1]]):
+            raise AssertionError('not pools and [pc for pc, _ in entries] == [native[0], native[2], native[1]]')
+        if not (entries[1][1] == 3):
+            raise AssertionError('entries[1][1] == 3')
         entries.clear()
         run(INIT)
         put(CTRL+0x6d8, 1)
-        assert not run(sym["pc_live"])
+        if not (not run(sym["pc_live"])):
+            raise AssertionError('not run(sym["pc_live"])')
         pokes.clear()
         run(sym["pc_install"], 0)
         # flush_task must NOT call GUI teardown off-thread while open; it pokes
         # APPLV event bit 4 so the GUI task runs pc_refresh() -> pc_close() safely.
-        assert not read(sym["film_draft"]) and len(pools) == 1 and pokes == [4]
+        if not (not read(sym["film_draft"]) and len(pools) == 1 and pokes == [4]):
+            raise AssertionError('not read(sym["film_draft"]) and len(pools) == 1 and pokes == [4]')
         run(0x404703f8)
-        assert slots_are(ORIGINAL) and not pools and not read(sym["film_ui"]+4)
-        assert bytes(u.mem_read(ORIGINAL, 80)) == baseline and not entries
+        if not (slots_are(ORIGINAL) and not pools and not read(sym["film_ui"]+4)):
+            raise AssertionError('slots_are(ORIGINAL) and not pools and not read(sym["film_ui"]+4)')
+        if not (bytes(u.mem_read(ORIGINAL, 80)) == baseline and not entries):
+            raise AssertionError('bytes(u.mem_read(ORIGINAL, 80)) == baseline and not entries')
         put(CTRL+0x6d8, 0)
         put(sym["film_enabled"], 0)
         print(f"PASS {request:#x} -> slot {slot}: bypass, edit, cancel, OK, stock, eject, zero PC writes")
