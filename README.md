@@ -30,6 +30,11 @@
 > 当前版本面向开发者与具备硬刷恢复能力的进阶用户测试与反馈，尚未经过多机身、长周期商业高强度验证，**日常主力商用拍摄请暂勿刷入**。  
 > 本仓库**不含**任何厂商固件字节、加密密钥、预编译刷机包或 AI 模型权重；所有差分包均需由开发者基于自己只读提取的 Z5II `C 1.20` 备份在本地离线生成。
 
+> [!TIP]
+> **分支与版本指引**  
+> - **`main`（当前分支 · `v0.5.0-beta.1`）**：已完成物理 Z5II 实机验证的稳定参照基线。  
+> - **[`exp/v0.7.0-r5-preview`](https://github.com/ye602a/Konestra-Z5II/tree/exp/v0.7.0-r5-preview)**：最新公开实验预览分支，整合了 Emulora 胶片显影增强、原厂 9 档构图网格、取景电量/焦距提示、无线快传与多槽 AI 主体热载等进阶能力（已完成离线仿真回归，**仍待实机验收与社区反馈**）。
+
 ---
 
 <a id="features"></a>
@@ -157,6 +162,7 @@ python3 -B host/fx10_diag.py --demo
 - **[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)** — 无密钥 SAPLUGIN v6 刷写与一键回滚工具
 - **[emf37/z5ii-qemu](https://github.com/emf37/z5ii-qemu)** — Nikon Z5II 完整冷启动离线仿真环境
 - **[Emulora](https://github.com/ye602a/emulora)**（基于 [SpektraFilm](https://github.com/andreavolpato/spektrafilm)）与 **[FurryKON](https://github.com/ye602a/FurryKON)** — 物理胶片模拟引擎与开放式兽装主体识别项目
+- **[EXPEED // 0 (`expeed-zero`)](https://github.com/ye602a/expeed-zero)** — 面向 Nikon Z5II 的独立裸机图形恢复环境探索，与本项目互补解耦
 - **EXPEED 7 社区先行者**：[M6GA-Fenestra](https://github.com/Make-Z63-Great-Again/M6GA-Fenestra)、[zf-mods](https://github.com/QHXWL/zf-mods)、[z8-extended](https://github.com/YCX81/z8-extended)、[zr-airdrop](https://github.com/kaconAh/zr-airdrop)
 
 本仓库独立原创部分沿用上游 [Fenestra release/v1.0](https://github.com/WonderLantern/Fenestra/tree/5e19c9614639404f9de38d752e8d8ab61d6b0a0a) 的 **[PolyForm Noncommercial License 1.0.0](LICENSE)** 与 **[EXCEPTIONS.md](EXCEPTIONS.md)**（豁免商业摄影/影视拍摄与独立 `.wlm` 模块）。完整版权与依赖清单见 **[NOTICE.md](NOTICE.md)**。
