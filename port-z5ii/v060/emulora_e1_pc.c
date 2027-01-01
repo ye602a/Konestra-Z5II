@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "emulora_e1_pc.h"
 
-/* Both interleaved 32-sector H banks verified from P0_read1.bin (0x40E4FE50 & 0x40CA2974):
+/* Both interleaved 32-sector H banks verified from Z5II C 1.20 NOR image (0x40E4FE50 & 0x40CA2974):
  *   0: M1 (20 B)
  *   1..6:  H Set 0 (even flags 0,2,4,6,8,10 -> HW 0x3000..0x3280)
  *   7..12: H Set 1 (odd flags  1,3,5,7,9,11 -> HW 0x3040..0x32C0)

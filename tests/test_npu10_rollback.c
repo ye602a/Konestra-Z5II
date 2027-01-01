@@ -77,10 +77,12 @@ static bool sim_can_rearm_ready(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *p0 = argc > 1 ? argv[1]
-        : "/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD/11_跨电脑接续_私有备份与脚本/backups_z5ii_c120/P0_read1.bin";
-    const char *v2 = argc > 2 ? argv[2]
-        : "/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD/85_furrykon_744_zerohook_universal_prototype/v2/PCNNP744_V2_SWA_HBAL.BIN";
+    const char *p0 = argc > 1 ? argv[1] : getenv("Z5II_P0");
+    const char *v2 = argc > 2 ? argv[2] : getenv("FK_744_BIN");
+    if (!p0 || !v2) {
+        fprintf(stderr, "Usage: %s <z5ii_c120_nor.bin> <PCNNP744_V2.BIN> (or set Z5II_P0 and FK_744_BIN)\n", argv[0]);
+        return 2;
+    }
     const Npu10SlotDesc *d8 = npu10_get_slot(8);
     CHECK(d8 != NULL, "slot 8 desc");
     FILE *fp = fopen(p0, "rb"); CHECK(fp != NULL, "open P0");

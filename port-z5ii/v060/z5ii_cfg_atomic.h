@@ -8,7 +8,7 @@
  *     (mount_gen, 128-bit SD CID) binding prevents lost configs and
  *     10-orphan .TMP lockout.
  *
- * P0_read1.bin verified 128-bit SD CID RAM locations (Z5II C 1.20):
+ * Z5II C 1.20 NOR-verified 128-bit SD CID RAM locations (Z5II C 1.20):
  *   - Slot 1 (SDHCI 0x17820000, U41): 0x0A02E5EE44 (16 B, big-endian [0..14] + 0x01).
  *   - Slot 2 (PCIe SDHCI 0x600010000, U42): 0x0A02E5EF48 + idx*0x108 + 0x1C
  *     (idx=0 -> 0x0A02E5EF64, little-endian RESP0..3 -> reversed [14..0] + 0x01).

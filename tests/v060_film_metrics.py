@@ -35,6 +35,11 @@ void render(UxTable *dst,const UxTable *src,const UxTable *film,unsigned pct,uns
 """
 
 
+def require(cond, msg="check failed"):
+    if not cond:
+        raise RuntimeError(msg)
+
+
 def key(cb, cr):
     den = np.maximum(1, abs(cb)+abs(cr))
     k = (abs(cr)*32768+den//2)//den
@@ -51,10 +56,10 @@ def stock_tables():
         inv = read(0x44b92db6, 9).reshape(3, 3)
         rgb = read(0x44b4c0b6, 195)
         h = read(0x44b4f820+384, 192).reshape(32, 6)
-    assert np.array_equal(rgb, codec.NEUTRAL*3)
+    require(np.array_equal(rgb, codec.NEUTRAL*3), "stock rgb mismatch")
     edge = key(*axis.T)
-    assert np.array_equal(edge.argsort(), codec.ORDER)
-    assert np.array_equal(np.sort(edge), codec.EDGE[:-1])
+    require(np.array_equal(edge.argsort(), codec.ORDER), "sector order mismatch")
+    require(np.array_equal(np.sort(edge), codec.EDGE[:-1]), "sector edge mismatch")
     yuv = np.rint(np.linalg.inv(inv/1024)*16384).astype(np.int64)
     yuv[:, 1] += [16384,0,0]-yuv.sum(1)
     return inv, yuv, [np.concatenate((np.zeros(10, int), row.T.ravel() & 1023, rgb))
@@ -68,11 +73,11 @@ def model(table, samples, inv, yuv, *, legacy=False):
     words = np.frombuffer(table, "<u2").astype(np.int64)
     curves = words[202:].reshape(3, 65)
     h = ((words[10:202].reshape(6, 32).T+512)%1024)-512
-    assert 0 <= curves.min() and curves.max() <= 4095 and np.all(words[10:202] < 1024)
-    assert np.all(curves[:,0] == 0)
+    require(0 <= curves.min() and curves.max() <= 4095 and np.all(words[10:202] < 1024), "curve/h range")
+    require(np.all(curves[:,0] == 0), "curve start != 0")
     if not legacy:
-        assert np.all(curves[:,-1] == 4095)
-    assert np.all(np.diff(curves) > 0)
+        require(np.all(curves[:,-1] == 4095), "curve end != 4095")
+    require(np.all(np.diff(curves) > 0), "curve not strictly increasing")
     i, frac = np.divmod(samples, 64)
     frac = np.where(samples == 4095, 64, frac)
     rgb = (curves[np.arange(3),i]*(64-frac)+curves[np.arange(3),i+1]*frac+32)//64
@@ -114,7 +119,7 @@ def reference_checks(rows, films, fits, previous, inv, yuv):
     x = samples(fits/"inputs.npz")
     encoded = np.where(x <= .0031308, 12.92*x, 1.055*x**(1/2.4)-.055)
     inputs = np.rint(encoded*4095).astype(np.int64)
-    assert inputs.shape == (36352, 3)
+    require(inputs.shape == (36352, 3), "inputs shape mismatch")
     for row, (name, file) in zip(rows, codec.STOCKS):
         ref = oklab(samples(fits/"stage2_u202_calibrator/spectral"/(name+"_oracle.npz")))
         for label, folder in (("previous",previous),("current",films)):
@@ -124,7 +129,7 @@ def reference_checks(rows, films, fits, previous, inv, yuv):
             distance = np.linalg.norm(oklab(rgb/4095)-ref, axis=1)
             row[label+"_ok_mean"] = float(distance.mean())
             row[label+"_ok_p95"] = float(np.percentile(distance, 95))
-        assert row["current_ok_mean"] < row["previous_ok_mean"], name
+        require(row["current_ok_mean"] < row["previous_ok_mean"], f"oklab regressed: {name}")
 
 
 def run(films, output, *reference):
@@ -143,9 +148,9 @@ def run(films, output, *reference):
         for name, file in codec.STOCKS:
             data = (films/file).read_bytes()
             codec.validate(data)
-            assert not any(data[12:32])
+            require(not any(data[12:32]), f"non-zero ctrl header: {name}")
             if name == "trix":
-                assert not any(data[32:288])
+                require(not any(data[32:288]), "non-zero trix chroma")
             metrics = dict(stock=name, cases=0, min_knot=4096, max_ramp_step=0, max_abs_h=0,
                            min_contrast=1., mono_max=0., max_flat=0, grid_out=0., min_step=0, reversals=0)
             for n, stock in enumerate(natives):
@@ -154,12 +159,12 @@ def run(films, output, *reference):
                         for warmth in range(-2,3):
                             render(out, stock, data[12:], pct, tone, warmth)
                             if pct == 0:
-                                assert out.raw == stock
+                                require(out.raw == stock, "pct=0 != stock")
                             if (n, pct, tone, warmth) == (0, 100, 0, 0):
-                                assert out.raw == data[12:]
+                                require(out.raw == data[12:], "identity != film")
                             rgb, ycc, curves, h, clipped = model(out.raw, SAMPLES, inv, yuv)
                             ramp = ycc[24:4120, 0]
-                            assert not rgb[24].any() and np.all(rgb[4119]==4095)
+                            require(not rgb[24].any() and np.all(rgb[4119]==4095), "ramp endpoints")
                             metrics["min_step"] = min(metrics["min_step"],int(np.diff(ramp).min()))
                             metrics["reversals"] += int((np.diff(ramp)<0).sum())
                             delta = np.diff(np.r_[0, np.where(np.diff(ramp))[0]+1, 4096])
@@ -170,7 +175,7 @@ def run(films, output, *reference):
                             metrics["min_contrast"] = min(metrics["min_contrast"], (ramp[3072]-ramp[1024])/4095)
                             metrics["grid_out"] = max(metrics["grid_out"], clipped[4120:].mean())
                             if name == "trix" and pct == 100:
-                                assert not h[:,:4].any()
+                                require(not h[:,:4].any(), "trix chroma non-zero")
                                 metrics["mono_max"] = max(metrics["mono_max"], np.ptp(rgb,axis=1).max()/4095)
                             if not tone and warmth == 0 and n == 1:
                                 if pct == 100:
@@ -180,9 +185,9 @@ def run(films, output, *reference):
                                     responses.append(rgb[:24].astype(float)/4095)
                                 metrics[f"chroma_{pct}"] = float(np.linalg.norm(ycc[:18,1:],axis=1).mean()/4095)
                             metrics["cases"] += 1
-            assert metrics["mono_max"] <= .005 and metrics["max_abs_h"] < 511
-            assert metrics["min_contrast"] >= .44 and metrics["max_ramp_step"] <= 5
-            assert metrics["min_step"] >= -1 and metrics["max_flat"] <= 8
+            require(metrics["mono_max"] <= .005 and metrics["max_abs_h"] < 511, f"mono/h bound: {name}")
+            require(metrics["min_contrast"] >= .44 and metrics["max_ramp_step"] <= 5, f"contrast/ramp: {name}")
+            require(metrics["min_step"] >= -1 and metrics["max_flat"] <= 8, f"step/flat: {name}")
             rows.append(metrics)
             print(name, metrics["Y25_Y50_Y75"], metrics["min_knot"],metrics["max_flat"],
                   metrics["max_ramp_step"], round(metrics["patch_chroma"],4), flush=True)
@@ -192,7 +197,7 @@ def run(films, output, *reference):
     for row, distances in zip(rows, dist):
         row["nearest"] = rows[distances.argmin()]["stock"]
         row["nearest_rms"] = float(distances.min())
-    assert dist.min() > .005
+    require(dist.min() > .005, "stocks too close")
     if reference:
         reference_checks(rows, films, *reference, inv, yuv)
     output.write_text(json.dumps(rows, indent=2)+"\n")

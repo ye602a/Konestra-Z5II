@@ -40,7 +40,7 @@ typedef struct {
     uint8_t  use_pchip;      /* 1 = Fritsch-Carlson cubic Hermite eval; 0 = linear eval */
 } Em15SynthOpts;
 
-/* Exact Z5II C 1.20 descriptor offsets inside job structure Y (verified from P0_read1.bin
+/* Exact Z5II C 1.20 descriptor offsets inside job structure Y (verified from Z5II C 1.20 NOR image
  * 0x40E4FE50 & 0x40CA2974).
  *   Set 0 (even flags 0,2,4,6,8,10) -> HW 0x3000,0x3080,0x3100,0x3180,0x3200,0x3280.
  *   Set 1 (odd flags  1,3,5,7,9,11) -> HW 0x3040,0x30c0,0x3140,0x31c0,0x3240,0x32c0. */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 /* Host ASan/UBSan test suite for z5ii_npu10_slot & z5ii_npu10_cfg.
- * Tests against REAL PCNNP744_V2_SWA_HBAL.BIN (1,543,790 B), REAL P0_read1.bin
+ * Tests against user-supplied PCNNP744_V2_SWA_HBAL.BIN (1,543,790 B), local Z5II C 1.20 NOR image
  * stock PCNNP slots (0..9), and synthetic negative/power-loss vectors.
  */
 #include <stdio.h>
@@ -121,7 +121,7 @@ static void build_synthetic_zsp2(uint8_t *out, uint16_t mid, uint32_t param_len,
 }
 
 static void test_slot_table_and_real_vectors(const char *p0_path, const char *v2_path) {
-    printf("[1] Slot table geometry & P0_read1.bin stock PCNNP vectors...\n");
+    printf("[1] Slot table geometry & Z5II C 1.20 stock PCNNP vectors...\n");
     uint64_t expected_off = 0u;
     for (unsigned i = 0; i < NPU10_SLOT_COUNT; ++i) {
         const Npu10SlotDesc *d = npu10_get_slot(i);
@@ -408,10 +408,12 @@ static void test_dual_copy_cfg_and_cid(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *p0_path = argc > 1 ? argv[1]
-        : "/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD/11_跨电脑接续_私有备份与脚本/backups_z5ii_c120/P0_read1.bin";
-    const char *v2_path = argc > 2 ? argv[2]
-        : "/mnt/g/OneDrive/FPW参考/Z5II_Antigravity_RD/85_furrykon_744_zerohook_universal_prototype/v2/PCNNP744_V2_SWA_HBAL.BIN";
+    const char *p0_path = argc > 1 ? argv[1] : getenv("Z5II_P0");
+    const char *v2_path = argc > 2 ? argv[2] : getenv("FK_744_BIN");
+    if (!p0_path || !v2_path) {
+        fprintf(stderr, "Usage: %s <z5ii_c120_nor.bin> <PCNNP744_V2.BIN> (or set Z5II_P0 and FK_744_BIN)\n", argv[0]);
+        return 2;
+    }
 
     test_slot_table_and_real_vectors(p0_path, v2_path);
     test_dual_copy_cfg_and_cid();

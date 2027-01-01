@@ -143,7 +143,7 @@ static void test_wifi_cfg_and_ctrlwm(void) {
         "psk=StudioKey123\r\n"
         "priority=40\r\n"
         "[net2]\r\n"
-        "ssid=HANO iPhone\r\n"
+        "ssid=DemoPhone\r\n"
         "psk=HotspotPass99\r\n"
         "priority=100\r\n"
         "[net3]\r\n"
@@ -163,7 +163,7 @@ static void test_wifi_cfg_and_ctrlwm(void) {
     CHECK(cfg.sta_timeout_ms == 3200u, "cfg sta_timeout_ms");
     CHECK(cfg.has_country == 1u && strcmp(cfg.country, "CN") == 0 && cfg.regrev == 81u, "cfg country/regrev");
     CHECK(cfg.net_count == 2u, "bad injection + short psk dropped -> 2 valid nets");
-    CHECK(strcmp(cfg.nets[0].ssid, "HANO iPhone") == 0 && cfg.nets[0].priority == 100u, "sorted prio #1");
+    CHECK(strcmp(cfg.nets[0].ssid, "DemoPhone") == 0 && cfg.nets[0].priority == 100u, "sorted prio #1");
     CHECK(strcmp(cfg.nets[1].ssid, "Studio_5G") == 0 && cfg.nets[1].priority == 40u, "sorted prio #2");
 
     /* R246 M-1: Reject WIFI: QR delimiters (':', ',', '.', ';') in ap_prefix! */
@@ -525,7 +525,7 @@ static void *mock_localsend_thread(void *arg) {
             m->register_hits++;
             char body[512], resp[1024];
             snprintf(body, sizeof(body),
-                     "{\"alias\":\"HANO_iPhone\",\"version\":\"2.0\",\"deviceModel\":\"iPhone16\","
+                     "{\"alias\":\"Demo_Phone\",\"version\":\"2.0\",\"deviceModel\":\"iPhone16\","
                      "\"deviceType\":\"mobile\",\"fingerprint\":\"fedcba9876543210fedcba9876543210\","
                      "\"port\":%d,\"protocol\":\"http\"}", m->port);
             snprintf(resp, sizeof(resp),
@@ -774,7 +774,7 @@ static void test_live_dual_mode_and_portal(const char *kboot_bin, const char *se
     memset(meta, 0, sizeof(*meta));
     meta->sta_net_count = 1;
     meta->sta_timeout_ms = 2000;
-    strcpy(meta->sta_nets[0].ssid, "HANO_iPhone");
+    strcpy(meta->sta_nets[0].ssid, "Demo_Phone");
     strcpy(meta->sta_nets[0].psk, "HotspotPass99");
     meta->sta_nets[0].priority = 100;
     issue(ctrl, KSHM_CMD_WIFI_STA_JOIN, &seq, 0, 0, 0, 0, 0, 0, 0);
@@ -790,7 +790,7 @@ static void test_live_dual_mode_and_portal(const char *kboot_bin, const char *se
     issue(ctrl, KSHM_CMD_DISCOVER, &seq, 0, 0, 0, (uint32_t)mls.port, 0, 0, 0);
     CHECK(wait_ack(st, seq) == KSHM_STATE_IDLE, "Mode A discover ok");
     CHECK(out->peer_count >= 1u && mls.register_hits >= 1, "gateway unicast discovered peer!");
-    CHECK(strcmp(out->peers[0].alias, "HANO_iPhone") == 0 && strcmp(out->peers[0].model, "iPhone16") == 0 &&
+    CHECK(strcmp(out->peers[0].alias, "Demo_Phone") == 0 && strcmp(out->peers[0].model, "iPhone16") == 0 &&
           out->peers[0].port == (uint16_t)mls.port, "peer metadata parsed");
 
     /* Push 192 KiB payload over LocalSend v2 to discovered peer! */

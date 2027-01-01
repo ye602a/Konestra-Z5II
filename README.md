@@ -20,6 +20,18 @@
 
 # Konestra-Z5II
 
+> [!CAUTION]
+> **实验预览分支：`exp/v0.7.0-r5-preview`（24U NOR + R5 纯 SD 全面加固 · QEMU-0091 全套通过 · 尚未真机实测 · 征集实测反馈）**
+>
+> 本分支为 `Konestra-Z5II v0.7.0 R5` 的公开洁净室源码预览（较 `v0.5.0-beta.1` 与 `exp/v0.6.0-rc3-r4` 修复并升级了大量问题），面向**已具备 Nikon Z5II（`C 1.20`）完整 128 MiB NOR 备份、熟悉 ZFlashCore `revert` 恢复流程**的开发者与进阶同好协助实机测试。**请勿刷入唯一主力干活机；`main` 仍保留最近一版实机验证的 `v0.5.0-beta.1`。**
+>
+> - **本分支核心升级（已通过主机 ASan/UBSan + ARM64 Unicorn + `z5ii-qemu` 补丁 0091 全套 `dev/film/af/nofont/ui` 及双槽退卡回读回归，尚未上物理 Z5II 实机）**：
+>   1. **Emulora 1.5 胶片全面修复与提质**：补齐 Z5II MIPU 双组 32 扇区调色板（Set 0 + Set 1）发布与还原 + 重拟合 10 款胶片（平均 OKLab 误差 `-65.6%`、Tri-X 400 黑白残余彩度 `0.000`）+ 优化校准快捷键直切胶片 UI；
+>   2. **全 10 槽 NPU 通用纯 SD 热替换 + 原生 `BH-02e` 同眼去重**：保留 Slot 9 (`754`) 满血 5 层 FurryKON 配套，同时开放原厂 0–8 槽（含 Slot 8 `744` 鸟类槽 `FurryKON-744 v2`）零 SNOR 双副本 SD 热切，内置错误复位先还原守卫与拔卡秒回原厂；
+>   3. **底层可靠性与内存大加固**：`ZCFG` 40 B 原子防丢配置（`.NEW`/`.BAK` 自愈 + IEEE CRC32 + 128-bit SD CID 绑定）、关机防卡死超时保护、无外置字库自动回退英文帮助（0 缺字）、`W2-4` 过片音（`U243`，当前为静音校验态）改 2 KiB 流式解码省 `129 KiB` Pool 0 RAM + 250 Hz 高通与 `-6 dBFS` 软限幅；
+>   4. **R4 稳定性与无线快传**：30 秒长曝光透明清屏、热唤醒菜单与 AF 恢复、原生 9 档网格、电量 % / 焦距 HUD、自动拉起原厂 Wi-Fi 的 BORROW 无线快传（`SAFE.FLG` / 拔卡一键退回原厂）。
+> - **期待反馈**：欢迎在 Issue 中回报真机实测结果（Pass/Fail）、双卡 CID 行为、Emulora 1.5 直出色彩、10 槽/`744 v2` 热切体验，并附 `FX11 / M5A1 / BHP1` 诊断快照。
+
 **基于 [Fenestra v1.0](https://github.com/WonderLantern/Fenestra/tree/release/v1.0) 的 Nikon Z5II（`C 1.20`）极简固定跳板底座、纯只读卡载插件运行时、摄影师效率套件（Wave 1）与单底座 AI 主体识别承载。**
 
 > [!WARNING]

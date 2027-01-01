@@ -20,7 +20,7 @@ const uint8_t em15_dual_lane_bytes[EM15_DUAL_SLOTS] = {
     130u, 130u, 130u
 };
 
-/* Verified directly against P0_read1.bin 0x44B5C290. */
+/* Verified directly against Z5II C 1.20 NOR image 0x44B5C290. */
 const uint8_t em15_axis_order[EM15_SECTORS] = {
     0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u,
     16u, 15u, 14u, 13u, 12u, 11u, 10u, 9u,
